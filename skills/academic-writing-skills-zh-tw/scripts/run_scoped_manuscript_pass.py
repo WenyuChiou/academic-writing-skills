@@ -13,6 +13,7 @@ writes disk `evidence_refs` with SHA-256 hashes, and emits a <= 200-word complia
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from hashlib import sha256
 import json
 import os
@@ -32,6 +33,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from audit_candidate_text import audit_candidate  # noqa: E402
 from audit_prose_patterns import audit_text as audit_prose_text  # noqa: E402
+from audit_text_consistency import audit_fragment  # noqa: E402
 from build_context_envelope import (  # noqa: E402
     _as_str_list,
     build_scoped_context_envelope,
@@ -576,6 +578,157 @@ def build_compact_receipt_summary(
     return summary
 
 
+MAIN_MANUSCRIPT_SECTION_ROLES = {
+    "abstract",
+    "highlights",
+    "introduction",
+    "methods",
+    "results",
+    "discussion",
+    "limitations",
+    "conclusion",
+    "displays",
+}
+NON_MAIN_ARTIFACT_ROLES = {
+    "supplement",
+    "supporting_information",
+    "appendix",
+    "response_letter",
+    "reviewer_response",
+    "rebuttal",
+    "cover_letter",
+    "title_page",
+}
+
+
+def _resolve_target_applicable_roles(
+    state_obj: dict[str, Any],
+    state_path: Path | None,
+    envelope_meta: dict[str, Any] | None,
+    manuscript_path: Path | None,
+    target_role: str | None,
+    artifact_id: str | None,
+) -> set[str]:
+    active_arts = [
+        item
+        for item in (state_obj.get("artifacts") or [])
+        if isinstance(item, dict) and str(item.get("status", "ACTIVE")).strip().upper() == "ACTIVE"
+    ]
+    matched_art_role: str | None = None
+    if artifact_id is not None and str(artifact_id).strip():
+        aid = str(artifact_id).strip()
+        aid_matches = [item for item in active_arts if item.get("id") == aid]
+        if aid_matches:
+            if any(not (isinstance(item.get("role"), str) and str(item["role"]).strip()) for item in aid_matches):
+                return set()
+            id_roles = {str(item["role"]).strip().lower() for item in aid_matches}
+            if len(id_roles) == 1:
+                matched_art_role = next(iter(id_roles))
+            else:
+                return set()
+    if matched_art_role is None and manuscript_path is not None:
+        ms_resolved = manuscript_path.expanduser().resolve()
+        path_matches: list[dict[str, Any]] = []
+        if state_path is not None:
+            state_dir = state_path.expanduser().resolve().parent
+            for item in active_arts:
+                raw_p = item.get("path")
+                if isinstance(raw_p, str) and raw_p.strip():
+                    cand_p = Path(raw_p.strip())
+                    resolved_cand = cand_p.resolve() if cand_p.is_absolute() else (state_dir / cand_p).resolve()
+                    if resolved_cand == ms_resolved:
+                        path_matches.append(item)
+        else:
+            for item in active_arts:
+                raw_p = item.get("path")
+                if isinstance(raw_p, str) and raw_p.strip():
+                    cand_p = Path(raw_p.strip())
+                    if cand_p.is_absolute() and cand_p.resolve() == ms_resolved:
+                        path_matches.append(item)
+        if not path_matches:
+            bname_matches = [
+                item
+                for item in active_arts
+                if isinstance(item.get("path"), str)
+                and item["path"].strip()
+                and Path(item["path"].strip()).name == ms_resolved.name
+            ]
+            if len(bname_matches) == 1:
+                path_matches = bname_matches
+        if path_matches:
+            if any(not (isinstance(item.get("role"), str) and str(item["role"]).strip()) for item in path_matches):
+                return set()
+            matched_roles = {str(item["role"]).strip().lower() for item in path_matches}
+            if len(matched_roles) == 1:
+                matched_art_role = next(iter(matched_roles))
+            else:
+                return set()
+    elif matched_art_role is None and artifact_id is None:
+        default_matches = [item for item in active_arts if item.get("id") == "revised_target_prose"]
+        if default_matches:
+            if any(not (isinstance(item.get("role"), str) and str(item["role"]).strip()) for item in default_matches):
+                return set()
+            default_id_roles = {str(item["role"]).strip().lower() for item in default_matches}
+            if len(default_id_roles) == 1:
+                matched_art_role = next(iter(default_id_roles))
+            else:
+                return set()
+
+    if active_arts and matched_art_role is None:
+        return set()
+
+    if target_role is not None and str(target_role).strip():
+        raw_roles = {str(target_role).strip().lower()}
+    else:
+        raw_roles = set()
+        if isinstance(envelope_meta, dict):
+            meta_tr = envelope_meta.get("target_role")
+            if isinstance(meta_tr, str) and meta_tr.strip():
+                raw_roles.add(meta_tr.strip().lower())
+            meta_trs = envelope_meta.get("target_roles")
+            if isinstance(meta_trs, list):
+                for r in meta_trs:
+                    if isinstance(r, str) and r.strip():
+                        raw_roles.add(r.strip().lower())
+    specific_roles = {r for r in raw_roles if r not in {"other", "front_matter"}}
+
+    if matched_art_role in {"supporting_information", "appendix", "supplement"}:
+        return {matched_art_role, "supplement"}
+    if matched_art_role in {"response_letter", "reviewer_response", "rebuttal"}:
+        return {matched_art_role, "response_letter"}
+    if matched_art_role == "cover_letter":
+        return {"cover_letter"}
+    if matched_art_role is not None and matched_art_role != "main_manuscript":
+        return {matched_art_role}
+
+    if specific_roles and specific_roles <= {"supplement", "supporting_information", "appendix"}:
+        return set(specific_roles) | {"supplement"}
+    if specific_roles and specific_roles <= {"response_letter", "reviewer_response", "rebuttal", "cover_letter"}:
+        out_roles = set(specific_roles)
+        if out_roles & {"response_letter", "reviewer_response", "rebuttal"}:
+            out_roles.add("response_letter")
+        return out_roles
+
+    applicable: set[str] = set()
+    if matched_art_role == "main_manuscript":
+        applicable.add("main_manuscript")
+
+    for r in specific_roles:
+        if r in {"supplement", "supporting_information", "appendix"}:
+            applicable.add(r)
+            applicable.add("supplement")
+        elif r in {"response_letter", "reviewer_response", "rebuttal"}:
+            applicable.add(r)
+            applicable.add("response_letter")
+        elif r == "cover_letter":
+            applicable.add("cover_letter")
+        else:
+            applicable.add(r)
+            if r in MAIN_MANUSCRIPT_SECTION_ROLES:
+                applicable.add("main_manuscript")
+    return applicable
+
+
 def evaluate_delegate_reply(
     reply_obj: Any,
     before_text: str | None,
@@ -588,6 +741,9 @@ def evaluate_delegate_reply(
     mode: str = "revise",
     extra_source_texts: list[str] | None = None,
     available_displays: dict[str, str] | None = None,
+    manuscript_path: Path | None = None,
+    target_role: str | None = None,
+    artifact_id: str | None = None,
 ) -> dict[str, Any]:
     for p in companion_paths:
         if not p.is_file():
@@ -710,10 +866,113 @@ def evaluate_delegate_reply(
             available_displays=eff_displays,
         )
 
+    eff_label = (
+        str(artifact_id).strip()
+        if artifact_id is not None and str(artifact_id).strip()
+        else "revised_target_prose"
+    )
     if state_obj is not None:
-        prose_findings = audit_candidate(revised_prose, "revised_target_prose", state_obj)
+        applicable_roles = _resolve_target_applicable_roles(
+            state_obj=state_obj,
+            state_path=state_path,
+            envelope_meta=envelope_meta,
+            manuscript_path=manuscript_path,
+            target_role=target_role,
+            artifact_id=artifact_id,
+        )
+        if applicable_roles:
+            sentinel_id = "__scoped_target__"
+            sentinel_role = "__scoped_target_role__"
+
+            def _adapt_state_for_roles(roles: set[str]) -> dict[str, Any]:
+                st = dict(state_obj)
+                s_arts = [
+                    a for a in (state_obj.get("artifacts") or [])
+                    if a.get("id") != sentinel_id
+                ]
+                s_arts.append({"id": sentinel_id, "role": sentinel_role, "status": "ACTIVE"})
+                st["artifacts"] = s_arts
+                for col_name, role_key in (
+                    ("semantic_locks", "required_roles"),
+                    ("terminology", "scope_roles"),
+                    ("facts", "scope_roles"),
+                ):
+                    adapted_entries: list[dict[str, Any]] = []
+                    for entry in (state_obj.get(col_name) or []):
+                        ecopy = dict(entry)
+                        r_list = ecopy.get(role_key)
+                        if r_list:
+                            r_norm = {str(r).strip().lower() for r in r_list if str(r).strip()}
+                            if r_norm & roles:
+                                if sentinel_role not in r_list:
+                                    ecopy[role_key] = [*r_list, sentinel_role]
+                            else:
+                                ecopy[role_key] = [r for r in r_list if r != sentinel_role]
+                        adapted_entries.append(ecopy)
+                    st[col_name] = adapted_entries
+                return st
+
+            scoped_state = _adapt_state_for_roles(applicable_roles)
+            has_unres_sec = bool(
+                target_role is None
+                and isinstance(envelope_meta, dict)
+                and envelope_meta.get("has_unresolved_section_role")
+            )
+            if "main_manuscript" in applicable_roles and (
+                not (applicable_roles & MAIN_MANUSCRIPT_SECTION_ROLES) or has_unres_sec
+            ):
+                broad_state = _adapt_state_for_roles(applicable_roles | MAIN_MANUSCRIPT_SECTION_ROLES)
+                prose_findings = audit_candidate(revised_prose, sentinel_id, broad_state)
+                blocking_frag = audit_fragment(revised_prose, sentinel_id, scoped_state)
+                blocking_counts = Counter(
+                    (f.get("code"), f.get("term"), f.get("lock"), f.get("fact"), f.get("match"))
+                    for f in blocking_frag
+                )
+                for f in prose_findings:
+                    if f.get("artifact") == sentinel_id:
+                        f["artifact"] = eff_label
+                    if f["code"].startswith(("TERM", "LOCK", "FACT")):
+                        fkey = (f.get("code"), f.get("term"), f.get("lock"), f.get("fact"), f.get("match"))
+                        if blocking_counts[fkey] > 0:
+                            blocking_counts[fkey] -= 1
+                        else:
+                            f["scope_unresolved"] = True
+            else:
+                prose_findings = audit_candidate(revised_prose, sentinel_id, scoped_state)
+                for f in prose_findings:
+                    if f.get("artifact") == sentinel_id:
+                        f["artifact"] = eff_label
+        else:
+            unresolved_state = dict(state_obj)
+            unresolved_state["artifacts"] = [
+                a for a in (state_obj.get("artifacts") or [])
+                if a.get("id") != eff_label
+            ]
+            prose_findings = audit_candidate(revised_prose, eff_label, unresolved_state)
+            unscoped_only_state = dict(unresolved_state)
+            unscoped_only_state["semantic_locks"] = [
+                e for e in (state_obj.get("semantic_locks") or []) if not e.get("required_roles")
+            ]
+            unscoped_only_state["terminology"] = [
+                e for e in (state_obj.get("terminology") or []) if not e.get("scope_roles")
+            ]
+            unscoped_only_state["facts"] = [
+                e for e in (state_obj.get("facts") or []) if not e.get("scope_roles")
+            ]
+            unscoped_frag = audit_fragment(revised_prose, eff_label, unscoped_only_state)
+            unscoped_counts = Counter(
+                (f.get("code"), f.get("term"), f.get("lock"), f.get("fact"), f.get("match"))
+                for f in unscoped_frag
+            )
+            for f in prose_findings:
+                if f["code"].startswith(("TERM", "LOCK", "FACT")):
+                    fkey = (f.get("code"), f.get("term"), f.get("lock"), f.get("fact"), f.get("match"))
+                    if unscoped_counts[fkey] > 0:
+                        unscoped_counts[fkey] -= 1
+                    else:
+                        f["scope_unresolved"] = True
     else:
-        prose_findings = audit_prose_text(revised_prose, "revised_target_prose", {})
+        prose_findings = audit_prose_text(revised_prose, eff_label, {})
 
     # Enforce PROSE018 only in curated_salience (proofread / strict_preservation preserves verified CI walls)
     enforce_numeric_salience = verification_mode != "strict_preservation" and mode not in {"proofread", "review"}
@@ -721,9 +980,12 @@ def evaluate_delegate_reply(
     blocking_prose_codes = [
         f["code"]
         for f in prose_findings
-        if f["code"] in blocking_set
-        or f["code"].startswith(("TERM", "LOCK", "FACT", "TEXT", "STATE", "STYLE"))
-        or (f["code"].startswith("CAND") and f["code"] != "CAND001")
+        if not f.get("scope_unresolved")
+        and (
+            f["code"] in blocking_set
+            or f["code"].startswith(("TERM", "LOCK", "FACT", "TEXT", "STATE", "STYLE"))
+            or (f["code"].startswith("CAND") and f["code"] != "CAND001")
+        )
     ]
     overall_ok = num_report["status"].startswith("PASS") and not blocking_prose_codes
     overall_status = (
@@ -766,6 +1028,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workdir", type=Path, required=True, help="Directory to store envelope, schema, and evidence_refs")
     parser.add_argument("--companion", type=Path, nargs="*", default=[], help="Optional companion CSV/TSV/SM files")
     parser.add_argument("--state", type=Path, default=None, help="Optional manuscript_state.json")
+    parser.add_argument("--artifact-id", default=None, help="Optional artifact ID in manuscript_state.json")
     parser.add_argument("--paper-dir", type=Path, default=None, help="Optional .paper/ directory (read-only)")
     parser.add_argument("--max-tokens", type=int, default=4500, help="Hard packet token ceiling (default: 4500)")
     parser.add_argument("--model", default=None, help="Optional model name forwarded to agy/codex/claude")
@@ -965,6 +1228,8 @@ def main(argv: list[str] | None = None) -> int:
             verification_mode=eff_vmode,
             mode=args.mode,
             extra_source_texts=embedded_table_texts,
+            manuscript_path=args.manuscript,
+            artifact_id=args.artifact_id,
         )
 
         verification_file = workdir / "verification_report.json"

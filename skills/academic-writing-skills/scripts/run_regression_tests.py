@@ -18,6 +18,7 @@ from audit_candidate_text import MANUAL_CHECKS, audit_candidate
 from audit_prose_patterns import audit as audit_prose, audit_text as audit_prose_text, sentences
 from audit_text_consistency import audit as audit_text
 from build_context_envelope import (
+    INFORMATIVE_NUMBER_RE,
     M_NS,
     build_scoped_context_envelope,
     classify_section_role,
@@ -40,6 +41,7 @@ from verify_delegate_numbers import (
     extract_authoritative_spine_texts,
     extract_numeric_tokens,
     main as verify_numbers_main,
+    read_source_file_text,
     verify_curated_salience,
     verify_strict_preservation,
 )
@@ -3620,6 +3622,967 @@ def main() -> int:
             and (1, "Appendix A: Supplementary Proofs", "supplement") in p23_headings
             and any("Table A1 reports -1.9%" in a for a in p23_spine["supplement_evidence_anchors"]),
             f"P2-3 Word basedOn ilvl / style_to_num / _peek_numbering Appendix A resume failed: {p23_headings}",
+        )
+
+        # PR #56 follow-up review regressions (Greptile P1 + Greptile P2 + Codex P2):
+        # [FU-1] Scoped --state rules honor target section/artifact role and do not reject valid out-of-scope edits
+        fu1_ms = root / "fu1_manuscript.md"
+        fu1_ms.write_text(
+            "# Flood Survey Study\n\n"
+            "## 1. Introduction\n\nRQ1: How do households adapt?\n\n"
+            "## 2. Methods\n\nWe surveyed N = 2000 respondents.\n\n"
+            "## 4. Results\n\n### 4.2 Subgroup Shifts\n\n"
+            "Table 1 shows Rumination fell by -3.8% and Tension fell by -1.9%.\n\n"
+            "## Tables\n\nTable 1. Subgroup shifts.\n\n| Subgroup | Shift |\n|---|---|\n| Rumination | -3.8% |\n| Tension | -1.9% |\n\n"
+            "## Appendix A: Historical Scale\n\n"
+            "Table A1 shows Rumination fell by -3.8% under historical wording.\n",
+            encoding="utf-8",
+        )
+        fu1_sm = root / "fu1_supplement.md"
+        fu1_sm.write_text(
+            "# Supporting Information\n\n## S2. Additional Results\n\n"
+            "Table S1 shows Rumination fell by -3.8%.\n",
+            encoding="utf-8",
+        )
+        fu1_state = root / "fu1_state.json"
+        fu1_state.write_text(
+            json.dumps({
+                "artifacts": [
+                    {"id": "main", "path": fu1_ms.name, "role": "main_manuscript", "status": "ACTIVE"},
+                    {"id": "sm", "path": fu1_sm.name, "role": "supplement", "status": "ACTIVE"},
+                ],
+                "semantic_locks": [
+                    {
+                        "id": "L_INTRO",
+                        "kind": "SEMANTIC",
+                        "canonical": "new intro framing",
+                        "forbidden_variants": ["old intro framing"],
+                        "required_roles": ["introduction"],
+                    },
+                ],
+                "terminology": [
+                    {
+                        "id": "T_SUPP",
+                        "preferred": "willingness to buy flood insurance",
+                        "prohibited": ["insurance readiness"],
+                        "scope_roles": ["supplement"],
+                    },
+                    {
+                        "id": "T_MAIN",
+                        "preferred": "synthetic household",
+                        "prohibited": ["LLM main phrase"],
+                        "scope_roles": ["main_manuscript"],
+                    },
+                    {
+                        "id": "T_RES",
+                        "preferred": "subgroup contrast",
+                        "prohibited": ["LLM results phrase"],
+                        "scope_roles": ["results"],
+                    },
+                    {
+                        "id": "T_GLOBAL",
+                        "preferred": "synthetic respondent",
+                        "prohibited": ["LLM households"],
+                    },
+                ],
+                "facts": [
+                    {
+                        "id": "F_SUPP",
+                        "value": "N = 2000",
+                        "forbidden_strings": ["pilot wave note"],
+                        "scope_roles": ["supplement", "section_99"],
+                    },
+                ],
+            }),
+            encoding="utf-8",
+        )
+        fu1_blocks, fu1_spine = load_or_build_spine(fu1_ms, state_path=fu1_state)
+        require(
+            any("[scope: supplement]" in sl for sl in fu1_spine["external_memory"]["state_locks"])
+            and verify_curated_salience(
+                after_text="Sample reached 99.",
+                source_texts=extract_authoritative_spine_texts(fu1_spine),
+            )["status"] == "FAIL",
+            f"FU-1 state_locks scope annotation missing or leaked role number 99: {fu1_spine['external_memory']['state_locks']}",
+        )
+        fu1_res_env, fu1_res_meta = build_scoped_context_envelope(fu1_blocks, fu1_spine, target_locator="4.2")
+        fu1_app_env, fu1_app_meta = build_scoped_context_envelope(fu1_blocks, fu1_spine, target_locator="Appendix A")
+        require(
+            fu1_res_meta["target_role"] == "results"
+            and fu1_res_meta["target_roles"] == ["results"]
+            and fu1_app_meta["target_role"] == "supplement"
+            and fu1_app_meta["target_roles"] == ["supplement"],
+            f"FU-1 target_role metadata mismatch: res={fu1_res_meta}, app={fu1_app_meta}",
+        )
+        # Out-of-scope rules (supplement / introduction) must NOT fail a Results pass
+        fu1_res_ok_reply = {
+            "revised_target_prose": (
+                "Table 1 shows insurance readiness under old intro framing and pilot wave note while Rumination fell by -3.8% and Tension fell by -1.9%."
+            ),
+            "declared_omitted_to_display": [],
+            "cross_section_sync_alerts": [],
+            "unverified_context_locks": [],
+        }
+        fu1_res_ok = evaluate_delegate_reply(
+            reply_obj=fu1_res_ok_reply,
+            before_text="Table 1 shows Rumination fell by -3.8% and Tension fell by -1.9%.",
+            spine=fu1_spine,
+            envelope_meta=fu1_res_meta,
+            envelope_text=fu1_res_env,
+            companion_paths=[],
+            state_path=fu1_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=fu1_ms,
+        )
+        fu1_reply_file = root / "fu1_res_ok_reply.json"
+        fu1_reply_file.write_text(json.dumps(fu1_res_ok_reply), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            rc_fu1_cli = run_scoped_pass_main([
+                "--manuscript", str(fu1_ms),
+                "--target", "4.2",
+                "--backend", "envelope-only",
+                "--verify-reply", str(fu1_reply_file),
+                "--state", str(fu1_state),
+                "--workdir", str(root / "fu1_cli_wd"),
+                "--json",
+            ])
+        require(
+            fu1_res_ok["status"] == "PASS"
+            and fu1_res_ok["blocking_prose_codes"] == []
+            and rc_fu1_cli == 0,
+            f"FU-1 unrelated scoped state rules falsely failed Results pass: {fu1_res_ok}, rc={rc_fu1_cli}",
+        )
+        # In-scope rules (main_manuscript, results, and unscoped) MUST fail a Results pass
+        for bad_term in ("LLM main phrase", "LLM results phrase", "LLM households"):
+            fu1_in_scope_bad = evaluate_delegate_reply(
+                reply_obj={
+                    "revised_target_prose": f"Table 1 shows {bad_term} while Rumination fell by -3.8% and Tension fell by -1.9%.",
+                    "declared_omitted_to_display": [],
+                    "cross_section_sync_alerts": [],
+                    "unverified_context_locks": [],
+                },
+                before_text="Table 1 shows Rumination fell by -3.8% and Tension fell by -1.9%.",
+                spine=fu1_spine,
+                envelope_meta=fu1_res_meta,
+                envelope_text=fu1_res_env,
+                companion_paths=[],
+                state_path=fu1_state,
+                verification_mode="curated_salience",
+                mode="revise",
+                manuscript_path=fu1_ms,
+            )
+            require(
+                fu1_in_scope_bad["status"] == "FAIL" and "TERM001" in fu1_in_scope_bad["blocking_prose_codes"],
+                f"FU-1 in-scope term {bad_term!r} failed to block Results pass: {fu1_in_scope_bad}",
+            )
+        # Trailing Appendix A inside main_manuscript file: skips main_manuscript rule, enforces supplement rule
+        fu1_app_main_ok = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table A1 shows LLM main phrase while Rumination fell by -3.8%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table A1 shows Rumination fell by -3.8% under historical wording.",
+            spine=fu1_spine,
+            envelope_meta=fu1_app_meta,
+            envelope_text=fu1_app_env,
+            companion_paths=[],
+            state_path=fu1_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=fu1_ms,
+        )
+        fu1_app_supp_bad = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table A1 shows insurance readiness while Rumination fell by -3.8%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table A1 shows Rumination fell by -3.8% under historical wording.",
+            spine=fu1_spine,
+            envelope_meta=fu1_app_meta,
+            envelope_text=fu1_app_env,
+            companion_paths=[],
+            state_path=fu1_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=fu1_ms,
+        )
+        require(
+            fu1_app_main_ok["status"] == "PASS"
+            and fu1_app_supp_bad["status"] == "FAIL"
+            and "TERM001" in fu1_app_supp_bad["blocking_prose_codes"],
+            f"FU-1 trailing Appendix A role separation failed: ok={fu1_app_main_ok}, bad={fu1_app_supp_bad}",
+        )
+        # Separate supplement artifact with "Additional Results" heading honors artifact role "supplement"
+        fu1_sm_blocks, fu1_sm_spine = load_or_build_spine(fu1_sm, state_path=fu1_state)
+        fu1_sm_env, fu1_sm_meta = build_scoped_context_envelope(fu1_sm_blocks, fu1_sm_spine, target_locator="S2")
+        fu1_sm_eval = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table S1 shows LLM main phrase and LLM results phrase while Rumination fell by -3.8%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table S1 shows Rumination fell by -3.8%.",
+            spine=fu1_sm_spine,
+            envelope_meta=fu1_sm_meta,
+            envelope_text=fu1_sm_env,
+            companion_paths=[],
+            state_path=fu1_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=fu1_sm,
+        )
+        require(
+            fu1_sm_eval["status"] == "PASS" and fu1_sm_eval["blocking_prose_codes"] == [],
+            f"FU-1 separate supplement artifact leaked main/results scope rules: {fu1_sm_eval}",
+        )
+        # Case B: unresolved scope (envelope_meta={}, no manuscript_path) keeps scoped matches diagnostic-only while blocking unscoped
+        fu1_unres_scoped_only = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table 1 shows insurance readiness while Rumination fell by -3.8% and Tension fell by -1.9%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table 1 shows Rumination fell by -3.8% and Tension fell by -1.9%.",
+            spine=fu1_spine,
+            envelope_meta={},
+            envelope_text="",
+            companion_paths=[],
+            state_path=fu1_state,
+            verification_mode="curated_salience",
+            mode="revise",
+        )
+        fu1_unres_global_bad = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table 1 shows LLM households while Rumination fell by -3.8% and Tension fell by -1.9%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table 1 shows Rumination fell by -3.8% and Tension fell by -1.9%.",
+            spine=fu1_spine,
+            envelope_meta={},
+            envelope_text="",
+            companion_paths=[],
+            state_path=fu1_state,
+            verification_mode="curated_salience",
+            mode="revise",
+        )
+        require(
+            fu1_unres_scoped_only["status"] == "PASS"
+            and fu1_unres_scoped_only["blocking_prose_codes"] == []
+            and any(f.get("code") == "TERM001" and f.get("scope_unresolved") is True for f in fu1_unres_scoped_only["prose_findings"])
+            and fu1_unres_global_bad["status"] == "FAIL"
+            and "TERM001" in fu1_unres_global_bad["blocking_prose_codes"],
+            f"FU-1 Case B unresolved scope handling failed: scoped={fu1_unres_scoped_only}, global={fu1_unres_global_bad}",
+        )
+        # Staged/relocated supplement copy, unknown --artifact-id fallback to target_role, and case-insensitive role matching
+        fu1_staged_dir = root / "fu1_staged"
+        fu1_staged_dir.mkdir(exist_ok=True)
+        fu1_staged_sm = fu1_staged_dir / fu1_sm.name
+        fu1_staged_sm.write_text(fu1_sm.read_text(encoding="utf-8"), encoding="utf-8")
+        fu1_staged_sm_eval = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table S1 shows LLM main phrase and LLM results phrase while Rumination fell by -3.8%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table S1 shows Rumination fell by -3.8%.",
+            spine=fu1_sm_spine,
+            envelope_meta=fu1_sm_meta,
+            envelope_text=fu1_sm_env,
+            companion_paths=[],
+            state_path=fu1_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=fu1_staged_sm,
+        )
+        fu1_typo_aid_bad = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table 1 shows LLM results phrase while Rumination fell by -3.8% and Tension fell by -1.9%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table 1 shows Rumination fell by -3.8% and Tension fell by -1.9%.",
+            spine=fu1_spine,
+            envelope_meta=fu1_res_meta,
+            envelope_text=fu1_res_env,
+            companion_paths=[],
+            state_path=fu1_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=fu1_ms,
+            artifact_id="unregistered_aid",
+        )
+        fu1_case_state = root / "fu1_case_state.json"
+        fu1_case_state.write_text(
+            json.dumps({
+                "artifacts": [{"id": "main", "path": fu1_ms.name, "role": "Main_Manuscript", "status": "ACTIVE"}],
+                "terminology": [
+                    {"id": "T_SUPP_CAP", "preferred": "good phrase", "prohibited": ["bad supp cap"], "scope_roles": ["Supplement"]},
+                    {"id": "T_RES_CAP", "preferred": "good phrase", "prohibited": ["bad res cap"], "scope_roles": ["Results"]},
+                ],
+            }),
+            encoding="utf-8",
+        )
+        fu1_case_ok = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table 1 shows bad supp cap while Rumination fell by -3.8% and Tension fell by -1.9%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table 1 shows Rumination fell by -3.8% and Tension fell by -1.9%.",
+            spine=fu1_spine,
+            envelope_meta=fu1_res_meta,
+            envelope_text=fu1_res_env,
+            companion_paths=[],
+            state_path=fu1_case_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=fu1_ms,
+        )
+        fu1_case_bad = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table 1 shows bad res cap while Rumination fell by -3.8% and Tension fell by -1.9%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table 1 shows Rumination fell by -3.8% and Tension fell by -1.9%.",
+            spine=fu1_spine,
+            envelope_meta=fu1_res_meta,
+            envelope_text=fu1_res_env,
+            companion_paths=[],
+            state_path=fu1_case_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=fu1_ms,
+        )
+        require(
+            fu1_staged_sm_eval["status"] == "PASS"
+            and fu1_typo_aid_bad["status"] == "FAIL"
+            and "TERM001" in fu1_typo_aid_bad["blocking_prose_codes"]
+            and fu1_case_ok["status"] == "PASS"
+            and fu1_case_bad["status"] == "FAIL"
+            and "TERM001" in fu1_case_bad["blocking_prose_codes"],
+            f"FU-1 staged basename / artifact_id fallback / case-insensitive role failed: "
+            f"staged={fu1_staged_sm_eval}, typo={fu1_typo_aid_bad}, case_ok={fu1_case_ok}, case_bad={fu1_case_bad}",
+        )
+
+        # [FU-2] Verbal calendar-year span consistency ('from YYYY to/through/until YYYY' & 'between YYYY and YYYY')
+        for fu2_b, fu2_a in [
+            ("Floods rose from 1991 to 2006.", "Floods rose during 1991–2006."),
+            ("From 1991 through 2006, floods rose.", "During 1991–2006, floods rose."),
+            ("Damages grew from 1991 until 2006.", "Throughout 1991–2006, damages grew."),
+            ("Floods rose between 1991 and 2006.", "Between 1991 and 2006, floods rose."),
+            ("Households (surveyed from 2018 to 2022) reported losses.", "Households surveyed in 2018–2022 reported losses."),
+            ("Floods rose (Smith, 1999; surveyed from 2018 to 2022).", "Floods rose in 2018–2022."),
+            ("The study period was from 1991 to 2006.", "The study period was during 1991–2006."),
+        ]:
+            fu2_strict = verify_strict_preservation(fu2_b, fu2_a)
+            fu2_curated = verify_curated_salience(
+                after_text=fu2_a,
+                source_texts=["Table 1: N = 2000."],
+                before_text=fu2_b,
+            )
+            require(
+                fu2_strict["status"] == "PASS" and fu2_curated["status"] == "PASS",
+                f"FU-2 verbal calendar-year span rephrasing failed {fu2_b!r} <-> {fu2_a!r}: strict={fu2_strict}, curated={fu2_curated}",
+            )
+        for fu2_emp_b, fu2_emp_a in [
+            ("Values ranged from 1980 to 2050.", "Values ranged from 1990 to 2090."),
+            ("Values ranged from 1980 through 2050.", "Values ranged from 1990 through 2090."),
+            ("Mean count was 2010 (95% CI from 1980 to 2040).", "Mean count was 2010 (95% CI from 1990 to 2030)."),
+            ("Peak discharge was between 1980 and 2050.", "Peak discharge was between 1990 and 2090."),
+            ("Mean count remained between 1980 and 2040.", "Mean count remained between 1990 and 2030."),
+            ("Mean count rose from 1980 to 2040.", "Mean count rose from 1990 to 2030."),
+            ("The score was from 1980 to 2050.", "The score was from 1990 to 2090."),
+            ("Sample size had risen from 1980 to 2050.", "Sample size had risen from 1990 to 2090."),
+            ("Discharge rose from 1980 to 2050 m3/s.", "Discharge rose from 1990 to 2090 m3/s."),
+            ("Discharge (Data from 1980 to 2050 m3/s).", "Discharge (Data from 1990 to 2090 m3/s)."),
+            ("Discharge (Between 1980 and 2050 cfs).", "Discharge (Between 1990 and 2090 cfs)."),
+            ("Discharge (From 2050 to 1980).", "Discharge (From 2040 to 1970)."),
+            ("Survey covered between 1950 and 2050 respondents.", "Survey covered between 1960 and 2060 respondents."),
+            ("Discharge fell from 2050 to 1980.", "Discharge fell from 2040 to 1970."),
+        ]:
+            fu2_emp_res = verify_strict_preservation(fu2_emp_b, fu2_emp_a)
+            require(
+                fu2_emp_res["status"] == "FAIL",
+                f"FU-2 empirical 1900-2099 verbal range falsely masked {fu2_emp_b!r} -> {fu2_emp_a!r}: {fu2_emp_res}",
+            )
+
+        # [FU-3] Preserve empirical zero values across strict_preservation, proofread runner, and curated_salience
+        fu3_strict_drop = verify_strict_preservation(
+            "The estimate was 0.4 (95% CI [0, 0.8]).",
+            "The estimate was 0.4 (95% CI [0.8]).",
+        )
+        fu3_strict_add = verify_strict_preservation(
+            "The estimate was 0.4 (95% CI [0.8]).",
+            "The estimate was 0.4 (95% CI [0, 0.8]).",
+        )
+        fu3_proofread_drop = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "The estimate was 0.4 (95% CI [0.8]).",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="The estimate was 0.4 (95% CI [0, 0.8]).",
+            spine={},
+            envelope_meta={},
+            envelope_text="",
+            companion_paths=[],
+            state_path=None,
+            verification_mode="strict_preservation",
+            mode="proofread",
+        )
+        fu3_zero_sign_ok = verify_strict_preservation(
+            "The lower bound was 0 (shift +0.0%).",
+            "Losses fell to 0 (shift -0.0%).",
+        )
+        fu3_mode_r_drop = verify_curated_salience(
+            after_text="The estimate was 0.4 (95% CI [0.8]).",
+            source_texts=["| Metric | Est | Lo | Hi |\n| A | 0.4 | 0 | 0.8 |"],
+            before_text="The estimate was 0.4 (95% CI [0, 0.8]).",
+        )
+        fu3_mode_r_decl_ok = verify_curated_salience(
+            after_text="Control reached 0.4 (Table 1).",
+            source_texts=["Table 1. Metrics.\n| Subgroup | Est | Lower | Upper |\n| Control | 0.4 | 0 | 0.8 |"],
+            before_text="Control reached 0.4 (95% CI [0, 0.8]; Table 1).",
+            declared_omitted_to_display=[
+                {"value_or_entity": "Control bound fell to 0", "display_ref": "Table 1", "rationale_tier": "non_shifting_interval"},
+                {"value_or_entity": "Control bound 0.8", "display_ref": "Table 1", "rationale_tier": "non_shifting_interval"},
+            ],
+        )
+        fu3_mode_r_fmt_zero_ok = verify_curated_salience(
+            after_text="Control reached 0.4% with $0 loss (Table 1).",
+            source_texts=["Table 1. Metrics.\n| Subgroup | Est | Lower | Upper | Loss |\n| Control | 0.4% | 0.0 | 0.8 | $0.00 |"],
+            before_text="Control reached 0.4% (95% CI [0, 0.8]) with $0 loss (Table 1).",
+            declared_omitted_to_display=[
+                {"value_or_entity": "Control bound 0", "display_ref": "Table 1", "rationale_tier": "non_shifting_interval"},
+                {"value_or_entity": "Control bound 0.8", "display_ref": "Table 1", "rationale_tier": "non_shifting_interval"},
+            ],
+        )
+        fu3_unver_zero = verify_curated_salience(
+            after_text="The estimate was 0.4 (95% CI [0, 0.8]).",
+            source_texts=["| Metric | Est | Lo | Hi |\n| A | 0.4 | 0.2 | 0.8 |"],
+        )
+        fu3_fell_to_zero_ok = verify_curated_salience(
+            after_text="Control losses fell to 0.",
+            source_texts=["| Group | Loss |\n| Control | 0 |"],
+        )
+        fu3_sub_toks = [
+            t["magnitude"]
+            for t in extract_numeric_tokens("At t_0, Y_(i, 0), Y_{i, 0}, x^{(0)}, and β_0 in Model 0 (Wave 0, 0th percentile), score was 0.4.")
+        ]
+        fu3_unit_md = root / "fu3_unit_interval.md"
+        fu3_unit_md.write_text(
+            "# Study\n\n## 1. Introduction\n\nRQ1: How do subgroups differ?\n\n"
+            "## 4. Results\n\n### 4.2 Subgroup Effects\n\n"
+            "In [0, 1], Subgroup A reached 0.4 and Subgroup B reached 0.2 (Table 1).\n\n"
+            "## 5. Discussion\n\nVariables normalized on [0, 1] explain the pattern.\n",
+            encoding="utf-8",
+        )
+        fu3_u_blocks, fu3_u_spine = load_or_build_spine(fu3_unit_md)
+        _, fu3_u_meta = build_scoped_context_envelope(fu3_u_blocks, fu3_u_spine, target_locator="4.2", mode="draft")
+        fu3_mode_d_no_false_orphan = verify_curated_salience(
+            after_text="Subgroup A reached 0.4 (Table 1).",
+            source_texts=["Table 1.\n| Subgroup | Est |\n| Subgroup A | 0.4 |\n| Subgroup B | 0.2 |"],
+            before_text=None,
+            declared_omitted_to_display=[
+                {"value_or_entity": "Subgroup B 0.2", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subgroup"},
+            ],
+            downstream_dependencies=fu3_u_meta["downstream_dependencies"],
+            cross_section_sync_alerts=[],
+        )
+        require(
+            fu3_strict_drop["status"] == "FAIL"
+            and any(f["code"] == "NUM_MISSING_IN_STRICT_MODE" and f["tokens"] == ["0"] for f in fu3_strict_drop["findings"])
+            and fu3_strict_add["status"] == "FAIL"
+            and any(f["code"] == "NUM_ADDED_IN_STRICT_MODE" and f["tokens"] == ["0"] for f in fu3_strict_add["findings"])
+            and fu3_proofread_drop["status"] == "FAIL"
+            and fu3_zero_sign_ok["status"] == "PASS"
+            and fu3_mode_r_drop["status"] == "FAIL"
+            and any(f["code"] == "UNDECLARED_OMITTED_NUMBER" and f["tokens"] == ["0"] for f in fu3_mode_r_drop["findings"])
+            and fu3_mode_r_decl_ok["status"] == "PASS"
+            and fu3_mode_r_fmt_zero_ok["status"] == "PASS"
+            and fu3_unver_zero["status"] == "FAIL"
+            and any(f["code"] == "UNVERIFIED_NUMBER_IN_PROSE" and f["tokens"] == ["0"] for f in fu3_unver_zero["findings"])
+            and fu3_fell_to_zero_ok["status"] == "PASS"
+            and fu3_sub_toks == ["0.4"]
+            and fu3_mode_d_no_false_orphan["status"] == "PASS",
+            f"FU-3 empirical zero preservation regressions failed: drop={fu3_strict_drop}, add={fu3_strict_add}, "
+            f"proof={fu3_proofread_drop}, sign_ok={fu3_zero_sign_ok}, mode_r={fu3_mode_r_drop}, decl={fu3_mode_r_decl_ok}, "
+            f"fmt_zero={fu3_mode_r_fmt_zero_ok}, unver={fu3_unver_zero}, fell={fu3_fell_to_zero_ok}, sub={fu3_sub_toks}, "
+            f"mode_d_orphan={fu3_mode_d_no_false_orphan}",
+        )
+
+        # DeepInvestigator P2-1..P2-4 + P3-1 regressions:
+        # [DI-P2-1] Scoped --state role resolution edge cases (1a/1b/1c)
+        require(
+            classify_section_role("# Response to Reviewers") == "response_letter"
+            and classify_section_role("# Response to the Handling Editor and Reviewers") == "response_letter"
+            and classify_section_role("## Point-by-Point Response") == "response_letter"
+            and classify_section_role("## Reviewer Response") == "response_letter"
+            and classify_section_role("## Author Response") == "response_letter"
+            and classify_section_role("# Rebuttal") == "response_letter"
+            and classify_section_role("## Reviewer 1: Comments on Results", "response_letter") == "response_letter"
+            and classify_section_role("# Cover Letter") == "cover_letter"
+            and classify_section_role("## Summary of Results and Highlights", "cover_letter") == "cover_letter"
+            and classify_section_role("# S2. Additional Results") == "supplement"
+            and classify_section_role("## (S2.1) Additional Limitations") == "supplement",
+            "DI-P2-1a classify_section_role failed on response_letter / cover_letter / S-prefixed supplement",
+        )
+        di_resp_md = root / "di_response_letter.md"
+        di_resp_md.write_text(
+            "# Point-by-Point Response to Reviewers for Manuscript WRR-2026-0142\n\n"
+            "## Reviewer 1: Comments on Results\n\n"
+            "Table 1 shows Rumination fell by -3.8%.\n",
+            encoding="utf-8",
+        )
+        di_s2_md = root / "di_s2_supp.md"
+        di_s2_md.write_text(
+            "# S2. Additional Empirical Results and Sensitivity Analyses Across Cohorts\n\n"
+            "## 2.1 Sensitivity Results\n\n"
+            "Table S1 shows Rumination fell by -3.8%.\n",
+            encoding="utf-8",
+        )
+        di_cover_md = root / "di_cover_letter.md"
+        di_cover_md.write_text(
+            "# Cover Letter for Revised Submission to Water Resources Research\n\n"
+            "## Summary of Main Results and Novel Contributions\n\n"
+            "We summarize Table 1 shifts of -3.8%.\n",
+            encoding="utf-8",
+        )
+        di_si_plain_md = root / "di_si_plain.md"
+        di_si_plain_md.write_text(
+            "# Extended Documentation\n\n## 2. Additional Results\n\n"
+            "Table S1 shows Rumination fell by -3.8%.\n",
+            encoding="utf-8",
+        )
+        di_rel_ms = root / "di_rel_manuscript.md"
+        di_rel_ms.write_text(
+            "# Flood Survey Study\n\n"
+            "## 1. Introduction\n\nRQ1: How do households adapt?\n\n"
+            "## 2. Related Work\n\nPrior surveys examined Table 1 shifts of -3.8%.\n\n"
+            "## 3. Methods\n\nWe estimate household shifts from survey panels.\n\n"
+            "## 4. Results\n\nTable 1 shows Rumination fell by -3.8%.\n\n"
+            "## Tables\n\nTable 1. Shifts.\n\n| Subgroup | Shift |\n|---|---|\n| Rumination | -3.8% |\n\n"
+            "## References\n\nSmith (2020). Survey design.\n\n"
+            "# S2. Additional Results\n\nTable 1 shows Rumination fell by -3.8%.\n",
+            encoding="utf-8",
+        )
+        di_state = root / "di_state.json"
+        di_state.write_text(
+            json.dumps({
+                "artifacts": [
+                    {"id": "main", "path": di_rel_ms.name, "role": "main_manuscript", "status": "ACTIVE"},
+                    {"id": "si", "path": di_si_plain_md.name, "role": "supporting_information", "status": "ACTIVE"},
+                    {"id": "resp", "path": di_resp_md.name, "role": "response_letter", "status": "ACTIVE"},
+                ],
+                "terminology": [
+                    {"id": "T_SUPP", "preferred": "flood insurance", "prohibited": ["insurance readiness"], "scope_roles": ["supplement"]},
+                    {"id": "T_MAIN", "preferred": "synthetic household", "prohibited": ["LLM main phrase"], "scope_roles": ["main_manuscript"]},
+                    {"id": "T_METH", "preferred": "survey protocol", "prohibited": ["LLM methods phrase"], "scope_roles": ["methods"]},
+                    {"id": "T_RES", "preferred": "subgroup contrast", "prohibited": ["LLM results phrase"], "scope_roles": ["results"]},
+                    {"id": "T_RESP", "preferred": "we thank the reviewer", "prohibited": ["bad rebuttal phrase"], "scope_roles": ["response_letter"]},
+                    {"id": "T_GLOBAL", "preferred": "synthetic respondent", "prohibited": ["LLM households"]},
+                ],
+            }),
+            encoding="utf-8",
+        )
+        di_resp_blocks, di_resp_spine = load_or_build_spine(di_resp_md, state_path=di_state)
+        di_resp_env, di_resp_meta = build_scoped_context_envelope(di_resp_blocks, di_resp_spine, target_locator="Reviewer 1")
+        di_s2_blocks, di_s2_spine = load_or_build_spine(di_s2_md)
+        _, di_s2_meta = build_scoped_context_envelope(di_s2_blocks, di_s2_spine, target_locator="2.1 Sensitivity")
+        di_cov_blocks, di_cov_spine = load_or_build_spine(di_cover_md)
+        _, di_cov_meta = build_scoped_context_envelope(di_cov_blocks, di_cov_spine, target_locator="Summary of Main Results")
+        require(
+            di_resp_meta["target_role"] == "response_letter"
+            and di_resp_meta["target_roles"] == ["response_letter"]
+            and di_s2_meta["target_role"] == "supplement"
+            and di_s2_meta["target_roles"] == ["supplement"]
+            and di_cov_meta["target_role"] == "cover_letter"
+            and di_cov_meta["target_roles"] == ["cover_letter"],
+            f"DI-P2-1a spine/envelope role propagation failed: resp={di_resp_meta}, s2={di_s2_meta}, cov={di_cov_meta}",
+        )
+        # 1b: non-empty active_arts + unmatched manuscript_path -> unresolved (Case B)
+        di_unmatched_ok = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table S1 shows LLM main phrase and LLM results phrase while Rumination fell by -3.8%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table S1 shows Rumination fell by -3.8%.",
+            spine=di_s2_spine,
+            envelope_meta={"target_role": "results", "target_roles": ["results"]},
+            envelope_text="",
+            companion_paths=[],
+            state_path=di_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=root / "unregistered_file.md",
+        )
+        di_unmatched_global_bad = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table S1 shows LLM households while Rumination fell by -3.8%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table S1 shows Rumination fell by -3.8%.",
+            spine=di_s2_spine,
+            envelope_meta={"target_role": "results", "target_roles": ["results"]},
+            envelope_text="",
+            companion_paths=[],
+            state_path=di_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=root / "unregistered_file.md",
+        )
+        # 1b: supporting_information artifact unconditionally includes "supplement" even when heading role is "results"
+        di_si_blocks, di_si_spine = load_or_build_spine(di_si_plain_md, state_path=di_state)
+        di_si_env, di_si_meta = build_scoped_context_envelope(di_si_blocks, di_si_spine, target_locator="Additional Results")
+        di_si_main_ok = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table S1 shows LLM main phrase and LLM results phrase while Rumination fell by -3.8%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table S1 shows Rumination fell by -3.8%.",
+            spine=di_si_spine,
+            envelope_meta=di_si_meta,
+            envelope_text=di_si_env,
+            companion_paths=[],
+            state_path=di_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=di_si_plain_md,
+        )
+        di_si_supp_bad = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table S1 shows insurance readiness while Rumination fell by -3.8%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table S1 shows Rumination fell by -3.8%.",
+            spine=di_si_spine,
+            envelope_meta=di_si_meta,
+            envelope_text=di_si_env,
+            companion_paths=[],
+            state_path=di_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=di_si_plain_md,
+        )
+        # 1b: response_letter never leaks main_manuscript, enforces response_letter
+        di_resp_main_ok = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table 1 shows LLM main phrase and LLM results phrase while Rumination fell by -3.8%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table 1 shows Rumination fell by -3.8%.",
+            spine=di_resp_spine,
+            envelope_meta=di_resp_meta,
+            envelope_text=di_resp_env,
+            companion_paths=[],
+            state_path=di_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=di_resp_md,
+        )
+        di_resp_bad = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table 1 shows bad rebuttal phrase while Rumination fell by -3.8%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table 1 shows Rumination fell by -3.8%.",
+            spine=di_resp_spine,
+            envelope_meta=di_resp_meta,
+            envelope_text=di_resp_env,
+            companion_paths=[],
+            state_path=di_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=di_resp_md,
+        )
+        # 1c: unrecognized section heading ('## 2. Related Work') inside main_manuscript (plus mixed 'other' + 'methods' span & post-References S2)
+        di_rel_blocks, di_rel_spine = load_or_build_spine(di_rel_ms, state_path=di_state)
+        di_rel_env, di_rel_meta = build_scoped_context_envelope(di_rel_blocks, di_rel_spine, target_locator="Related Work")
+        _, di_post_ref_s2_meta = build_scoped_context_envelope(di_rel_blocks, di_rel_spine, target_locator="S2. Additional Results")
+        di_rel_id = next(b["id"] for b in di_rel_blocks if not b["is_heading"] and "Prior surveys" in b["text"])
+        di_meth_id = next(b["id"] for b in di_rel_blocks if not b["is_heading"] and "We estimate" in b["text"])
+        di_mix_env, di_mix_meta = build_scoped_context_envelope(
+            di_rel_blocks, di_rel_spine, target_locator=f"{di_rel_id}-{di_meth_id}"
+        )
+        di_mix_res_diag = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Prior surveys and methods examined Table 1 shifts of -3.8% with LLM results phrase and insurance readiness.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Prior surveys examined Table 1 shifts of -3.8%. We estimate household shifts from survey panels.",
+            spine=di_rel_spine,
+            envelope_meta=di_mix_meta,
+            envelope_text=di_mix_env,
+            companion_paths=[],
+            state_path=di_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=di_rel_ms,
+        )
+        di_mix_meth_bad = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Prior surveys and methods examined Table 1 shifts of -3.8% with LLM methods phrase.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Prior surveys examined Table 1 shifts of -3.8%. We estimate household shifts from survey panels.",
+            spine=di_rel_spine,
+            envelope_meta=di_mix_meta,
+            envelope_text=di_mix_env,
+            companion_paths=[],
+            state_path=di_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=di_rel_ms,
+        )
+        di_rel_sec_diag = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Prior surveys examined Table 1 shifts of -3.8% with LLM results phrase and insurance readiness.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Prior surveys examined Table 1 shifts of -3.8%.",
+            spine=di_rel_spine,
+            envelope_meta=di_rel_meta,
+            envelope_text=di_rel_env,
+            companion_paths=[],
+            state_path=di_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=di_rel_ms,
+        )
+        di_rel_main_bad = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Prior surveys examined Table 1 shifts of -3.8% with LLM main phrase.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Prior surveys examined Table 1 shifts of -3.8%.",
+            spine=di_rel_spine,
+            envelope_meta=di_rel_meta,
+            envelope_text=di_rel_env,
+            companion_paths=[],
+            state_path=di_state,
+            verification_mode="curated_salience",
+            mode="revise",
+            manuscript_path=di_rel_ms,
+        )
+        require(
+            di_unmatched_ok["status"] == "PASS"
+            and any(f.get("scope_unresolved") is True for f in di_unmatched_ok["prose_findings"])
+            and di_unmatched_global_bad["status"] == "FAIL"
+            and di_si_meta["target_role"] == "results"
+            and di_si_main_ok["status"] == "PASS"
+            and di_si_supp_bad["status"] == "FAIL"
+            and "TERM001" in di_si_supp_bad["blocking_prose_codes"]
+            and di_resp_main_ok["status"] == "PASS"
+            and di_resp_bad["status"] == "FAIL"
+            and di_rel_meta["target_role"] == "other"
+            and di_post_ref_s2_meta["target_role"] == "supplement"
+            and di_mix_res_diag["status"] == "PASS"
+            and any(f.get("term") == "T_RES" and f.get("scope_unresolved") is True for f in di_mix_res_diag["prose_findings"])
+            and not any(f.get("term") == "T_SUPP" for f in di_mix_res_diag["prose_findings"])
+            and di_mix_meth_bad["status"] == "FAIL"
+            and "TERM001" in di_mix_meth_bad["blocking_prose_codes"]
+            and di_rel_sec_diag["status"] == "PASS"
+            and di_rel_sec_diag["blocking_prose_codes"] == []
+            and any(f.get("term") == "T_RES" and f.get("scope_unresolved") is True for f in di_rel_sec_diag["prose_findings"])
+            and not any(f.get("term") == "T_SUPP" for f in di_rel_sec_diag["prose_findings"])
+            and di_rel_main_bad["status"] == "FAIL"
+            and "TERM001" in di_rel_main_bad["blocking_prose_codes"],
+            f"DI-P2-1b/1c failed: unmatched={di_unmatched_ok}, si_ok={di_si_main_ok}, si_bad={di_si_supp_bad}, "
+            f"resp_ok={di_resp_main_ok}, resp_bad={di_resp_bad}, rel_diag={di_rel_sec_diag}, rel_bad={di_rel_main_bad}",
+        )
+
+        # [DI-P2-2 & P3-1] Verbal date-span statistical noun phrases & parenthetical ';'-clauses / colons
+        for di_cal_b, di_cal_a in [
+            ("Floods rose (Smith, 1999: 12; surveyed from 2018 to 2022).", "Floods rose during 2018–2022."),
+            ("Floods rose (Note: surveyed from 2018 to 2022).", "Floods rose during 2018–2022."),
+            ("The mean study duration was from 1991 to 2006.", "The mean study duration was during 1991–2006."),
+            ("Mean count was 2010 (Smith, 1999: 12; 95% CI from 1980 to 2040).", "Mean count was 2010 (95% CI from 1980 to 2040)."),
+        ]:
+            di_cal_strict = verify_strict_preservation(di_cal_b, di_cal_a)
+            di_cal_curated = verify_curated_salience(
+                after_text=di_cal_a,
+                source_texts=["Table 1: N = 2000; Mean = 2010 [1980, 2040]."],
+                before_text=di_cal_b,
+            )
+            require(
+                di_cal_strict["status"] == "PASS" and di_cal_curated["status"] == "PASS",
+                f"DI-P2-2/P3-1 calendar span failed {di_cal_b!r} <-> {di_cal_a!r}: strict={di_cal_strict}, curated={di_cal_curated}",
+            )
+        for di_emp_b, di_emp_a in [
+            ("Mean discharge rose from 1980 to 2040.", "Mean discharge rose from 1990 to 2030."),
+            ("The count of respondents rose from 1980 to 2040.", "The count of respondents rose from 1990 to 2030."),
+            ("The mean of our baseline respondents (n = 500; Table 1, Panel A, Column 2) rose from 1980 to 2040.", "The mean of our baseline respondents (n = 500; Table 1, Panel A, Column 2) rose from 1990 to 2030."),
+            ("Max annual peak runoff fell from 2040 to 1980.", "Max annual peak runoff fell from 2030 to 1970."),
+            ("Mean count was 2010 (95% CI from 1980 to 2040).", "Mean count was 2010 (95% CI from 1990 to 2030)."),
+            ("Mean count was 2010 (CI: 1980 to 2040).", "Mean count was 2010 (CI: 1990 to 2030)."),
+            ("Mean count was 2010 (CI: from 1980 to 2040).", "Mean count was 2010 (CI: from 1990 to 2030)."),
+        ]:
+            di_emp_res = verify_strict_preservation(di_emp_b, di_emp_a)
+            require(
+                di_emp_res["status"] == "FAIL",
+                f"DI-P2-2/P3-1 empirical span falsely masked {di_emp_b!r} -> {di_emp_a!r}: {di_emp_res}",
+            )
+
+        # [DI-P2-3] Compact comma-separated intervals ([0,0.8], [1,2.5], [-1,2]) and .csv/.tsv source separation
+        di_compact_toks = [(t["sign"], t["magnitude"]) for t in extract_numeric_tokens("Intervals [0,0.8], [0,1], [1,2.5], and [-1,2] with N = 2,500.")]
+        di_info_nums = INFORMATIVE_NUMBER_RE.findall("Intervals [0,0.8], [1,2.5], and [-1,2] with N = 2,500.")
+        di_csv_path = root / "table_1.csv"
+        di_csv_path.write_text('\ufeffGroup,Wave,N,Est,Lo,Hi\n"Control\ncohort",2,500,0.4,0,0.8\n', encoding="utf-8")
+        di_tsv_path = root / "table_2.tsv"
+        di_tsv_path.write_text("Group\tWave\tN\tEst\tLo\tHi\nControl\t2\t500\t0.4\t0\t0.8\n", encoding="utf-8")
+        di_csv_txt = read_source_file_text(di_csv_path)
+        di_tsv_txt = read_source_file_text(di_tsv_path)
+        di_dep_ms = root / "di_dep_compact.md"
+        di_dep_ms.write_text(
+            "# Study\n\n## 4. Results\n\nControl reached 0.4 [0,100] and [1000,200].\n\n"
+            "## 5. Discussion\n\nBounds [0,100] and [1000,200] held.\n",
+            encoding="utf-8",
+        )
+        di_dep_blocks, di_dep_spine = load_or_build_spine(di_dep_ms, companion_paths=[di_csv_path])
+        _, di_dep_meta = build_scoped_context_envelope(di_dep_blocks, di_dep_spine, target_locator="Results")
+        di_dep_items = {d["item"] for d in di_dep_meta["downstream_dependencies"]}
+        di_csv_fused_bad = verify_curated_salience(
+            after_text="Control reached 2,500 (Table 1).",
+            source_texts=[di_csv_txt],
+        )
+        di_csv_compact_ok = verify_curated_salience(
+            after_text="In Wave 2 (N = 500), Control cohort reached 0.4 (95% CI [0,0.8]; Table 1).",
+            source_texts=[di_csv_txt],
+        )
+        require(
+            di_compact_toks == [(None, "0"), (None, "0.8"), (None, "0"), (None, "1"), (None, "1"), (None, "2.5"), ("-", "1"), (None, "2"), (None, "2500")]
+            and di_info_nums == ["0.8", "2.5", "-1", "N = 2,500"]
+            and "Control cohort | 2 | 500 | 0.4 | 0 | 0.8" in di_csv_txt
+            and "Control cohort | 2 | 500 | 0.4 | 0 | 0.8" in di_dep_spine["display_inventory"]["Table 1"]
+            and "\ufeff" not in di_dep_spine["display_inventory"]["Table 1"]
+            and {"100", "1000"} <= di_dep_items
+            and "Control | 2 | 500 | 0.4 | 0 | 0.8" in di_tsv_txt
+            and di_csv_fused_bad["status"] == "FAIL"
+            and di_csv_compact_ok["status"] == "PASS",
+            f"DI-P2-3 compact interval / CSV column separation failed: toks={di_compact_toks}, info={di_info_nums}, "
+            f"csv={di_csv_txt!r}, deps={di_dep_items}, bad={di_csv_fused_bad}, ok={di_csv_compact_ok}",
+        )
+
+        # [DI-P2-4] Bare Greek beta0, mixed-row cand_dest_mags, Mode R zero-format reconciliation, Check C zero family, and 0.0 swap exemption
+        di_greek_toks = [
+            t["magnitude"]
+            for t in extract_numeric_tokens(
+                "The intercept β0 and β\u03020 were 0.4, while β\u0302_0, y'_0, y′_0, y″_0, \\|x\\|_0, ‖x‖_0, and ℓ_0 converged."
+            )
+        ]
+        di_oneway_prec_bad = verify_curated_salience(
+            after_text="Control reached 0.00 (Table 1).",
+            source_texts=["Table 1.\n| Subgroup | Est |\n| Control | 0 |"],
+        )
+        di_mixed_zero_tbl = (
+            "Table 1. Subgroup bounds.\n"
+            "| Subgroup | Est | Lower | Upper |\n"
+            "| Treatment | 0.5 | 0 | 1.0 |\n"
+            "| Control | 0.4 | 0.0 | 0.8 |"
+        )
+        di_mixed_om_ok = verify_curated_salience(
+            after_text="Treatment reached 0.5 and Control reached 0.4 (Table 1).",
+            source_texts=[di_mixed_zero_tbl],
+            before_text="Treatment reached 0.5 and Control reached 0.4 (95% CI [0, 0.8]; Table 1).",
+            declared_omitted_to_display=[
+                {"value_or_entity": "Control bound 0", "display_ref": "Table 1", "rationale_tier": "non_shifting_interval"},
+                {"value_or_entity": "Control bound 0.8", "display_ref": "Table 1", "rationale_tier": "non_shifting_interval"},
+            ],
+        )
+        di_rev_zero_om_ok = verify_curated_salience(
+            after_text="Control reached 0.4% with $0 loss (Table 1).",
+            source_texts=["Table 1.\n| Subgroup | Est | Lower | Upper | Loss |\n| Control | 0.4% | 0 | 0.8 | $0 |"],
+            before_text="Control reached 0.4% (95% CI [0.0, 0.8]) with $0.00 loss (Table 1).",
+            declared_omitted_to_display=[
+                {"value_or_entity": "Control bound 0.0", "display_ref": "Table 1", "rationale_tier": "non_shifting_interval"},
+                {"value_or_entity": "Control bound 0.8", "display_ref": "Table 1", "rationale_tier": "non_shifting_interval"},
+            ],
+        )
+        di_zero_orphan_unack = verify_curated_salience(
+            after_text="Control reached 0.4 (Table 1).",
+            source_texts=["Table 1.\n| Subgroup | Est | Shift |\n| Control | 0.4 | 0.0% |"],
+            before_text="Control reached 0.4 with 0.0% shift (Table 1).",
+            declared_omitted_to_display=[
+                {"value_or_entity": "Control shift 0%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subgroup"},
+            ],
+            downstream_dependencies=[
+                {
+                    "item": "0.0%",
+                    "kind": "numeric_value",
+                    "downstream_locations": [{"block_id": "P020", "section_role": "discussion", "section_heading": "Discussion"}],
+                }
+            ],
+            cross_section_sync_alerts=[],
+        )
+        di_zero_orphan_ack = verify_curated_salience(
+            after_text="Control reached 0.4 (Table 1).",
+            source_texts=["Table 1.\n| Subgroup | Est | Shift |\n| Control | 0.4 | 0.0% |"],
+            before_text="Control reached 0.4 with 0.0% shift (Table 1).",
+            declared_omitted_to_display=[
+                {"value_or_entity": "Control shift 0%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subgroup"},
+            ],
+            downstream_dependencies=[
+                {
+                    "item": "0.0%",
+                    "kind": "numeric_value",
+                    "downstream_locations": [{"block_id": "P020", "section_role": "discussion", "section_heading": "Discussion"}],
+                }
+            ],
+            cross_section_sync_alerts=[{"affected_section": "Discussion", "severity_class": "Class B", "issue": "Update 0% shift reference"}],
+        )
+        di_zero_swap_exempt_ok = verify_curated_salience(
+            after_text="Treatment's 95% CI [0.1, 0.7] remained above 0.0 (Table 1).",
+            source_texts=[
+                "Table 1.\n| Subgroup | Est | Lower | Upper |\n| Control | 0.0 | -0.2 | 0.2 |\n| Treatment | 0.4 | 0.1 | 0.7 |"
+            ],
+        )
+        require(
+            di_greek_toks == ["0.4"]
+            and di_oneway_prec_bad["status"] == "FAIL"
+            and any(f["code"] == "UNVERIFIED_NUMBER_IN_PROSE" and f["tokens"] == ["0.00"] for f in di_oneway_prec_bad["findings"])
+            and di_mixed_om_ok["status"] == "PASS"
+            and di_rev_zero_om_ok["status"] == "PASS"
+            and di_zero_orphan_unack["status"] == "FAIL"
+            and any(f["code"] == "UNACKNOWLEDGED_DOWNSTREAM_ORPHAN" for f in di_zero_orphan_unack["findings"])
+            and di_zero_orphan_ack["status"] == "PASS_WITH_CLASS_B_SYNC_CHECKLIST"
+            and di_zero_swap_exempt_ok["status"] == "PASS",
+            f"DI-P2-4 regressions failed: greek={di_greek_toks}, prec={di_oneway_prec_bad}, mixed={di_mixed_om_ok}, "
+            f"rev={di_rev_zero_om_ok}, unack={di_zero_orphan_unack}, ack={di_zero_orphan_ack}, swap={di_zero_swap_exempt_ok}",
         )
 
         tests.append("Round-4..6 strict-mode polarity, destination-verified omissions, state/OMML/numPr/LaTeX-ref, and empirical-year regressions")

@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 import csv
+import io
 import json
 from pathlib import Path
 import re
@@ -64,8 +65,17 @@ COMPOUND_ANALYTICAL_ENTITY_RE = re.compile(
 
 SCALE_RANGE_RE = re.compile(r"\b[01]\s*[–\u2012-]\s*[4579](?=-point|\s+scale)\b", re.IGNORECASE)
 MODEL_SIZE_TOKEN_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9.]*(?:-[A-Za-z0-9.]+)*-\d+(?:\.\d+)?[BMKbmk]\b")
+MATH_SUBSCRIPT_RE = re.compile(
+    r"(?<=[A-Za-z\u0370-\u03ff\u0300-\u036f\u2211\u220f\u2113\u2016\u2032\u2033\u2019'|)}\]])_(?:"
+    r"\d+\b"
+    r"|\{[A-Za-z\u0370-\u03ff0-9\s,=+\-]{1,24}\}"
+    r"|\([A-Za-z\u0370-\u03ff0-9\s,=+\-]{1,24}\)"
+    r")"
+    r"|(?<=[A-Za-z\u0370-\u03ff\u0300-\u036f\u2113\u2016\u2032\u2033\u2019'|)}\]])\^(?:\(\s*\d+\s*\)|\{\s*\(\s*\d+\s*\)\s*\})"
+)
 UNARY_ENDASH_RE = re.compile(r"(?:^|(?<=[\s(\[{<:=,;|/]))\u2013(?=\$?(?:\d|\.\d))")
 FORBIDDEN_STATE_NOTE_RE = re.compile(r"\s*\((?:forbid|prohibit):\s*.*\)\s*$", re.IGNORECASE | re.MULTILINE)
+STATE_SCOPE_TAG_RE = re.compile(r"\s*\[scope:\s*[^\]]*\]", re.IGNORECASE)
 BLOCK_PREFIX_RE = re.compile(
     r"^(?:\[(?:[PT]\d{2,5}(?:\|[^\]]*)?|[^\]]*\b[PT]\d{2,5}|Companion\s+[^\]]+|Note\s+\d+)\]\s*)+",
     re.IGNORECASE,
@@ -77,12 +87,14 @@ LINE_BLOCK_PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 
+_INT_GROUP_BODY = r"(?:[1-9]\d{0,2}(?:,\d{3})+(?!\d)|\d+)"
+
 NUMERIC_TOKEN_RE = re.compile(
-    r"(?<![A-Za-z0-9.%)\]])"
+    r"(?<![A-Za-z\u0370-\u03ff\u0300-\u036f0-9.%)\]])"
     r"([+−-]?)"
     r"("
-    r"\$(?:\d[\d,]*(?:\.\d+)?|\.\d+)[KMBkmb]?"
-    r"|(?:\d[\d,]*(?:\.\d+)?|\.\d+)(?:[eE][+−-]?\d+)?%?"
+    rf"\$(?:{_INT_GROUP_BODY}(?:\.\d+)?|\.\d+)[KMBkmb]?"
+    rf"|(?:{_INT_GROUP_BODY}(?:\.\d+)?|\.\d+)(?:[eE][+−-]?\d+)?%?"
     r")"
     r"(?![A-Za-z0-9]|\.\d)"
 )
@@ -204,6 +216,7 @@ def _strip_ieee_citation_brackets(text: str) -> str:
 def _strip_non_data_tokens(text: str) -> str:
     normalized = text.replace("\u2212", "-")
     normalized = MODEL_SIZE_TOKEN_RE.sub(lambda m: " " * len(m.group(0)), normalized)
+    normalized = MATH_SUBSCRIPT_RE.sub(lambda m: " " * len(m.group(0)), normalized)
     normalized = SCALE_RANGE_RE.sub(lambda m: " " * len(m.group(0)), normalized)
     normalized = strip_citation_and_calendar_years(normalized)
     normalized = _strip_ieee_citation_brackets(normalized)
@@ -241,6 +254,41 @@ def _canonical_magnitude(raw_mag: str) -> str:
     if prefix:
         return "$" + cleaned.upper()
     return cleaned
+
+
+def _is_zero_magnitude(mag: str) -> bool:
+    s = mag.strip().lstrip("$").rstrip("%KMBkmb").strip()
+    if not s:
+        return False
+    try:
+        return float(s) == 0.0
+    except ValueError:
+        return False
+
+
+def _zero_family(mag: str) -> str | None:
+    if re.fullmatch(r"0(?:\.0+)?", mag):
+        return "plain"
+    if re.fullmatch(r"0(?:\.0+)?%", mag):
+        return "pct"
+    if re.fullmatch(r"\$0(?:\.0+)?", mag):
+        return "usd"
+    return None
+
+
+def _same_zero_family(mag_a: str, mag_b: str) -> bool:
+    fam = _zero_family(mag_a)
+    return fam is not None and fam == _zero_family(mag_b)
+
+
+def _zero_plain_alias(mag: str) -> str | None:
+    if re.fullmatch(r"0\.0+", mag):
+        return "0"
+    if re.fullmatch(r"0\.0+%", mag):
+        return "0%"
+    if re.fullmatch(r"\$0\.0+", mag):
+        return "$0"
+    return None
 
 
 COMPARATOR_PREP_RE = re.compile(
@@ -471,18 +519,6 @@ def extract_numeric_tokens(text: str) -> list[dict[str, Any]]:
         raw_sign = m.group(1)
         raw_mag = m.group(2)
         mag = _canonical_magnitude(raw_mag)
-        # Skip bare small structural integers 0..2 unless explicitly signed or %, $, sci
-        if not raw_sign and not mag.startswith("$") and not mag.endswith("%") and "." not in mag and "e" not in mag.lower():
-            try:
-                iv = int(mag)
-                if iv in {0, 1, 2} and not re.search(
-                    rf"\b(?:N|n|equal\s+to|of|across|fixed)\s+{iv}\b",
-                    cleaned[max(0, m.start() - 20):min(len(cleaned), m.end() + 20)],
-                ):
-                    if iv == 0:
-                        continue
-            except ValueError:
-                pass
 
         sign: str | None = None
         if raw_sign in {"-", "−"}:
@@ -689,6 +725,15 @@ def verify_strict_preservation(
             ),
             None,
         )
+        if match_a is not None:
+            b_pool.remove(bt)
+            a_pool.remove(match_a)
+
+    # Pass 1c: zero-magnitude sign/polarity invariance (+0 == -0 == 0 for identical canonical representation)
+    for bt in list(b_pool):
+        if not _is_zero_magnitude(bt["magnitude"]):
+            continue
+        match_a = next((at for at in a_pool if at["magnitude"] == bt["magnitude"]), None)
         if match_a is not None:
             b_pool.remove(bt)
             a_pool.remove(match_a)
@@ -1626,7 +1671,11 @@ def _verify_omission_entry(
         dtoks = extract_numeric_tokens(dtxt)
         per_dest_toks[dk] = dtoks
         per_dest_mag_counts[dk] = Counter(dt["magnitude"] for dt in dtoks)
-        has_num_match = any(et["magnitude"] in per_dest_mag_counts[dk] for et in entry_toks)
+        has_num_match = any(
+            et["magnitude"] in per_dest_mag_counts[dk]
+            or any(_same_zero_family(dm, et["magnitude"]) for dm in per_dest_mag_counts[dk])
+            for et in entry_toks
+        )
         has_any_ent_match = any(_entity_token_in_text(ent_tok, dtxt) for ent_tok in entity_toks)
         per_dest_all_ents[dk] = (
             True if not entity_toks else all(_entity_token_in_text(ent_tok, dtxt) for ent_tok in entity_toks)
@@ -1646,8 +1695,11 @@ def _verify_omission_entry(
     planned_row_alloc: dict[tuple[str, int], Counter[str]] = {}
     is_entry_mag_qualified = _is_valid_magnitude_qualification(val_or_ent)
 
-    def _slice_sign_and_row_error(dk: str, et: dict[str, Any]) -> tuple[dict[str, Any] | None, list[int] | None]:
-        dts = [d for d in per_dest_toks[dk] if d["magnitude"] == et["magnitude"]]
+    def _slice_sign_and_row_error(
+        dk: str, et: dict[str, Any], target_dm: str | None = None
+    ) -> tuple[dict[str, Any] | None, list[int] | None]:
+        eff_dm = target_dm if target_dm is not None else et["magnitude"]
+        dts = [d for d in per_dest_toks[dk] if d["magnitude"] == eff_dm]
         if not dts:
             return {
                 "code": "UNVERIFIED_OMISSION_DESTINATION",
@@ -1656,8 +1708,13 @@ def _verify_omission_entry(
                 "missing_values": [et["raw"]],
                 "detail": f"Destination {dk!r} does not contain omitted value {et['raw']!r}.",
             }, None
-        et_neg = et["sign"] == "-" or (et["sign"] is None and et["polarity"] == "negative" and not is_entry_mag_qualified)
-        et_pos = et["sign"] == "+" or (et["sign"] is None and et["polarity"] == "positive" and not is_entry_mag_qualified)
+        is_zero_et = _is_zero_magnitude(et["magnitude"])
+        et_neg = (not is_zero_et) and (
+            et["sign"] == "-" or (et["sign"] is None and et["polarity"] == "negative" and not is_entry_mag_qualified)
+        )
+        et_pos = (not is_zero_et) and (
+            et["sign"] == "+" or (et["sign"] is None and et["polarity"] == "positive" and not is_entry_mag_qualified)
+        )
         dest_signs = {d["sign"] for d in dts}
         dest_pols = {
             "negative"
@@ -1688,7 +1745,7 @@ def _verify_omission_entry(
                 if cetok_rows:
                     cetok_mags = {m for r in cetok_rows for _, m in r["tokens"]}
                     other_cetok_mags = {m for r in dest_rows if r not in cetok_rows for _, m in r["tokens"]}
-                    if et["magnitude"] not in cetok_mags and et["magnitude"] in other_cetok_mags:
+                    if eff_dm not in cetok_mags and eff_dm in other_cetok_mags:
                         return {
                             "code": "UNVERIFIED_OMISSION_DESTINATION",
                             "value_or_entity": val_or_ent,
@@ -1741,18 +1798,18 @@ def _verify_omission_entry(
                 other_row_mags = {
                     m for r_idx, r in enumerate(dest_rows) if r_idx not in ent_row_idx_set for _, m in r["tokens"]
                 }
-                if et["magnitude"] not in ent_row_mags and et["magnitude"] in other_row_mags:
+                if eff_dm not in ent_row_mags and eff_dm in other_row_mags:
                     return {
                         "code": "UNVERIFIED_OMISSION_DESTINATION",
                         "value_or_entity": val_or_ent,
                         "display_ref": disp_ref,
                         "detail": f"In {disp_ref!r}, {et['raw']!r} belongs to a different row than {val_or_ent!r}.",
                     }, None
-                if et["magnitude"] in ent_row_mags:
+                if eff_dm in ent_row_mags:
                     compat_row_indices: list[int] = []
                     for r_idx in ent_row_indices:
                         r_obj = dest_rows[r_idx]
-                        r_toks_m = [(s, p) for s, m, p in r_obj["token_polarities"] if m == et["magnitude"]]
+                        r_toks_m = [(s, p) for s, m, p in r_obj["token_polarities"] if m == eff_dm]
                         if not r_toks_m:
                             continue
                         r_signs = {s for s, _ in r_toks_m}
@@ -1799,53 +1856,82 @@ def _verify_omission_entry(
             allocated = False
             first_specific_err: dict[str, Any] | None = None
             saw_mag_in_all_ent_slice = False
+            saw_valid_slice_or_row = False
             for dk, _ in resolved_dests:
                 if not per_dest_all_ents[dk]:
                     continue
-                if mag_k not in per_dest_mag_counts[dk]:
+                cand_dest_mags = (
+                    ([mag_k] if mag_k in per_dest_mag_counts[dk] else [])
+                    + sorted(
+                        dm
+                        for dm in per_dest_mag_counts[dk]
+                        if dm != mag_k and _same_zero_family(dm, mag_k)
+                    )
+                )
+                if not cand_dest_mags:
                     continue
                 saw_mag_in_all_ent_slice = True
-                err, cand_row_idxs = _slice_sign_and_row_error(dk, et)
-                if err is not None:
-                    if first_specific_err is None:
-                        first_specific_err = err
-                    continue
-                used_in_dk = (
-                    (used_dest_mags.get(dk, Counter())[mag_k] if used_dest_mags is not None else 0)
-                    + planned_alloc.get(dk, Counter())[mag_k]
-                )
-                avail_in_dk = per_dest_mag_counts[dk][mag_k] - used_in_dk
-                if avail_in_dk <= 0:
-                    continue
-                if cand_row_idxs is not None:
-                    chosen_row_idx: int | None = None
-                    for r_idx in cand_row_idxs:
-                        row_cap = sum(1 for _, m in per_dest_rows[dk][r_idx]["tokens"] if m == mag_k)
-                        used_row = (
-                            (used_dest_row_mags.get((dk, r_idx), Counter())[mag_k] if used_dest_row_mags is not None else 0)
-                            + planned_row_alloc.get((dk, r_idx), Counter())[mag_k]
-                        )
-                        if row_cap - used_row > 0:
-                            chosen_row_idx = r_idx
+                for dm_k in cand_dest_mags:
+                    err, cand_row_idxs = _slice_sign_and_row_error(dk, et, dm_k)
+                    if err is not None:
+                        if first_specific_err is None:
+                            first_specific_err = err
+                        continue
+                    saw_valid_slice_or_row = True
+                    used_in_dk = (
+                        (used_dest_mags.get(dk, Counter())[dm_k] if used_dest_mags is not None else 0)
+                        + planned_alloc.get(dk, Counter())[dm_k]
+                    )
+                    avail_in_dk = per_dest_mag_counts[dk][dm_k] - used_in_dk
+                    if avail_in_dk <= 0:
+                        continue
+                    if cand_row_idxs is not None:
+                        chosen_row_idx: int | None = None
+                        for r_idx in cand_row_idxs:
+                            row_cap = sum(1 for _, m in per_dest_rows[dk][r_idx]["tokens"] if m == dm_k)
+                            used_row = (
+                                (used_dest_row_mags.get((dk, r_idx), Counter())[dm_k] if used_dest_row_mags is not None else 0)
+                                + planned_row_alloc.get((dk, r_idx), Counter())[dm_k]
+                            )
+                            if row_cap - used_row > 0:
+                                chosen_row_idx = r_idx
+                                break
+                        if chosen_row_idx is not None:
+                            planned_row_alloc.setdefault((dk, chosen_row_idx), Counter())[dm_k] += 1
+                            planned_alloc.setdefault(dk, Counter())[dm_k] += 1
+                            allocated = True
                             break
-                    if chosen_row_idx is not None:
-                        planned_row_alloc.setdefault((dk, chosen_row_idx), Counter())[mag_k] += 1
-                        planned_alloc.setdefault(dk, Counter())[mag_k] += 1
-                        allocated = True
-                        break
-                    continue
-                planned_alloc.setdefault(dk, Counter())[mag_k] += 1
-                allocated = True
-                break
+                        continue
+                    planned_alloc.setdefault(dk, Counter())[dm_k] += 1
+                    allocated = True
+                    break
+                if allocated:
+                    break
             if not allocated:
-                if first_specific_err is not None:
+                if not saw_valid_slice_or_row and first_specific_err is not None:
                     return False, [], first_specific_err
                 if saw_mag_in_all_ent_slice:
-                    total_cap = sum(per_dest_mag_counts[dk][mag_k] for dk, _ in resolved_dests if per_dest_all_ents[dk])
-                    total_prior = sum(
-                        (used_dest_mags.get(dk, Counter())[mag_k] if used_dest_mags is not None else 0)
-                        for dk, _ in resolved_dests
-                        if per_dest_all_ents[dk]
+                    total_cap = 0
+                    total_prior = 0
+                    for dk, _ in resolved_dests:
+                        if not per_dest_all_ents[dk]:
+                            continue
+                        dk_cands = (
+                            ([mag_k] if mag_k in per_dest_mag_counts[dk] else [])
+                            + sorted(
+                                dm
+                                for dm in per_dest_mag_counts[dk]
+                                if dm != mag_k and _same_zero_family(dm, mag_k)
+                            )
+                        )
+                        for dm in dk_cands:
+                            total_cap += per_dest_mag_counts[dk][dm]
+                            if used_dest_mags is not None:
+                                total_prior += used_dest_mags.get(dk, Counter())[dm]
+                    req_in_entry = sum(
+                        1
+                        for t in entry_toks
+                        if t["magnitude"] == mag_k or _same_zero_family(t["magnitude"], mag_k)
                     )
                     return False, [], {
                         "code": "UNVERIFIED_OMISSION_DESTINATION",
@@ -1853,7 +1939,7 @@ def _verify_omission_entry(
                         "display_ref": disp_ref,
                         "detail": (
                             f"Destination {disp_ref!r} contains {total_cap} occurrence(s) of {mag_k!r}, "
-                            f"cannot verify {total_prior + Counter(t['magnitude'] for t in entry_toks)[mag_k]} omitted occurrences for matching row/display."
+                            f"cannot verify {total_prior + req_in_entry} omitted occurrences for matching row/display."
                         ),
                     }
                 return False, [], {
@@ -1972,7 +2058,7 @@ def verify_curated_salience(
     findings: list[dict[str, Any]] = []
 
     # Build authoritative pool of allowed magnitudes & signs (upstream/display sources take precedence over draft `before_text`)
-    sanitized_sources = [FORBIDDEN_STATE_NOTE_RE.sub("", src) for src in source_texts]
+    sanitized_sources = [STATE_SCOPE_TAG_RE.sub("", FORBIDDEN_STATE_NOTE_RE.sub("", src)) for src in source_texts]
     auth_source_toks: list[dict[str, Any]] = []
     for src in sanitized_sources:
         auth_source_toks.extend(extract_numeric_tokens(src))
@@ -1980,6 +2066,10 @@ def verify_curated_salience(
 
     bootstrap_only_ints = _extract_bootstrap_locks(sanitized_sources)
     allowed_magnitudes = {t["magnitude"] for t in auth_source_toks} | {t["magnitude"] for t in before_toks}
+    for _m in list(allowed_magnitudes):
+        _z_alias = _zero_plain_alias(_m)
+        if _z_alias is not None:
+            allowed_magnitudes.add(_z_alias)
     signs_by_mag: dict[str, set[str | None]] = {}
     eff_polarities_by_mag: dict[str, set[str]] = {}
 
@@ -2031,6 +2121,8 @@ def verify_curated_salience(
 
     for t in after_toks:
         mag = t["magnitude"]
+        if _is_zero_magnitude(mag):
+            continue
         known_signs = signs_by_mag.get(mag, set())
         known_eff_pols = eff_polarities_by_mag.get(mag, set())
         is_mag_qualified = _is_valid_magnitude_qualification(t["context"])
@@ -2109,6 +2201,8 @@ def verify_curated_salience(
                     if any(_entity_token_in_text(ent, unit_text) for ent in r["entities"])
                 ]
                 if matched_rows:
+                    if _is_zero_magnitude(mag):
+                        continue
                     req_signs = {r["sign"] for r in matched_rows}
                     req_eff_pols = {r["eff_pol"] for r in matched_rows}
                     is_sub_mag_qualified = _is_valid_magnitude_qualification(unit_text)
@@ -2154,7 +2248,7 @@ def verify_curated_salience(
                             }
                         )
                 elif len({tuple(r["entities"]) for r in cand_rows}) == 1:
-                    if t["sign"] is None and re.fullmatch(r"\d", mag):
+                    if t["sign"] is None and (re.fullmatch(r"\d", mag) or _zero_family(mag) == "plain"):
                         continue
                     owner_ents = cand_rows[0]["entities"]
                     mentioned_peers = [
@@ -2217,13 +2311,25 @@ def verify_curated_salience(
 
     if before_text is not None:
         before_mags = Counter(t["magnitude"] for t in before_toks)
-        after_mags = Counter(t["magnitude"] for t in after_toks)
-        omitted_mags = Counter(t["magnitude"] for t in verified_omitted_toks)
+        accounted_mags = Counter(t["magnitude"] for t in after_toks) + Counter(
+            t["magnitude"] for t in verified_omitted_toks
+        )
         # Exclude any known erroneous bootstrap-confused number from mandatory retention if omitted
-        unaccounted = before_mags - (after_mags + omitted_mags)
+        unaccounted = before_mags - accounted_mags
+        surplus = accounted_mags - before_mags
+        zero_surplus_by_family: Counter[str] = Counter()
+        for s_mag, s_cnt in surplus.items():
+            z_fam = _zero_family(s_mag)
+            if z_fam is not None:
+                zero_surplus_by_family[z_fam] += s_cnt
         for mag, count in sorted(unaccounted.items()):
             if mag in bootstrap_only_ints:
                 continue
+            z_fam = _zero_family(mag)
+            if z_fam is not None and zero_surplus_by_family[z_fam] > 0:
+                matched_z = min(count, zero_surplus_by_family[z_fam])
+                zero_surplus_by_family[z_fam] -= matched_z
+                count -= matched_z
             for _ in range(count):
                 undeclared_drops.append(mag)
         if undeclared_drops:
@@ -2237,9 +2343,10 @@ def verify_curated_salience(
 
     # Check C: Downstream cross-section orphan detection (Class B sync gate)
     omitted_raw_blob = " ".join(omitted_strings)
-    omitted_blob = omitted_raw_blob.lower()
+    omitted_num_mags = {t["magnitude"] for t in extract_numeric_tokens(omitted_raw_blob)} if omitted_raw_blob else set()
     alerts_raw_blob = json.dumps(cross_section_sync_alerts, ensure_ascii=False)
     alerts_blob = alerts_raw_blob.lower()
+    alert_num_mags = {t["magnitude"] for t in extract_numeric_tokens(alerts_raw_blob)} if cross_section_sync_alerts else set()
 
     downstream_sync_required: list[dict[str, Any]] = []
     for dep in downstream_dependencies:
@@ -2249,20 +2356,20 @@ def verify_curated_salience(
         kind = dep.get("kind", "item")
         item_mag = _canonical_magnitude(item.lstrip("+−-\u2013\u2012"))
         after_has_item = (
-            any(t["magnitude"] == item_mag for t in after_toks)
+            any(t["magnitude"] == item_mag or _same_zero_family(t["magnitude"], item_mag) for t in after_toks)
             if kind == "numeric_value"
             else _entity_token_in_text(item, after_text)
         )
         before_has_item = bool(
             before_text is not None
             and (
-                any(t["magnitude"] == item_mag for t in before_toks)
+                any(t["magnitude"] == item_mag or _same_zero_family(t["magnitude"], item_mag) for t in before_toks)
                 if kind == "numeric_value"
                 else _entity_token_in_text(item, before_text)
             )
         )
         was_pruned_or_declared = (
-            (item.lower() in omitted_blob or item_mag.lower() in omitted_blob)
+            any(om_m == item_mag or _same_zero_family(om_m, item_mag) for om_m in omitted_num_mags)
             if kind == "numeric_value"
             else _entity_token_in_text(item, omitted_raw_blob)
         ) or (before_has_item and not after_has_item)
@@ -2270,7 +2377,16 @@ def verify_curated_salience(
             locs = dep.get("downstream_locations", [])
             ack = (
                 (
-                    (item.lower() in alerts_blob or item_mag.lower() in alerts_blob)
+                    (
+                        any(al_m == item_mag or _same_zero_family(al_m, item_mag) for al_m in alert_num_mags)
+                        or bool(
+                            re.search(
+                                rf"(?<![A-Za-z0-9.$%]){re.escape(item)}(?![A-Za-z0-9.%])",
+                                alerts_raw_blob,
+                                re.IGNORECASE,
+                            )
+                        )
+                    )
                     if kind == "numeric_value"
                     else _entity_token_in_text(item, alerts_raw_blob)
                 )
@@ -2334,17 +2450,18 @@ def extract_authoritative_spine_texts(spine: dict[str, Any]) -> list[str]:
     ext = spine.get("external_memory", {})
     if isinstance(ext, dict):
         for x in ext.get("state_locks", []):
-            texts.append(FORBIDDEN_STATE_NOTE_RE.sub("", str(x)))
+            texts.append(STATE_SCOPE_TAG_RE.sub("", FORBIDDEN_STATE_NOTE_RE.sub("", str(x))))
         for k in ("paper_claims", "paper_figures"):
             texts.extend(str(x) for x in ext.get(k, []))
     return texts
 
 
 def read_source_file_text(path: Path) -> str:
-    """Read authoritative source/companion text, using structured extraction for .docx and .tex."""
+    """Read authoritative source/companion text, using structured extraction for .docx/.tex and .csv/.tsv."""
     if not path.is_file():
         raise FileNotFoundError(f"Source file not found: {path}")
-    if path.suffix.lower() in {".docx", ".tex"}:
+    suffix = path.suffix.lower()
+    if suffix in {".docx", ".tex"}:
         blocks, _, _ = load_manuscript_blocks(path)
         annotate_manuscript_blocks(blocks)
         parts = [
@@ -2353,6 +2470,15 @@ def read_source_file_text(path: Path) -> str:
             if (chunk := f"{b.get('caption', '')}\n{b['text']}".strip())
         ]
         return "\n\n".join(parts)
+    if suffix in {".csv", ".tsv"}:
+        delim = "," if suffix == ".csv" else "\t"
+        raw_text = path.read_text(encoding="utf-8-sig", errors="replace")
+        reader = csv.reader(io.StringIO(raw_text), delimiter=delim)
+        return "\n".join(
+            " | ".join(re.sub(r"\s+", " ", cell).strip() for cell in row)
+            for row in reader
+            if any(cell.strip() for cell in row)
+        )
     return path.read_text(encoding="utf-8", errors="replace")
 
 

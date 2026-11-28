@@ -14,7 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 from hashlib import sha256
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
 import math
 from pathlib import Path
@@ -161,15 +161,17 @@ EMPIRICAL_COUNT_NOUN_BODY = (
     r"|epochs?|batches|batch|folds?|splits?|scenarios?|trajectories|trajectory|episodes?|agents?|nodes?|edges?)\b"
 )
 
+_INT_GROUP_BODY = r"(?:[1-9]\d{0,2}(?:,\d{3})+(?!\d)|\d+)"
+
 INFORMATIVE_NUMBER_RE = re.compile(
-    r"(?<![A-Za-z0-9.%)\]])"
-    r"(?:[-+−]?\$(?:\d[\d,]*(?:\.\d+)?|\.\d+)[KMBkmb]?"
-    r"|[-+−]?(?:\d[\d,]*\.\d+|\.\d+)(?:[eE][+−-]?\d+)?%?"
-    r"|[-+−]?\d[\d,]*(?:[eE][+−-]?\d+)%?"
-    r"|[-+−]\d[\d,]*%?"
+    r"(?<![A-Za-z\u0370-\u03ff\u0300-\u036f0-9.%)\]])"
+    rf"(?:[-+−]?\$(?:{_INT_GROUP_BODY}(?:\.\d+)?|\.\d+)[KMBkmb]?"
+    rf"|[-+−]?(?:{_INT_GROUP_BODY}\.\d+|\.\d+)(?:[eE][+−-]?\d+)?%?"
+    rf"|[-+−]?{_INT_GROUP_BODY}(?:[eE][+−-]?\d+)%?"
+    rf"|[-+−]{_INT_GROUP_BODY}%?"
     r"|\b\d+%"
-    r"|\b[Nn]\s*=\s*\d[\d,]*"
-    r"|\b\d{1,3}(?:,\d{3})+"
+    rf"|\b[Nn]\s*=\s*{_INT_GROUP_BODY}"
+    r"|\b[1-9]\d{0,2}(?:,\d{3})+(?!\d)"
     r"|\b\d{2,}(?=\s+(?:out\s+)?of\s+(?:(?:the|all|our|their|these|those)\s+)?\d)"
     r"|\b\d{2,}(?=(?:\s+[A-Za-z-]+){0,2}\s*,?\s*(?:with\s+)?\(?\s*(?:(?:90|95|99)%\s*)?(?:CIs?|CrIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?)\b)"
     r"|\b\d{2,}(?=\s+(?:[A-Za-z-]+\s+){0,2}" + EMPIRICAL_COUNT_NOUN_BODY + r"))"
@@ -1030,6 +1032,8 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
                     and len(text) > 45
                     and not HEADING_RE.match(text)
                     and not HEADING_RE.match(candidate_heading_text)
+                    and not _is_non_title_top_heading(text)
+                    and not _is_non_title_top_heading(candidate_heading_text)
                 ):
                     # Manuscript title styled as Heading 1 at block 0
                     is_heading = False
@@ -1040,7 +1044,9 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
                 is_heading = True
                 m_lvl = re.search(r"(\d+)", sname_low)
                 heading_level = int(m_lvl.group(1)) if m_lvl else 2
-            elif len(text) <= 105 and (HEADING_RE.match(text) or EXCLUDED_BACK_MATTER_RE.match(text)):
+            elif len(text) <= 105 and (
+                HEADING_RE.match(text) or EXCLUDED_BACK_MATTER_RE.match(text) or _is_non_title_top_heading(text)
+            ):
                 is_heading = True
                 heading_level = _infer_heading_level_from_text(text, 1)
             elif (
@@ -1066,7 +1072,7 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
                     stats["skipped_reference_blocks"] += 1
                     continue
                 if in_excluded_back_matter:
-                    if RESUMABLE_BACK_SECTION_RE.match(clean_h) or RESUMABLE_BACK_SECTION_RE.match(clean_prefixed_h):
+                    if _is_resumable_back_heading(clean_h) or _is_resumable_back_heading(clean_prefixed_h):
                         in_excluded_back_matter = False
                     else:
                         stats["skipped_reference_blocks"] += 1
@@ -1409,7 +1415,11 @@ def extract_from_tex(path: Path, raw_text: str | None = None) -> tuple[list[dict
     if bib_m:
         tail = body[bib_m.start():]
         stats["skipped_reference_blocks"] += max(1, len(re.findall(r"\\bibitem\b|\n\s*\n", tail)))
-        appendix_m = re.search(r"\\appendix\b|\\section\*?\{(?:Appendix|Supplement|Tables?|Figures?)", tail, re.IGNORECASE)
+        appendix_m = re.search(
+            r"\\appendix\b|\\section\*?\{(?:Appendix|Supplement|Supporting\s+Information|Tables?|Figures?|(?:(?:Section|Text|Note)\s+)?[^\w{}]*S\d+(?:\.\d+)*\b)",
+            tail,
+            re.IGNORECASE,
+        )
         body = body[:bib_m.start()] + ("\n\n" + tail[appendix_m.start():] if appendix_m else "")
 
     if preamble_abstract:
@@ -1978,7 +1988,13 @@ def extract_from_markdown(
         nonlocal idx, in_excluded_back_matter
         clean_h = h_line.lstrip("#").strip()
         lvl = _infer_heading_level_from_text(h_line, 1)
-        if idx == 0 and lvl == 1 and len(clean_h) > 45 and not HEADING_RE.match(clean_h):
+        if (
+            idx == 0
+            and lvl == 1
+            and len(clean_h) > 45
+            and not HEADING_RE.match(clean_h)
+            and not _is_non_title_top_heading(clean_h)
+        ):
             blocks.append(
                 {
                     "id": f"P{idx:03d}",
@@ -1998,7 +2014,7 @@ def extract_from_markdown(
             stats["skipped_reference_blocks"] += 1
             return
         if in_excluded_back_matter:
-            if RESUMABLE_BACK_SECTION_RE.match(clean_h):
+            if _is_resumable_back_heading(clean_h):
                 in_excluded_back_matter = False
             else:
                 stats["skipped_reference_blocks"] += 1
@@ -2167,9 +2183,44 @@ def load_manuscript_blocks(path: Path) -> tuple[list[dict[str, Any]], str, dict[
     return blocks, digest, stats
 
 
+def _is_s_prefixed_supplement_heading(heading: str) -> bool:
+    h_clean = re.sub(r"^#{1,6}\s+", "", heading.lower().strip()).strip()
+    h_s_stripped = re.sub(
+        r"^(?:(?:section|subsection|chapter|part|text|note)\s+)?[^\w]*",
+        "",
+        h_clean,
+        flags=re.IGNORECASE,
+    )
+    return bool(re.match(r"^s\d+(?:\.\d+)*\b", h_s_stripped))
+
+
+def _is_non_title_top_heading(heading: str) -> bool:
+    clean_h = re.sub(r"^#{1,6}\s+", "", heading.strip()).strip()
+    if not clean_h:
+        return False
+    if _is_s_prefixed_supplement_heading(clean_h) or RESUMABLE_BACK_SECTION_RE.match(clean_h) is not None:
+        return True
+    role = classify_section_role(clean_h)
+    if role in {"response_letter", "cover_letter"} and not re.match(
+        r"^(?:a|an|the)\s+rebuttal\s+of\b", clean_h, re.IGNORECASE
+    ):
+        return True
+    if role == "supplement" and re.match(
+        r"^(?:supplement(?:ary|al)?\b|supporting\s+information\b|appendix\b)", clean_h, re.IGNORECASE
+    ):
+        return True
+    return False
+
+
+def _is_resumable_back_heading(heading: str) -> bool:
+    clean_h = re.sub(r"^#{1,6}\s+", "", heading.strip()).strip()
+    return RESUMABLE_BACK_SECTION_RE.match(clean_h) is not None or _is_non_title_top_heading(clean_h)
+
+
 def classify_section_role(heading: str, parent_role: str = "other") -> str:
     h = heading.lower().strip()
     h_clean = re.sub(r"^#{1,6}\s+", "", h).strip()
+    is_s_prefixed_supp = _is_s_prefixed_supplement_heading(h_clean)
     h_unnum = re.sub(
         r"^(?:(?:section|subsection|chapter|part)\s+)?"
         r"(?:[a-z]\d+(?:\.\d+)*\.?|[a-z](?:\.\d+)+\.?|[ivxlcdm]+\.|[a-z]\.|\d+(?:\.\d+)*\.?|\([a-z0-9]+\))\s+",
@@ -2180,6 +2231,8 @@ def classify_section_role(heading: str, parent_role: str = "other") -> str:
     is_pure_displays = bool(re.match(r"^(?:tables?|figures?|figure\s+captions?)\s*:?$", h_unnum))
 
     if parent_role != "other":
+        if parent_role in {"response_letter", "cover_letter"}:
+            return parent_role
         if parent_role == "supplement":
             return "displays" if is_pure_displays else "supplement"
         if parent_role == "methods":
@@ -2215,6 +2268,27 @@ def classify_section_role(heading: str, parent_role: str = "other") -> str:
                 return "conclusion"
             return parent_role
 
+    if (
+        any(
+            k in h_clean
+            for k in (
+                "response to reviewer",
+                "reviewer response",
+                "point-by-point response",
+                "point by point response",
+                "author response",
+            )
+        )
+        or re.search(
+            r"\b(?:responses?\s+to\s+(?:(?:the\s+)?(?:handling\s+|associate\s+|academic\s+|managing\s+)?editors?\s+and\s+)?(?:the\s+)?(?:reviewers?|referees?)|referee\s+responses?|authors?['\u2019]?s?\s+responses?|rebuttal)\b",
+            h_clean,
+        )
+    ):
+        return "response_letter"
+    if re.search(r"\bcover\s+letter\b", h_clean):
+        return "cover_letter"
+    if is_s_prefixed_supp:
+        return "supplement"
     if re.search(r"\b(?:highlights?|key\s+points?)\b", h):
         return "highlights"
     if re.match(r"^(?:\d+\.?\s*)?abstract\b", h):
@@ -2275,9 +2349,13 @@ def _load_companion_displays(companion_paths: list[Path]) -> tuple[dict[str, str
         inferred_key = _normalize_display_key(stem_m.group(1), stem_m.group(2)) if stem_m else cpath.name
         if suf in {".csv", ".tsv"}:
             delim = "\t" if suf == ".tsv" else ","
-            text = raw.decode("utf-8", errors="replace")
-            reader = list(csv.reader(text.splitlines(), delimiter=delim))
-            rendered = "\n".join(" | ".join(row) for row in reader if any(row))
+            text = raw.decode("utf-8-sig", errors="replace")
+            reader = csv.reader(StringIO(text), delimiter=delim)
+            rendered = "\n".join(
+                " | ".join(re.sub(r"\s+", " ", cell).strip() for cell in row)
+                for row in reader
+                if any(cell.strip() for cell in row)
+            )
             slices[inferred_key] = f"[Companion {cpath.name}]\n{rendered}"
         else:
             c_blocks, c_digest, _ = load_manuscript_blocks(cpath)
@@ -2463,6 +2541,34 @@ YEAR_RANGE_STAT_BLOCKER_RE = re.compile(
     r"|[:=<>±≤≥%~≈.,;!?)|\]]|\d)",
     re.IGNORECASE,
 )
+VERBAL_YEAR_SPAN_RE = re.compile(
+    r"\b(?:"
+    r"(?P<kind_from>from)\s+(?P<f1>(?:19|20)\d{2})(?!\.\d|,\d{3}\b|%|\s*[–\u2012-]\s*\d)\s+(?:to|through|until)\s+(?P<f2>(?:19|20)\d{2})(?!\.\d|,\d{3}\b|%|\s*[–\u2012-]\s*\d)"
+    r"|(?P<kind_between>between)\s+(?P<b1>(?:19|20)\d{2})(?!\.\d|,\d{3}\b|%|\s*[–\u2012-]\s*\d)\s+and\s+(?P<b2>(?:19|20)\d{2})(?!\.\d|,\d{3}\b|%|\s*[–\u2012-]\s*\d)"
+    r")\b",
+    re.IGNORECASE,
+)
+VERBAL_BETWEEN_SCALAR_VERB_RE = re.compile(
+    r"\b(?:was|were|is|are|remained|held|stayed|stood|hovered|fluctuated|lay|lies|averaged|equaled|totaled|varied|varies|spanned|spans)\b"
+    + _PRE_RANGE_ADVERBS
+    + r"\s*$",
+    re.IGNORECASE,
+)
+VERBAL_STAT_SUBJ_MOTION_RE = re.compile(
+    r"\b(?:mean|median|min(?:imum)?|max(?:imum)?|counts?|sample\s+sizes?|numbers?|values?|scores?|estimates?|mae|rmse|errors?|sds?|ses?|iqrs?)"
+    r"(?:(?:\s+of)?(?:\s+(?:the|all|our|their|these|those|a|an|each|every))?(?:\s+(?!(?:period|years?|decades?|span|window|duration)\b)[A-Za-z-]+){1,3})?"
+    + _PRE_RANGE_ADVERBS
+    + r"(?:\s+(?:had|has|have|was|were))?\s+(?:rose|risen|increased|fell|fallen|falls?|decreased|dropped|declined|grew|grown|changed|shifted|varied"
+    r"|was|were|is|are|remained|held|stayed|stood|hovered|fluctuated|lay|lies|averaged|equaled|totaled|spanned|spans)\b"
+    + _PRE_RANGE_ADVERBS
+    + r"\s*$",
+    re.IGNORECASE,
+)
+VERBAL_PAREN_STAT_MARKER_RE = re.compile(
+    r"\b(?:CIs?|CrIs?|IQRs?|Ranges?|Intervals?|Bounds?|SDs?|SEs?|Min|Max|Mean|Median|Counts?|Values?|Scores?|Estimates?)\b"
+    r"|[:=<>±≤≥%~≈]",
+    re.IGNORECASE,
+)
 TEMPORAL_PREP_YEAR_RE = re.compile(
     r"\b(?:in|during|since|until|through|year|years|surveyed\s+in|collected\s+in|published\s+in"
     r"|conducted\s+in|enacted\s+in|launched\s+in|from\s+year|circa|ca\.)\s+((?:19|20)\d{2})\b",
@@ -2481,20 +2587,30 @@ def strip_citation_and_calendar_years(text: str) -> str:
     def _mask_paren_cite(m: re.Match[str]) -> str:
         span = m.group(0)
         inner = span[1:-1]
-        if re.search(r"[=<>±≤≥%~≈]", inner):
-            return span
-        if re.search(r":\s*[+−-]?(?:19|20)\d{2}\b", inner):
-            return span
-        if re.search(r"\b[A-Za-z][A-Za-z0-9_-]*\s+(?:19|20)\d{2}\s*,\s*[A-Za-z][A-Za-z0-9_-]*\s+(?:19|20)\d{2}\b", inner):
-            return span
         if not PAREN_AUTHOR_YEAR_CHECK_RE.search(inner):
             return span
+        verbal_spans_in_paren = [(vm.start(), vm.end()) for vm in VERBAL_YEAR_SPAN_RE.finditer(inner)]
         inner_chars = list(inner)
-        for ym in re.finditer(r"\b(?:19|20)\d{2}[a-z]?(?:\s*[–\u2012-]\s*(?:19|20)\d{2}[a-z]?)?\b", inner):
+        for ym in re.finditer(
+            r"\b(?:19|20)\d{2}[a-z]?(?:\s*[–\u2012-]\s*(?:19|20)\d{2}[a-z]?)?"
+            r"(?:\s*:\s*(?:pp?\.\s*)?\d+(?:\s*[–\u2012-]\s*\d+)?(?!\.\d|%))?\b",
+            inner,
+        ):
+            if any(ym.start() < ve and ym.end() > vs for vs, ve in verbal_spans_in_paren):
+                continue
             if re.search(r"\d\s*[–\u2012-]\s*$", inner[:ym.start()]) or re.match(r"^\s*[–\u2012-]\s*\d", inner[ym.end():]):
                 continue
             clause_start = inner.rfind(";", 0, ym.start()) + 1
-            if POST_YEAR_COUNT_LOOKAHEAD_RE.search(inner[ym.end():ym.end() + 50]):
+            semi_after = inner.find(";", ym.end())
+            clause_end = semi_after if semi_after != -1 else len(inner)
+            sub_clause = inner[clause_start:clause_end]
+            if re.search(r"[=<>±≤≥%~≈]", sub_clause):
+                continue
+            if re.search(r":\s*[+−-]?(?:19|20)\d{2}\b", sub_clause):
+                continue
+            if re.search(r"\b[A-Za-z][A-Za-z0-9_-]*\s+(?:19|20)\d{2}\s*,\s*[A-Za-z][A-Za-z0-9_-]*\s+(?:19|20)\d{2}\b", sub_clause):
+                continue
+            if POST_YEAR_COUNT_LOOKAHEAD_RE.search(inner[ym.end():min(clause_end, ym.end() + 50)]):
                 continue
             if re.search(r"\b" + EMPIRICAL_COUNT_NOUN_BODY + r"\s*(?:[:=]\s*)?$", inner[clause_start:ym.start()], re.IGNORECASE):
                 continue
@@ -2536,7 +2652,7 @@ def strip_citation_and_calendar_years(text: str) -> str:
             continue
         last_cue = cues[-1]
         gap = pre_win[last_cue.end():]
-        before_cue = cur[max(0, win_start + last_cue.start() - 56):win_start + last_cue.start()]
+        before_cue = cur[max(0, win_start + last_cue.start() - 160):win_start + last_cue.start()]
         before_cue_unparen = before_cue
         for _ in range(3):
             nxt_bc = re.sub(r"\([^()]*\)|\[[^\[\]]*\]", " ", before_cue_unparen)
@@ -2585,9 +2701,143 @@ def strip_citation_and_calendar_years(text: str) -> str:
         chars[ym.start():ym.end()] = [" "] * (ym.end() - ym.start())
     cur = "".join(chars)
 
+    def _enclosing_paren_span(s: str, pos_start: int, pos_end: int) -> tuple[int, int] | None:
+        stack: list[int] = []
+        for idx in range(pos_start):
+            ch = s[idx]
+            if ch == "(":
+                stack.append(idx)
+            elif ch == ")" and stack:
+                stack.pop()
+        if not stack:
+            return None
+        open_idx = stack[-1]
+        depth = 1
+        close_idx = len(s)
+        for idx in range(pos_end, len(s)):
+            ch = s[idx]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    close_idx = idx
+                    break
+        return open_idx + 1, close_idx
+
+    def _paren_subclause_has_stat_marker(orig_s: str, cur_s: str, vm_start: int, vm_end: int) -> bool:
+        pspan = _enclosing_paren_span(cur_s, vm_start, vm_end)
+        if pspan is None:
+            return False
+        p_start, p_end = pspan
+        semi_left = cur_s.rfind(";", p_start, vm_start)
+        sub_start = (semi_left + 1) if semi_left != -1 else p_start
+        semi_right = cur_s.find(";", vm_end, p_end)
+        sub_end = semi_right if semi_right != -1 else p_end
+        sub_orig = orig_s[sub_start:sub_end]
+        for mm in VERBAL_PAREN_STAT_MARKER_RE.finditer(sub_orig):
+            if mm.group(0) != ":":
+                return True
+            col_pos = mm.start()
+            pre_col = sub_orig[:col_pos + 1]
+            if _HEADING_COLON_PREFIX_RE.search(pre_col):
+                continue
+            if (
+                re.search(r"\b(?:19|20)\d{2}[a-z]?\s*:$", pre_col)
+                and PAREN_AUTHOR_YEAR_CHECK_RE.search(pre_col)
+                and re.match(r"^\s*(?:pp?\.\s*)?[A-Za-z]?\d+", sub_orig[col_pos + 1:])
+            ):
+                continue
+            return True
+        return False
+
+    chars = list(cur)
+    protected_year_spans: set[tuple[int, int]] = set()
+    for vm in VERBAL_YEAR_SPAN_RE.finditer(cur):
+        is_from = vm.group("kind_from") is not None
+        g1 = "f1" if is_from else "b1"
+        g2 = "f2" if is_from else "b2"
+        s1, e1 = vm.span(g1)
+        s2, e2 = vm.span(g2)
+        y1, y2 = int(vm.group(g1)), int(vm.group(g2))
+        if not (1900 <= y1 < y2 <= 2099 and (y2 - y1) <= 120):
+            protected_year_spans.add((s1, e1))
+            protected_year_spans.add((s2, e2))
+            continue
+        pre_bracket = cur[:vm.start()]
+        if pre_bracket.rfind("[") > pre_bracket.rfind("]"):
+            protected_year_spans.add((s1, e1))
+            protected_year_spans.add((s2, e2))
+            continue
+        if _paren_subclause_has_stat_marker(text, cur, vm.start(), vm.end()):
+            protected_year_spans.add((s1, e1))
+            protected_year_spans.add((s2, e2))
+            continue
+        post_y1 = cur[e1:e1 + 50]
+        post_y2 = cur[e2:e2 + 50]
+        if (
+            POST_YEAR_COUNT_LOOKAHEAD_RE.search(post_y1)
+            or POST_YEAR_COUNT_LOOKAHEAD_RE.search(post_y2)
+            or YEAR_RANGE_POST_EMPIRICAL_RE.search(post_y2)
+        ):
+            protected_year_spans.add((s1, e1))
+            protected_year_spans.add((s2, e2))
+            continue
+        before_cue = cur[max(0, vm.start() - 160):vm.start()]
+        before_cue_unparen = before_cue
+        for _ in range(3):
+            nxt_bc = re.sub(r"\([^()]*\)|\[[^\[\]]*\]", " ", before_cue_unparen)
+            if nxt_bc == before_cue_unparen:
+                break
+            before_cue_unparen = nxt_bc
+        before_cue_unparen = re.sub(r"\b(?:ca|approx|e\.g|i\.e|vs|cf)\.", " ", before_cue_unparen, flags=re.IGNORECASE)
+        before_cue_unparen = re.sub(
+            r"\b(Figs?|Tabs?|Secs?|Eqs?|Exps?|Notes?)\.",
+            r"\1",
+            before_cue_unparen,
+            flags=re.IGNORECASE,
+        )
+        clause_before_cue = re.split(r"[,;!?(\[]|(?<!\d)\.(?!\d)", before_cue_unparen)[-1]
+        clause_before_cue_core = re.sub(
+            r"(?:\b(?:from|in|between|over|across|the)\s+)+$",
+            "",
+            clause_before_cue,
+            flags=re.IGNORECASE,
+        )
+        has_explicit_stat = bool(
+            (
+                YEAR_RANGE_PRE_EXPLICIT_STAT_RE.search(clause_before_cue)
+                and not _HEADING_COLON_PREFIX_RE.search(clause_before_cue)
+            )
+            or (
+                YEAR_RANGE_PRE_EXPLICIT_STAT_RE.search(clause_before_cue_core)
+                and not _HEADING_COLON_PREFIX_RE.search(clause_before_cue_core)
+            )
+        )
+        if has_explicit_stat:
+            protected_year_spans.add((s1, e1))
+            protected_year_spans.add((s2, e2))
+            continue
+        if VERBAL_STAT_SUBJ_MOTION_RE.search(clause_before_cue) or VERBAL_STAT_SUBJ_MOTION_RE.search(clause_before_cue_core):
+            protected_year_spans.add((s1, e1))
+            protected_year_spans.add((s2, e2))
+            continue
+        if not is_from and (
+            VERBAL_BETWEEN_SCALAR_VERB_RE.search(clause_before_cue)
+            or VERBAL_BETWEEN_SCALAR_VERB_RE.search(clause_before_cue_core)
+        ):
+            protected_year_spans.add((s1, e1))
+            protected_year_spans.add((s2, e2))
+            continue
+        chars[s1:e1] = [" "] * (e1 - s1)
+        chars[s2:e2] = [" "] * (e2 - s2)
+    cur = "".join(chars)
+
     chars = list(cur)
     for tm in TEMPORAL_PREP_YEAR_RE.finditer(cur):
         ys, ye = tm.start(1), tm.end(1)
+        if (ys, ye) in protected_year_spans:
+            continue
         if re.search(r"\d\s*[–\u2012-]\s*$", cur[:ys]) or re.match(r"^\s*[–\u2012-]\s*\d", cur[ye:]):
             continue
         if POST_YEAR_COUNT_LOOKAHEAD_RE.search(cur[ye:ye + 50]):
@@ -2628,7 +2878,7 @@ def strip_ieee_citation_brackets(text: str) -> str:
         if re.search(r"\b\d{1,3}(?:,\d{3})+\b", inner):
             return span
         int_toks = re.findall(r"\d+", inner)
-        if any(len(tok) >= 4 or int(tok) >= 1000 for tok in int_toks):
+        if any(len(tok) >= 4 or int(tok) >= 1000 or int(tok) == 0 for tok in int_toks):
             return span
         two_m = _TWO_INT_SPAN_INNER_RE.match(inner)
         if two_m and not _PRE_BRACKET_LOCATOR_NUM_RE.search(pre):
@@ -2685,8 +2935,13 @@ _CI_LEVEL_PCT_RE = re.compile(
     r"\b(?:90|95|99)%(?=\s*(?:CIs?|CrIs?|confidence\s+intervals?|credible\s+intervals?)\b)",
     re.IGNORECASE,
 )
-_DEP_NUM_BODY = r"(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)(?!,\d{3}\b)"
-_DEP_COUNT_INT_BODY = r"(?:\d{1,3}(?:,\d{3})+|\d{2,}(?!,\d{3}\b))"
+_DEP_NUM_BODY = (
+    r"(?:[1-9]\d{0,2}(?:,\d{3})+(?!\d)(?:\.\d+)?"
+    r"|(?:0|[1-9]\d{3,})(?:\.\d+)?"
+    r"|[1-9]\d{0,2}(?:\.\d+)?(?!,\d{3}\b)"
+    r"|\.\d+)"
+)
+_DEP_COUNT_INT_BODY = r"(?:[1-9]\d{0,2}(?:,\d{3})+(?!\d)|[1-9]\d{3,}|[1-9]\d{1,2}(?!,\d{3}\b))"
 _DEP_EXPLICIT_INTERVAL_RE = re.compile(
     r"\b(?:CIs?|CrIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?)"
     r"\s*(?:[:=]|from|in|between|\[|\()?\s*([+-]?" + _DEP_NUM_BODY + r")\s*(?:[–\u2012-]|,\s*|\s+to\s+)\s*([+-]?" + _DEP_NUM_BODY + r")"
@@ -2727,6 +2982,8 @@ def _extract_entities_and_numbers(text: str) -> tuple[dict[str, str], set[str]]:
         if parsed is None:
             return
         canon, surface = parsed
+        if re.fullmatch(r"\d", canon) and surface[:1] not in "+-":
+            return
         # Prefer explicitly signed surface representation if present
         if canon not in nums_by_canon or (surface[:1] in "+-" and nums_by_canon[canon][:1] not in "+-"):
             nums_by_canon[canon] = surface
@@ -2859,7 +3116,7 @@ def annotate_manuscript_blocks(
             hb_clean = hb["text"].lstrip("# ").strip()
             if (
                 hb.get("is_synthetic_back_matter")
-                or RESUMABLE_BACK_SECTION_RE.match(hb_clean)
+                or _is_resumable_back_heading(hb_clean)
                 or EXCLUDED_BACK_MATTER_RE.match(hb_clean)
             ):
                 if other_lvls:
@@ -2868,12 +3125,14 @@ def annotate_manuscript_blocks(
             if in_trailing_back_matter:
                 continue
             other_lvls.append(int(hb.get("heading_level") or 1))
+        first_is_non_title_role = _is_non_title_top_heading(first_clean)
         if (
             first_lvl == 1
             and other_lvls
             and all(ol >= 2 for ol in other_lvls)
             and not HEADING_RE.match(first_clean)
             and not EXCLUDED_BACK_MATTER_RE.match(first_clean)
+            and not first_is_non_title_role
         ):
             sole_h1_title_id = first_hb["id"]
 
@@ -2888,7 +3147,11 @@ def annotate_manuscript_blocks(
             lvl = int(raw_lvl) if raw_lvl is not None else 1
             if lvl <= 0:
                 role_stack.clear()
-                current_role = "front_matter"
+                if _is_non_title_top_heading(current_heading):
+                    current_role = classify_section_role(current_heading, "other")
+                    role_stack.append((0, current_role))
+                else:
+                    current_role = "front_matter"
             elif b["id"] == sole_h1_title_id:
                 role_stack.clear()
                 current_role = "front_matter"
@@ -2911,7 +3174,13 @@ def annotate_manuscript_blocks(
                     if seen_main_matter and current_role == "supplement":
                         in_trailing_supplement = True
                         supp_top_lvl = lvl
-                    elif current_role not in {"front_matter", "other", "supplement"}:
+                    elif current_role not in {
+                        "front_matter",
+                        "other",
+                        "supplement",
+                        "response_letter",
+                        "cover_letter",
+                    }:
                         seen_main_matter = True
                 role_stack.append((lvl, current_role))
             sections.append(
@@ -3241,8 +3510,10 @@ def build_architecture_spine(
                 lkind = re.sub(r"\s+", " ", str(lock.get("kind") or "lock")).strip()
                 lcanon = re.sub(r"\s+", " ", str(lcanon_raw)).strip()
                 lforb = _as_str_list(lock.get("forbidden_variants"))
+                lroles = _as_str_list(lock.get("required_roles"))
+                lscope = f" [scope: {', '.join(lroles)}]" if lroles else ""
                 lnote = f" (forbid: {', '.join(lforb)})" if lforb else ""
-                external_memory["state_locks"].append(f"[{lid}:{lkind}] {lcanon}{lnote}")
+                external_memory["state_locks"].append(f"[{lid}:{lkind}]{lscope} {lcanon}{lnote}")
         for term in (st_obj.get("terminology") or []):
             if not isinstance(term, dict):
                 continue
@@ -3258,8 +3529,10 @@ def build_architecture_spine(
                     + _as_str_list(term.get("forbidden"))
                 )
                 prohib_list = _dedup_nonempty_strs(raw_prohib)
+                troles = _as_str_list(term.get("scope_roles"))
+                tscope = f" [scope: {', '.join(troles)}]" if troles else ""
                 note = f" (prohibit: {', '.join(prohib_list)})" if prohib_list else ""
-                external_memory["state_locks"].append(f"[TERM:{tid}] {preferred}{note}")
+                external_memory["state_locks"].append(f"[TERM:{tid}]{tscope} {preferred}{note}")
         for fact in (st_obj.get("facts") or []):
             if not isinstance(fact, dict):
                 continue
@@ -3270,8 +3543,10 @@ def build_architecture_spine(
             f_forb = _as_str_list(fact.get("forbidden_strings"))
             if f_primary or f_forb:
                 f_body = f_primary if f_primary else "registered fact constraint"
+                froles = _as_str_list(fact.get("scope_roles"))
+                fscope = f" [scope: {', '.join(froles)}]" if froles else ""
                 f_note = f" (forbid: {', '.join(f_forb)})" if f_forb else ""
-                external_memory["state_locks"].append(f"[FACT:{fid}] {f_body}{f_note}")
+                external_memory["state_locks"].append(f"[FACT:{fid}]{fscope} {f_body}{f_note}")
 
     if paper_dir is not None:
         if not paper_dir.is_dir():
@@ -3487,6 +3762,36 @@ def build_scoped_context_envelope(
     next_neighbors = [blocks[j] for j in range(last_idx + 1, min(len(blocks), last_idx + 3)) if blocks[j]["kind"] != "table"]
     target_blocks = [blocks[j] for j in target_indices]
 
+    sec_role_by_id = {
+        str(s.get("id")): str(s.get("role"))
+        for s in spine.get("section_map", [])
+        if isinstance(s, dict) and s.get("id") and s.get("role")
+    }
+    non_heading_roles = [
+        str(b.get("section_role"))
+        for b in target_blocks
+        if not b.get("is_heading") and isinstance(b.get("section_role"), str) and b.get("section_role")
+    ]
+    heading_roles = [
+        sec_role_by_id[str(b["id"])]
+        for b in target_blocks
+        if b.get("is_heading") and str(b.get("id")) in sec_role_by_id
+    ]
+    target_role = next(
+        (r for r in non_heading_roles if r != "other"),
+        next(
+            (r for r in heading_roles if r != "other"),
+            (non_heading_roles[0] if non_heading_roles else (heading_roles[0] if heading_roles else "other")),
+        ),
+    )
+    target_roles = sorted(
+        {r for r in non_heading_roles if r != "other"}
+        or ({target_role} if target_role != "other" else set())
+    )
+    has_unresolved_section_role = ("other" in non_heading_roles) or (
+        not non_heading_roles and "other" in heading_roles
+    )
+
     downstream_deps = compute_downstream_dependencies(blocks, target_indices)
     relevant_displays = select_relevant_displays(blocks, target_blocks, spine)
 
@@ -3674,6 +3979,9 @@ def build_scoped_context_envelope(
         "source_sha256": spine["source_sha256"],
         "target_locator": target_locator,
         "target_block_ids": [b["id"] for b in target_blocks],
+        "target_role": target_role,
+        "target_roles": target_roles,
+        "has_unresolved_section_role": has_unresolved_section_role,
         "envelope_utf8_bytes": len(envelope_text.encode("utf-8")),
         "est_tokens": estimate_tokens(envelope_text),
         "max_tokens": max_tokens,
