@@ -20,6 +20,7 @@ from audit_text_consistency import audit as audit_text
 from build_context_envelope import (
     M_NS,
     build_scoped_context_envelope,
+    classify_section_role,
     extract_from_markdown,
     load_or_build_spine,
     locate_target_blocks,
@@ -36,6 +37,7 @@ from run_scoped_manuscript_pass import (
     validate_delegate_reply_schema,
 )
 from verify_delegate_numbers import (
+    extract_authoritative_spine_texts,
     extract_numeric_tokens,
     main as verify_numbers_main,
     verify_curated_salience,
@@ -2195,7 +2197,1432 @@ def main() -> int:
             f"LaTeX nested-brace tabular column spec leaked into table cells: {nc_blocks}",
         )
 
-        tests.append("Round-4 strict-mode polarity multiset, schema-invalid guard, bottom/scoped captions, and child-.tex cache regressions")
+        # Round-6 / PR #56 bot-review regressions (all 8 findings: 4 Greptile P1 + 1 Greptile P2 + 3 Codex P2)
+        # (PR56-1) Nested sections role_stack (# Paper -> ## Methods -> ### Participants -> #### Wave; Results/Discussion/Glossary)
+        nested_md, _ = extract_from_markdown(
+            "# Coupled Survey Paper\n\n"
+            "## Abstract\n\nAcross 2000 respondents, Elevations fell by 4.2%.\n\n"
+            "## Introduction\n\n### Conceptual Framework\n\nRQ1: Does history shift uptake?\n\n"
+            "## Methods\n\n### Participants\n\nWe recruited N = 2000 respondents across two basins.\n\n"
+            "#### Sampling Protocol\n\nConfidence intervals use 2000 paired bootstrap resamples.\n\n"
+            "## Results\n\n### Focal Contrasts\n\nAcross 2000 respondents, Elevations fell by -4.2%.\n\n"
+            "## Discussion\n\n### Policy Implications\n\nThe -4.2% Elevations drop across 2000 respondents limits protection.\n\n"
+            "## Nomenclature\n\nSymbols and units.\n"
+        )
+        nested_spine = orig_build_spine(nested_md, "sha_nested")
+        nested_roles = {s["heading"]: s["role"] for s in nested_spine["section_map"]}
+        nested_deps = _bce_mod.compute_downstream_dependencies(
+            nested_md, locate_target_blocks(nested_md, "Focal Contrasts")
+        )
+        nested_dep_items = {d["item"] for d in nested_deps}
+        require(
+            nested_roles.get("Conceptual Framework") == "introduction"
+            and nested_roles.get("Participants") == "methods"
+            and nested_roles.get("Sampling Protocol") == "methods"
+            and nested_roles.get("Focal Contrasts") == "results"
+            and nested_roles.get("Policy Implications") == "discussion"
+            and nested_roles.get("Nomenclature") == "other"
+            and any("RQ1:" in q for q in nested_spine["research_framing_contract"]["locked_questions_and_goals"])
+            and any("N = 2000" in m for m in nested_spine["methods_and_identification_locks"])
+            and "2000" in nested_dep_items,
+            f"PR56-1 nested section role_stack or 2000 downstream dependency failed: roles={nested_roles}, deps={nested_deps}",
+        )
+
+        # (PR56-2) Omission destinations verified (Table 99, missing display, wrong entity, wrong value, wrong row/sign, >12-row Table 2)
+        om_tbl1 = "Table 1. Subgroup shifts.\n| Subgroup | Shift |\n| Control | +8.1% |\n| Rumination | -3.8% |"
+        for bad_om, bad_label in [
+            ([{"value_or_entity": "Control +8.1%", "display_ref": "Table 99", "rationale_tier": "routine_conforming_subscale"}], "nonexistent Table 99"),
+            ([{"value_or_entity": "Control +8.1%", "display_ref": "Table 1 and Table 99", "rationale_tier": "routine_conforming_subscale"}], "smuggled Table 99"),
+            ([{"value_or_entity": "FakeSubscale +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}], "missing entity FakeSubscale"),
+            ([{"value_or_entity": "Control +9.9%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}], "missing value 9.9%"),
+            ([{"value_or_entity": "Control -8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}], "opposite sign -8.1%"),
+            ([{"value_or_entity": "Rumination +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}], "cross-row entity-value swap"),
+        ]:
+            om_bad_res = verify_curated_salience(
+                after_text="Table 1 shows Rumination fell by -3.8% while routine controls matched expectations.",
+                source_texts=[om_tbl1],
+                before_text="Table 1 shows Rumination fell by -3.8% and Control rose by +8.1%.",
+                declared_omitted_to_display=bad_om,
+                available_displays={"Table 1": om_tbl1},
+            )
+            om_codes = {f["code"] for f in om_bad_res["findings"]}
+            require(
+                om_bad_res["status"] == "FAIL"
+                and "UNVERIFIED_OMISSION_DESTINATION" in om_codes
+                and "UNDECLARED_OMITTED_NUMBER" in om_codes,
+                f"PR56-2 failed to reject {bad_label}: {om_bad_res}",
+            )
+        # Raw headerless source_texts mode also rejects Table 99 while accepting verified Table 1
+        raw_tbl99_bad = verify_curated_salience(
+            after_text="Rumination fell by -3.8%.",
+            source_texts=["| Subgroup | Shift |\n| Control | +8.1% |\n| Rumination | -3.8% |"],
+            before_text="Rumination fell by -3.8% and Control rose by +8.1%.",
+            declared_omitted_to_display=[{"value_or_entity": "Control +8.1%", "display_ref": "Table 99", "rationale_tier": "routine_conforming_subscale"}],
+        )
+        require(
+            raw_tbl99_bad["status"] == "FAIL"
+            and any(f["code"] == "UNVERIFIED_OMISSION_DESTINATION" for f in raw_tbl99_bad["findings"]),
+            f"PR56-2 raw source_texts mode failed to reject Table 99: {raw_tbl99_bad}",
+        )
+        # >12-row external Table 2 (uncited in before_text) verifies row 15 omission via full spine display_inventory
+        long_om_reply = root / "long_om_reply.json"
+        long_om_reply.write_text(
+            json.dumps({
+                "revised_target_prose": "Table 1 summarizes the cohort pattern across subgroups, bounding drift.",
+                "declared_omitted_to_display": [
+                    {"value_or_entity": "SubgroupR15 -0.25", "display_ref": "Tab. 1 (Panel B)", "rationale_tier": "routine_conforming_subscale"}
+                ],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            }),
+            encoding="utf-8",
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc_long_om_pass = run_scoped_pass_main([
+                "--manuscript", str(long_tbl_md),
+                "--target", "4.2",
+                "--backend", "envelope-only",
+                "--verify-reply", str(long_om_reply),
+                "--workdir", str(root / "long_om_wd"),
+                "--json",
+            ])
+            rc_long_om_cli = verify_numbers_main([
+                "--before", str(src_half),
+                "--reply-json", str(long_om_reply),
+                "--spine", str(root / "long_om_wd" / "spine.json"),
+                "--json",
+            ])
+        require(rc_long_om_pass == 0, f"PR56-2 >12-row Table 1 normalized Tab. 1 (Panel B) omission failed: {rc_long_om_pass}")
+        require(rc_long_om_cli == 1, "PR56-2 CLI expected unomitted 0.50 from --before src_half to fail Check B")
+
+        # (PR56-3 & PR56-6) Saved --state terminology (prohibited/avoid, no CONFIRMED status), semantic_locks, facts + runner blocking gate
+        pr56_state_file = root / "pr56_state.json"
+        pr56_state_file.write_text(
+            json.dumps({
+                "semantic_locks": [
+                    {"id": "L1", "kind": "SEMANTIC", "canonical": "stated behavioral intention", "forbidden_variants": ["verified field adoption"]}
+                ],
+                "terminology": [
+                    {"id": "T1", "preferred": "synthetic household", "prohibited": ["LLM households"]},
+                    {"concept": "agent_group", "preferred": "household profile", "avoid": ["persona archetype"]},
+                    {"id": "T_PROP", "preferred": "unconfirmed term", "prohibited": ["draft variant"], "status": "PROPOSED"},
+                ],
+                "facts": [
+                    {"id": "F1", "value": "N = 2000", "forbidden_strings": ["N = 9999"]}
+                ],
+            }),
+            encoding="utf-8",
+        )
+        _, state_spine = load_or_build_spine(emb_md, state_path=pr56_state_file)
+        joined_state_locks = "\n".join(state_spine["external_memory"]["state_locks"])
+        require(
+            "synthetic household (prohibit: LLM households)" in joined_state_locks
+            and "household profile (prohibit: persona archetype)" in joined_state_locks
+            and "stated behavioral intention (forbid: verified field adoption)" in joined_state_locks
+            and "N = 2000 (forbid: N = 9999)" in joined_state_locks
+            and "unconfirmed term" not in joined_state_locks,
+            f"PR56-3 state terminology/locks/facts fusion failed: {state_spine['external_memory']['state_locks']}",
+        )
+        # Ensure forbidden numbers in state_locks ('9999') do NOT leak into allowed_magnitudes
+        forbid_num_leak = verify_curated_salience(
+            after_text="Sample reached 9999.",
+            source_texts=extract_authoritative_spine_texts(state_spine),
+        )
+        require(
+            forbid_num_leak["status"] == "FAIL"
+            and any(f["code"] == "UNVERIFIED_NUMBER_IN_PROSE" for f in forbid_num_leak["findings"]),
+            f"PR56-3 forbidden fact number 9999 leaked into allowed_magnitudes: {forbid_num_leak}",
+        )
+        state_violating_eval = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table 1 shows LLM households achieved verified field adoption across N = 9999 cases while Rumination fell by -3.8% and Tension fell by -1.9%.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table 1 shows Rumination fell by -3.8% and Tension fell by -1.9%.",
+            spine=state_spine,
+            envelope_meta={},
+            envelope_text="",
+            companion_paths=[],
+            state_path=pr56_state_file,
+            verification_mode="curated_salience",
+            mode="revise",
+        )
+        require(
+            state_violating_eval["status"] == "FAIL"
+            and {"TERM001", "LOCK002", "FACT101"} <= set(state_violating_eval["blocking_prose_codes"]),
+            f"PR56-6 evaluate_delegate_reply failed to block TERM001/LOCK002/FACT101: {state_violating_eval}",
+        )
+
+        # (PR56-4) LaTeX \ref / \autoref / \eqref / ~ resolution across tables, figures, equations, sections, and \appendix
+        ref_tex = root / "latex_refs.tex"
+        ref_tex.write_text(
+            "\\documentclass{article}\n\\begin{document}\n"
+            "\\section{Introduction}\nRQ1: How do flood losses shift?\n"
+            "\\section{Methods}\\label{sec:methods}\n"
+            "\\begin{equation}\nL_k = \\frac{G_k}{2} \\leq 100 \\label{eq:loss}\n\\end{equation}\n"
+            "\\section{Results}\n"
+            "Following Section~\\ref{sec:methods} and Equation~\\eqref{eq:loss} (see also Eq.~(\\ref{eq:loss})), "
+            "Table~\\ref{tab:res} and \\autoref{fig:traj} report a -4.2\\% shift, with robustness in Table~\\ref{tab:app}.\n"
+            "\\begin{table}[htbp]\n\\caption{Main subgroup results.\\label{tab:res}}\n"
+            "\\begin{tabular}{lc}\nSubgroup & Shift \\\\\nElevations & -4.2\\% \\\\\n\\end{tabular}\n\\end{table}\n"
+            "\\begin{figure}[htbp]\n\\caption{Trajectory plot.}\n\\label{fig:traj}\n\\end{figure}\n"
+            "\\appendix\n\\section{Supplementary Proofs}\n"
+            "\\begin{table}[htbp]\n\\caption{Appendix sensitivity.}\n\\label{tab:app}\n"
+            "\\begin{tabular}{lc}\nCheck & Val \\\\\nAlt & -4.1\\% \\\\\n\\end{tabular}\n\\end{table}\n"
+            "\\end{document}\n",
+            encoding="utf-8",
+        )
+        ref_blocks, ref_spine = load_or_build_spine(ref_tex)
+        ref_env, ref_meta = build_scoped_context_envelope(ref_blocks, ref_spine, target_locator="Results")
+        require(
+            {"Table 1", "Figure 1", "Equation (1)", "Table A1"} <= set(ref_meta["relevant_display_slices"].keys())
+            and "Elevations | -4.2%" in ref_meta["relevant_display_slices"]["Table 1"]
+            and "Alt | -4.1%" in ref_meta["relevant_display_slices"]["Table A1"]
+            and "G_k/2" in ref_meta["relevant_display_slices"]["Equation (1)"]
+            and "Section 2" in ref_env,
+            f"PR56-4 LaTeX \\ref/\\autoref/\\eqref/~ resolution failed: meta={ref_meta}",
+        )
+
+        # (PR56-5) Word <w:numPr> + word/numbering.xml + style-inherited numbering + bullet immunity
+        numpr_docx = root / "numpr_headings.docx"
+        with zipfile.ZipFile(numpr_docx, "w") as zf_np:
+            zf_np.writestr(
+                "word/styles.xml",
+                f'<w:styles xmlns:w="{W}">'
+                '<w:style w:type="paragraph" w:styleId="SecBase"><w:name w:val="Custom Section"/><w:pPr><w:numPr><w:numId w:val="10"/></w:numPr></w:pPr></w:style>'
+                '<w:style w:type="paragraph" w:styleId="SecChild"><w:name w:val="Custom Sub"/><w:basedOn w:val="SecBase"/></w:style>'
+                '</w:styles>',
+            )
+            zf_np.writestr(
+                "word/numbering.xml",
+                f'<w:numbering xmlns:w="{W}">'
+                '<w:abstractNum w:abstractNumId="1">'
+                '<w:lvl w:ilvl="0"><w:start w:val="4"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>'
+                '<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1.%2"/></w:lvl>'
+                '</w:abstractNum>'
+                '<w:abstractNum w:abstractNumId="2">'
+                '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/></w:lvl>'
+                '</w:abstractNum>'
+                '<w:num w:numId="10"><w:abstractNumId w:val="1"/></w:num>'
+                '<w:num w:numId="20"><w:abstractNumId w:val="2"/></w:num>'
+                '</w:numbering>',
+            )
+            zf_np.writestr(
+                "word/document.xml",
+                f'<w:document xmlns:w="{W}"><w:body>'
+                '<w:p><w:r><w:t>Earlier prose mentions 4.2 casually in a different section.</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="SecBase"/><w:outlineLvl w:val="0"/></w:pPr><w:r><w:t>Results</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="SecChild"/><w:numPr><w:ilvl w:val="1"/><w:numId w:val="10"/></w:numPr></w:pPr><w:r><w:t>Model Fit</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="20"/></w:numPr></w:pPr><w:r><w:t>Short bullet item</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="SecChild"/><w:numPr><w:ilvl w:val="1"/><w:numId w:val="10"/></w:numPr></w:pPr><w:r><w:t>Subgroup Contrasts</w:t></w:r></w:p>'
+                '<w:p><w:r><w:t>Target subsection body reports -3.8% shift.</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="SecChild"/><w:numPr><w:numId w:val="0"/></w:numPr></w:pPr><w:r><w:t>Unnumbered note</w:t></w:r></w:p>'
+                '</w:body></w:document>',
+            )
+        np_blocks, np_spine = load_or_build_spine(numpr_docx)
+        np_headings = [(s["level"], s["heading"]) for s in np_spine["section_map"]]
+        np_t42 = [np_blocks[i]["text"] for i in locate_target_blocks(np_blocks, "4.2")]
+        require(
+            (1, "4. Results") in np_headings
+            and (2, "4.1 Model Fit") in np_headings
+            and (2, "4.2 Subgroup Contrasts") in np_headings
+            and not any("Short bullet item" in h or "Unnumbered note" in h for _, h in np_headings)
+            and any("Target subsection body reports -3.8% shift." in t for t in np_t42)
+            and not any("Earlier prose mentions 4.2" in t for t in np_t42),
+            f"PR56-5 Word <w:numPr> numbering resolution failed: headings={np_headings}, t42={np_t42}",
+        )
+
+        # (PR56-7) Empirical counts 1900-2099 preserved while calendar/citation years remain masked
+        emp_2000_fail = verify_strict_preservation(
+            "The sample contained 2000 respondents.",
+            "The sample contained 2024 respondents.",
+        )
+        emp_curated_fail = verify_curated_salience(
+            after_text="The sample contained 2024 respondents.",
+            source_texts=["The sample contained 2000 respondents."],
+        )
+        emp_prep_fail = verify_strict_preservation(
+            "Across changes in 2000 paired bootstrap resamples, error was 0.05.",
+            "Across changes in 2024 paired bootstrap resamples, error was 0.05.",
+        )
+        cite_date_ok = verify_strict_preservation(
+            "Prior work (Smith, 2020; World Bank, 2022a) surveyed floods in 2021 (May 12, 2020; 2024-05-12; Q1 2023; FY2024) over 2018–2022 across 2000 households.",
+            "Prior work by Smith (2020) and World Bank (2022a) surveyed floods during 2021 across 2000 households.",
+        )
+        require(
+            emp_2000_fail["status"] == "FAIL"
+            and emp_2000_fail["before_token_count"] == 1
+            and emp_2000_fail["after_token_count"] == 1
+            and emp_curated_fail["status"] == "FAIL"
+            and any(f["code"] == "UNVERIFIED_NUMBER_IN_PROSE" for f in emp_curated_fail["findings"])
+            and emp_prep_fail["status"] == "FAIL"
+            and cite_date_ok["status"] == "PASS",
+            f"PR56-7 empirical 1900-2099 vs citation/date year gating failed: strict={emp_2000_fail}, curated={emp_curated_fail}, cite={cite_date_ok}",
+        )
+
+        # (PR56-8) Structured Word OMML serialization (fractions, scripts, radicals, delimiters, func, nary, accents, matrices)
+        omml_docx = root / "omml_structured.docx"
+        make_docx(
+            omml_docx,
+            f'<w:p><w:r><w:t>1. Methods</w:t></w:r></w:p>'
+            f'<w:p xmlns:m="{M_NS}"><w:r><w:t>The ratio is </w:t></w:r>'
+            f'<m:oMath><m:f><m:fPr><m:type m:val="bar"/></m:fPr>'
+            f'<m:num><m:r><m:t>1</m:t></m:r></m:num>'
+            f'<m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath>'
+            f'<w:r><w:t> and compound </w:t></w:r>'
+            f'<m:oMath><m:f><m:num><m:r><m:t>a + b</m:t></m:r></m:num><m:den><m:r><m:t>c + d</m:t></m:r></m:den></m:f>'
+            f'<m:r><w:t> = </w:t></m:r>'
+            f'<m:acc><m:accPr><m:chr m:val="\u0305"/></m:accPr><m:e><m:sSubSup><m:e><m:r><m:t>p</m:t></m:r></m:e>'
+            f'<m:sub><m:r><m:t>a</m:t></m:r></m:sub><m:sup><m:r><m:t>g</m:t></m:r></m:sup></m:sSubSup></m:e></m:acc>'
+            f'<m:r><m:t> + </m:t></m:r>'
+            f'<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg><m:r><m:t>9</m:t></m:r></m:deg><m:e><m:r><m:t>x</m:t></m:r></m:e></m:rad>'
+            f'<m:r><m:t> + </m:t></m:r>'
+            f'<m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr><m:sub><m:r><m:t>i=1</m:t></m:r></m:sub><m:sup><m:r><m:t>N</m:t></m:r></m:sup><m:e><m:r><m:t>x_i</m:t></m:r></m:e></m:nary>'
+            f'</m:oMath><w:r><w:t>.</w:t></w:r></w:p>',
+        )
+        omml_blocks, omml_spine = load_or_build_spine(omml_docx)
+        omml_text = " ".join(b["text"] for b in omml_blocks)
+        omml_12_check = verify_curated_salience(
+            after_text="The ratio is 12.",
+            source_texts=extract_authoritative_spine_texts(omml_spine),
+        )
+        require(
+            "The ratio is 1/2 and compound (a + b)/(c + d) = bar(p_a^g) + sqrt(x) + ∑_(i=1)^N x_i." in omml_text
+            and "12" not in omml_text
+            and omml_12_check["status"] == "FAIL"
+            and any(f["code"] == "UNVERIFIED_NUMBER_IN_PROSE" for f in omml_12_check["findings"]),
+            f"PR56-8 structured OMML serialization failed: text={omml_text!r}, check={omml_12_check}",
+        )
+
+        # Round-6 reviewer adversarial edge-case regressions:
+        # (r6-a) Short H1 paper title containing keywords ('Empirical Evaluation', 'Models') does not poison role_stack
+        title_kw_md, _ = extract_from_markdown(
+            "# Empirical Evaluation of Flood Models\n\n"
+            "## Abstract\n\nAcross 2000 respondents, uptake rose by 4.2%.\n\n"
+            "## Introduction\n\nRQ1: Does risk communication shift uptake?\n\n"
+            "## Data and Measures\n\nWe surveyed N = 2000 respondents across three basins.\n\n"
+            "## Simulation Setup\n\nConfidence intervals use 2000 paired bootstrap resamples.\n\n"
+            "## Results\n\n### Focal Contrasts\n\nAcross 2000 respondents, uptake rose by +4.2%.\n\n"
+            "## Nomenclature\n\nSymbols and units.\n"
+        )
+        title_kw_spine = orig_build_spine(title_kw_md, "sha_title_kw")
+        title_kw_roles = {s["heading"]: s["role"] for s in title_kw_spine["section_map"]}
+        require(
+            title_kw_roles.get("Data and Measures") == "methods"
+            and title_kw_roles.get("Simulation Setup") == "methods"
+            and title_kw_roles.get("Nomenclature") == "other"
+            and len(title_kw_spine["methods_and_identification_locks"]) >= 2,
+            f"r6-a short H1 title poisoned role_stack: roles={title_kw_roles}",
+        )
+
+        # (r6-b) Omission row specificity ('Urban Households' vs 'Rural Households'), multiplicity cap, 'p-value' generic token, and [T01] Table S1 non-alias
+        hh_tbl = "Table 1. Subgroup shifts.\n| Subgroup | Shift | p |\n| Rural Households | +8.1% | 0.010 |\n| Urban Households | +3.2% | 0.042 |"
+        require(
+            verify_curated_salience(
+                after_text="Table 1 shows overall shifts.",
+                source_texts=[hh_tbl],
+                before_text="Table 1 shows overall shifts and Urban Households rose by +8.1%.",
+                declared_omitted_to_display=[{"value_or_entity": "Urban Households +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}],
+                available_displays={"Table 1": hh_tbl},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Table 1 shows overall shifts.",
+                source_texts=["Table 1. Shifts.\n| Subgroup | Shift |\n| Control | +8.1% |"],
+                before_text="Control rose by +8.1% and Youth rose by +8.1%.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Control +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                    {"value_or_entity": "Control +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": "Table 1. Shifts.\n| Subgroup | Shift |\n| Control | +8.1% |"},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Table 1 shows Urban Households rose by +3.2%.",
+                source_texts=[hh_tbl],
+                before_text="Table 1 shows Urban Households rose by +3.2% (p = 0.042).",
+                declared_omitted_to_display=[{"value_or_entity": "Urban Households p-value 0.042", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}],
+                available_displays={"Table 1": hh_tbl},
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="Main text summary.",
+                source_texts=["[T01] Table S1. Full breakdown.\nSubscale | Shift\nAvoidance | -4.5%"],
+                before_text="Main text summary with Avoidance -4.5%.",
+                declared_omitted_to_display=[{"value_or_entity": "Avoidance -4.5%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}],
+            )["status"] == "FAIL",
+            "r6-b omission specificity/multiplicity/p-value/[T01]->Table S1 checks failed",
+        )
+
+        # (r6-c) Parenthesized forbidden fact string '(a) pilot, N = 9999' + clean --state PASS + 'forbidden' terminology alias
+        clean_state_file = root / "r6_clean_state.json"
+        clean_state_file.write_text(
+            json.dumps({
+                "semantic_locks": [
+                    {"id": "L1", "kind": "SEMANTIC", "canonical": "stated behavioral intention", "forbidden_variants": ["verified field adoption"]}
+                ],
+                "terminology": [
+                    {"id": "T1", "preferred": "synthetic household", "forbidden": "LLM households"},
+                ],
+                "facts": [
+                    {"id": "F1", "value": "N = 2000", "forbidden_strings": ["(a) pilot", "N = 9999"]},
+                ],
+            }),
+            encoding="utf-8",
+        )
+        _, r6_state_spine = load_or_build_spine(emb_md, state_path=clean_state_file)
+        require(
+            verify_curated_salience(
+                after_text="Sample reached 9999.",
+                source_texts=extract_authoritative_spine_texts(r6_state_spine),
+            )["status"] == "FAIL",
+            "r6-c parenthesized forbidden string leaked 9999 into allowed_magnitudes",
+        )
+        r6_clean_pass = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table 1 shows synthetic household responses reported stated behavioral intention while Rumination fell by -3.8% and Tension fell by -1.9%, bounding drift.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table 1 shows Rumination fell by -3.8% and Tension fell by -1.9%.",
+            spine=r6_state_spine,
+            envelope_meta={},
+            envelope_text="",
+            companion_paths=[],
+            state_path=clean_state_file,
+            verification_mode="curated_salience",
+            mode="revise",
+        )
+        r6_forb_fail = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table 1 shows LLM households fell by -3.8% in Rumination and -1.9% in Tension, bounding drift.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table 1 shows Rumination fell by -3.8% and Tension fell by -1.9%.",
+            spine=r6_state_spine,
+            envelope_meta={},
+            envelope_text="",
+            companion_paths=[],
+            state_path=clean_state_file,
+            verification_mode="curated_salience",
+            mode="revise",
+        )
+        require(
+            r6_clean_pass["status"] == "PASS"
+            and r6_forb_fail["status"] == "FAIL"
+            and "TERM001" in r6_forb_fail["blocking_prose_codes"],
+            f"r6-c clean state PASS or string 'forbidden' TERM001 block failed: pass={r6_clean_pass}, fail={r6_forb_fail}",
+        )
+
+        # (r6-d) LaTeX appendix \setcounter + \renewcommand{\thetable}{S\arabic{table}} + nested \begin{subfigure}
+        r6_tex = root / "r6_subfig_setcounter.tex"
+        r6_tex.write_text(
+            "\\documentclass{article}\n\\begin{document}\n"
+            "\\section{Results}\n"
+            "Table~\\ref{tab:main} and Table~\\ref{tab:supp} align with Figure~\\ref{fig:one} "
+            "(panels~\\ref{fig:one_a} and~\\ref{fig:one_b}) and Figure~\\ref{fig:two} (-4.2\\%).\n"
+            "\\begin{table}\\caption{Main results.}\\label{tab:main}\n"
+            "\\begin{tabular}{lc}Group & Val \\\\ Elevations & -4.2\\% \\\\\\end{tabular}\\end{table}\n"
+            "\\begin{figure}\n"
+            "\\begin{subfigure}{0.45\\textwidth}\\caption{Panel A}\\label{fig:one_a}\\end{subfigure}\n"
+            "\\begin{subfigure}{0.45\\textwidth}\\caption{Panel B}\\label{fig:one_b}\\end{subfigure}\n"
+            "\\caption{First main figure.}\\label{fig:one}\n"
+            "\\end{figure}\n"
+            "\\begin{figure}\\caption{Second main figure.}\\label{fig:two}\\end{figure}\n"
+            "\\appendix\n\\setcounter{table}{0}\n\\renewcommand{\\thetable}{S\\arabic{table}}\n"
+            "\\begin{table}\\caption{Supp table.}\\label{tab:supp}\n"
+            "\\begin{tabular}{lc}Group & Val \\\\ SuppRow & -1.1\\% \\\\\\end{tabular}\\end{table}\n"
+            "\\end{document}\n",
+            encoding="utf-8",
+        )
+        r6_tblocks, r6_tspine = load_or_build_spine(r6_tex)
+        _, r6_tmeta = build_scoped_context_envelope(r6_tblocks, r6_tspine, target_locator="Results")
+        require(
+            {"Table 1", "Table S1", "Figure 1", "Figure 2"} <= set(r6_tmeta["relevant_display_slices"].keys())
+            and "(a) Panel A; (b) Panel B" in r6_tmeta["relevant_display_slices"]["Figure 1"],
+            f"r6-d LaTeX appendix setcounter/renewcommand or subfigure failed: {r6_tmeta}",
+        )
+
+        # (r6-e) Word <w:styleLink> + <w:numPr> heading starting with year + OMML sign spacing & compound script base + empirical count edge cases
+        r6_docx = root / "r6_stylelink_omml.docx"
+        with zipfile.ZipFile(r6_docx, "w") as zf_r6:
+            zf_r6.writestr(
+                "word/styles.xml",
+                f'<w:styles xmlns:w="{W}">'
+                '<w:style w:type="numbering" w:styleId="MyList"/>'
+                '<w:style w:type="paragraph" w:styleId="H2Custom"><w:name w:val="Heading 2"/><w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="2"/></w:numPr></w:pPr></w:style>'
+                '</w:styles>',
+            )
+            zf_r6.writestr(
+                "word/numbering.xml",
+                f'<w:numbering xmlns:w="{W}">'
+                '<w:abstractNum w:abstractNumId="0"><w:styleLink w:val="MyList"/>'
+                '<w:lvl w:ilvl="0"><w:start w:val="4"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>'
+                '<w:lvl w:ilvl="1"><w:start w:val="2"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1.%2"/></w:lvl>'
+                '</w:abstractNum>'
+                '<w:abstractNum w:abstractNumId="1"><w:numStyleLink w:val="MyList"/></w:abstractNum>'
+                '<w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>'
+                '</w:numbering>',
+            )
+            zf_r6.writestr(
+                "word/document.xml",
+                f'<w:document xmlns:w="{W}" xmlns:m="{M_NS}"><w:body>'
+                '<w:p><w:pPr><w:pStyle w:val="H2Custom"/></w:pPr><w:r><w:t>2020 Flood Event Analysis</w:t></w:r></w:p>'
+                '<w:p><w:r><w:t>Shift is</w:t></w:r><m:oMath><m:r><m:t>-3.8%</m:t></m:r></m:oMath>'
+                '<w:r><w:t> and variance </w:t></w:r>'
+                '<m:oMath><m:sSup><m:e><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath></w:p>'
+                '</w:body></w:document>',
+            )
+        r6_dblocks, _ = load_or_build_spine(r6_docx)
+        r6_t42_blocks = [r6_dblocks[i]["text"] for i in locate_target_blocks(r6_dblocks, "4.2")]
+        require(
+            r6_t42_blocks[0] == "4.2 2020 Flood Event Analysis"
+            and "Shift is -3.8% and variance (1/2)^2" in r6_t42_blocks[1]
+            and any(t["sign"] == "-" and t["magnitude"] == "3.8%" for t in extract_numeric_tokens(r6_t42_blocks[1])),
+            f"r6-e styleLink / year-heading / OMML sign-spacing / (1/2)^2 failed: {r6_t42_blocks}",
+        )
+        require(
+            verify_strict_preservation("Participants (2000) completed the survey.", "Participants (2024) completed the survey.")["status"] == "FAIL"
+            and verify_strict_preservation("Counts were (Treatment 2000, Control 2050).", "Counts were (Treatment 1999, Control 2099).")["status"] == "FAIL"
+            and [(t["sign"], t["magnitude"]) for t in extract_numeric_tokens("Discharge reached 2150 (Range 1920\u20132450).")]
+            == [(None, "2150"), (None, "1920"), (None, "2450")],
+            "r6-e empirical count / range en-dash preservation failed",
+        )
+
+        # Round-7 DeepInvestigator pre-commit review regressions (P1-1..P1-4, P2-1..P2-3):
+        # [P1-1] Empirical ranges (Range / 95% CI / ranged from / between / units) and group/unit counts in 1900-2099
+        for p11_before, p11_after in [
+            ("Discharge reached 2150 (Range 1980–2050).", "Discharge reached 2150 (Range 1990–2090)."),
+            ("Mean count was 2010 (95% CI: 1980–2040).", "Mean count was 2010 (95% CI: 1990–2030)."),
+            ("Mean count was 2010 (95% CI [1980–2040]).", "Mean count was 2010 (95% CI [1990–2030])."),
+            ("Mean count was 2010 (95% CI from 1980–2040).", "Mean count was 2010 (95% CI from 1990–2030)."),
+            ("Peak discharge was between 1980–2050.", "Peak discharge was between 1990–2090."),
+            ("Across all seasons, peak discharge was between 1980–2050.", "Across all seasons, peak discharge was between 1990–2090."),
+            ("Across all seasons, peak discharge was approximately between 1980–2050.", "Across all seasons, peak discharge was approximately between 1990–2090."),
+            ("In our survey, mean count was between 1980–2040.", "In our survey, mean count was between 1990–2030."),
+            ("In our survey, mean count was roughly between 1980–2040.", "In our survey, mean count was roughly between 1990–2030."),
+            ("In the panel, discharge fell between 1980–2050.", "In the panel, discharge fell between 1990–2090."),
+            ("In the panel, discharge remained between 1980–2050.", "In the panel, discharge remained between 1990–2090."),
+            ("Peak discharge was (in cfs) between 1980–2050.", "Peak discharge was (in cfs) between 1990–2090."),
+            ("Peak discharge was between 1980–2050 seasons.", "Peak discharge was between 1990–2090 seasons."),
+            ("Values were spanning 1980–2050.", "Values were spanning 1990–2090."),
+            ("Discharge fell between 1980–2050 m3/s.", "Discharge fell between 1990–2090 m3/s."),
+            ("Counts were in the 1980–2050 range.", "Counts were in the 1990–2090 range."),
+            ("Homeowners (2000) and Renters (1950) completed the survey.", "Homeowners (2099) and Renters (1901) completed the survey."),
+            ("Counts were (Homeowners 2000; Renters 1950).", "Counts were (Homeowners 2099; Renters 1901)."),
+            ("Counts were (Smith, 2020; Homeowners 2000).", "Counts as Smith (2020) noted were (Homeowners 2099)."),
+            ("Accuracy held in 2000 prompts.", "Accuracy held in 2024 prompts."),
+            ("Accuracy held in 2000 of the 5000 prompts.", "Accuracy held in 2024 of the 5000 prompts."),
+            ("Flooding occurred in 2000 grid cells.", "Flooding occurred in 2050 grid cells."),
+            ("Discharge ranged from 1980–2050.", "Discharge ranged from 1990–2090."),
+            ("Mean count was 2010 (95% CI in 1980–2040).", "Mean count was 2010 (95% CI in 1990–2030)."),
+            ("The 95% CI was in 1980–2040.", "The 95% CI was in 1990–2030."),
+            ("The IQR remained in 1980–2040.", "The IQR remained in 1990–2030."),
+            ("The confidence interval lay over 1980–2040.", "The confidence interval lay over 1990–2030."),
+            ("The range was over 1980–2040.", "The range was over 1990–2030."),
+            ("Across all seasons, peak discharge fell sharply between 1980–2050.", "Across all seasons, peak discharge fell sharply between 1990–2090."),
+            ("Peak discharge was anywhere between 1980–2050.", "Peak discharge was anywhere between 1990–2090."),
+            ("Discharge dropped substantially from 1980–2050.", "Discharge dropped substantially from 1990–2090."),
+            ("Median count was 2010 [1980–2040].", "Median count was 2010 [1990–2030]."),
+            ("Median count was 2010 [1980\u20122040].", "Median count was 2010 [1990\u20122030]."),
+            ("Median score was 13 [10–16].", "Median score was 13 [11–17]."),
+            ("Median score was 13 [10, 16].", "Median score was 13 [11, 17]."),
+            ("Median score was 13 [10-16].", "Median score was 13 [11-17]."),
+            ("Counts: in 1980–2040.", "Counts: in 1990–2030."),
+            ("Values: in 1980–2040.", "Values: in 1990–2030."),
+            ("Scores: in 1980–2040.", "Scores: in 1990–2030."),
+            ("Estimates: in 1980–2040.", "Estimates: in 1990–2030."),
+            ("Mean = in 1980–2040.", "Mean = in 1990–2030."),
+        ]:
+            p11_res = verify_strict_preservation(p11_before, p11_after)
+            require(
+                p11_res["status"] == "FAIL",
+                f"P1-1 failed to flag empirical 1900-2099 / bracket-interval drift {p11_before!r} -> {p11_after!r}: {p11_res}",
+            )
+        require(
+            verify_curated_salience(
+                after_text="Median count was 2010 [1999–2099].",
+                source_texts=["Median count was 2010 [1980–2040]."],
+            )["status"] == "FAIL",
+            "P1-1 curated_salience failed to reject hallucinated [1999–2099] empirical bracket interval",
+        )
+        for p11_cite_b, p11_cite_a in [
+            (
+                "Jones (2020) and Williams (2019) analyzed floods over 2015–2018 (Smith, 2020; World Bank, 2022) across 2000 homeowners.",
+                "Prior work (Jones, 2020; Williams, 2019; Smith, 2020; World Bank, 2022) examined floods during the 2015–2018 period across 2000 homeowners.",
+            ),
+            (
+                "Smith (2020: pp. 12\u201215) and prior syntheses (Jones, 2015\u20122018) used a 1\u20125 scale and 0\u20127-point items across 2000 homeowners.",
+                "Prior syntheses used Likert items across 2000 homeowners.",
+            ),
+            (
+                "Coverage was from years 1980–2050 across 2000 homeowners.",
+                "During 1980–2050, coverage held across 2000 homeowners.",
+            ),
+            (
+                "When variance stabilized, in 2015–2018 floods worsened across 2000 homeowners.",
+                "When variance stabilized, during 2015–2018 floods worsened across 2000 homeowners.",
+            ),
+            (
+                "Floods increased during 2015–2018.",
+                "During 2015–2018, floods increased.",
+            ),
+            (
+                "Coverage held in 2015–2018.",
+                "In 2015–2018, coverage held.",
+            ),
+            (
+                "Floods increased over 1980–2020.",
+                "During 1980–2020, floods increased.",
+            ),
+            (
+                "Coverage remained throughout 1990–2010.",
+                "Throughout 1990–2010, coverage remained.",
+            ),
+            (
+                "Table 1: Floods increased during 2015–2018. Results: Coverage held in 2015–2018. Mean supply held in 2015–2018.",
+                "Table 1: During 2015–2018, floods increased. Results: In 2015–2018, coverage held. In 2015–2018, mean supply held.",
+            ),
+            (
+                "Section 4.2: In 2015–2018, floods held. Fig. 1: In 2015–2018, risk held. Eq. (1): In 2015–2018, flow held. Exp. 1: In 2015–2018, uptake held.",
+                "Section 4.2: Floods held in 2015–2018. Fig. 1: Risk held in 2015–2018. Eq. (1): Flow held in 2015–2018. Exp. 1: Uptake held in 2015–2018.",
+            ),
+            (
+                "Models 1–2: In 2015–2018, floods held. Tables 1–2: In 2015–2018, risk held. Figures 1–2: In 2015–2018, flow held. Baseline pattern: In 2015–2018, uptake held.",
+                "Models 1–2: Floods held in 2015–2018. Tables 1–2: Risk held in 2015–2018. Figures 1–2: Flow held in 2015–2018. Baseline pattern: Uptake held in 2015–2018.",
+            ),
+            (
+                "Models: In 2015–2018, floods rose. Sections: In 2015–2018, risk rose. Baseline pattern: In 2015–2018, flow rose.",
+                "Models: Floods rose in 2015–2018. Sections: Risk rose in 2015–2018. Baseline pattern: Flow rose in 2015–2018.",
+            ),
+            (
+                "Counts: during 2015–2018, floods rose. Values: throughout 2015–2018, risk held. Scores: across historical 1980–2020, flow held.",
+                "Counts: floods rose during 2015–2018. Values: risk held throughout 2015–2018. Scores: flow held in historical 1980–2020.",
+            ),
+            (
+                "Prior studies [1] and syntheses [1, 2] align with benchmarks [12–15], [1\u20123], and 12% [1–3] in Table 2 [1–3], Section 1.2 [1–3], and Fig. 1.2 [1–3].",
+                "Prior studies and syntheses align with benchmarks and 12% in Table 2, Section 1.2, and Fig. 1.2.",
+            ),
+            (
+                "See Fig 2 [1–3], Tab 2 [1–3], Sec 2 [1–3], and Eq 2 [1–3].",
+                "See Fig 2, Tab 2, Sec 2, and Eq 2.",
+            ),
+            (
+                "Effect was –2 [1–3], delta was -2 [1–3], and pages 1–2 [1–3] or 1\u20122 [1–3] or 1-2 [1–3] matched.",
+                "Effect was -2, delta was -2, and pages 1–2 or 1\u20122 or 1-2 matched.",
+            ),
+            (
+                "Adaptation varies (see Smith, 2020, on flood policies).",
+                "Adaptation varies, as Smith (2020) showed for flood policies.",
+            ),
+            (
+                "Prior work (Jones, 2020; for urban households, see Williams, 2019) studied floods.",
+                "Jones (2020) and Williams (2019) studied floods in urban households.",
+            ),
+        ]:
+            p11_cite_ok = verify_strict_preservation(p11_cite_b, p11_cite_a)
+            require(p11_cite_ok["status"] == "PASS", f"P1-1 falsely flagged real author/IEEE citations or calendar range: {p11_cite_ok}")
+        require(
+            verify_curated_salience(
+                after_text="During 2015–2018, floods increased by +4.2% while in 2015–2018 coverage held.",
+                source_texts=["Table 1: Floods +4.2%."],
+                before_text="Floods increased by +4.2% during 2015–2018 while coverage held in 2015–2018.",
+            )["status"] == "PASS",
+            "P1-1 curated_salience falsely flagged fronted vs post-verb calendar year range",
+        )
+        require(
+            "2015" not in _bce_mod.strip_citation_and_calendar_years("Models 1–2: In 2015–2018, floods rose.")
+            and "2018" not in _bce_mod.strip_citation_and_calendar_years("Models 1–2: In 2015–2018, floods rose."),
+            "P1-1 2A failed to strip calendar year range after 'Models 1–2:'",
+        )
+        p11_dep_md, _ = extract_from_markdown(
+            "# Study\n## 4. Results\n### 4.2 Counts\n"
+            "Mean count was 2010, with 95% CI: 1980–2040, and median was 2005 [1975\u20122035]. "
+            "Homeowners (2000) answered 1500 out of 5000 and 25 out of 80. "
+            "Homeowners [1,750], Range: 2,750, 25 out of 12,500, and 15,000 out of 50,000 (Renters: 12,500) matched.\n"
+            "## 5. Discussion\n"
+            "The 2010 estimate, with 95% CI: 1980–2040, and 2005 [1975\u20122035] among Homeowners (2000) across 1500 of the 5000 and 25 out of 80 bound inference. "
+            "Homeowners [1,750], Range: 2,750, 25 out of 12,500, and 15,000 out of 50,000 (Renters: 12,500) held (1, 2, 12, 50, 500, 750).\n"
+        )
+        load_or_build_spine.__globals__["annotate_manuscript_blocks"](p11_dep_md)
+        p11_deps = load_or_build_spine.__globals__["compute_downstream_dependencies"](
+            p11_dep_md, locate_target_blocks(p11_dep_md, "4.2")
+        )
+        p11_dep_items = {d["item"] for d in p11_deps}
+        require(
+            {"2010", "1980", "2040", "2005", "1975", "2035", "2000", "1500", "5000", "25", "80", "1,750", "2,750", "12,500", "15,000", "50,000"} <= p11_dep_items
+            and "95%" not in p11_dep_items
+            and not ({"1", "2", "12", "50", "500", "750"} & p11_dep_items),
+            f"P1-1 downstream_empirical_dependencies missed CI/bracket endpoints or emitted thousands-comma phantom tokens: {p11_dep_items}",
+        )
+        p11_exact_2c_nums, _ = _bce_mod._extract_entities_and_numbers(
+            "Homeowners [1,500], Range: 1,500, 25 out of 12,500, and 15,000 out of 50,000."
+        )
+        require(
+            set(p11_exact_2c_nums.keys()) == {"1500", "25", "12500", "15000", "50000"},
+            f"P1-1 2C _extract_entities_and_numbers emitted phantom thousands-comma tokens: {p11_exact_2c_nums}",
+        )
+
+        # [P1-2] LaTeX \caption*, \appendix + \thesection / [A-Z] prefixes, sequential equation counters, and \ref*
+        p12_tex = root / "p12_latex_starred_appendix.tex"
+        p12_tex.write_text(
+            "\\documentclass{article}\n"
+            "\\renewcommand{\\thetable}{\\thesection\\arabic{table}}\n"
+            "\\renewcommand{\\thefigure}{\\thesection\\arabic{figure}}\n"
+            "\\renewcommand{\\theequation}{\\thesection\\arabic{equation}}\n"
+            "\\begin{document}\n"
+            "\\section{Methods}\n"
+            "\\begin{equation}y = x + 1\\label{eq:main}\\end{equation}\n"
+            "\\section{Results}\n"
+            "Main \\eqref*{eq:main}, Figure~\\ref*{fig:main} (panel~\\ref*{fig:main_a}), and Table~\\ref*{tab:main} (-4.2\\%) align with Appendix \\eqref*{eq:appA}, "
+            "\\cref*{eq:appB}, Table~\\ref*{tab:appB}, and \\autoref*{fig:appB}.\n"
+            "\\begin{figure}\\begin{subfigure}{0.4\\textwidth}\\includegraphics{banner.pdf}\\end{subfigure}\\caption*{Unnumbered decorative overview.}\\end{figure}\n"
+            "\\begin{figure}\\begin{subfigure}{0.2\\textwidth}\\includegraphics{legend.pdf}\\end{subfigure}"
+            "\\begin{subfigure}{0.6\\textwidth}\\caption{Main Panel A}\\label{fig:main_a}\\end{subfigure}"
+            "\\caption{Numbered main figure.}\\label{fig:main}\\end{figure}\n"
+            "\\begin{table}\\caption*{Unnumbered methodological note table.}\\begin{tabular}{lc}K & V\\\\X & 1.0\\\\\\end{tabular}\\end{table}\n"
+            "\\begin{longtable}{lc}\\caption*{Unnumbered longtable note.}\\\\K & V\\\\Y & 2.0\\\\\\end{longtable}\n"
+            "\\begin{table}\\caption{Numbered main table.}\\label{tab:main}\\begin{tabular}{lc}G & S\\\\Elevations & -4.2\\%\\\\\\end{tabular}\\end{table}\n"
+            "\\appendix\n"
+            "\\section{First Appendix}\n"
+            "\\begin{equation}z = a + 2\\label{eq:appA}\\end{equation}\n"
+            "\\section{Second Appendix}\n"
+            "\\setcounter{table}{0}\\setcounter{figure}{0}\\setcounter{equation}{0}\n"
+            "\\begin{equation}w = b + 3\\label{eq:appB}\\end{equation}\n"
+            "\\begin{table}\\caption{Second appendix table.}\\label{tab:appB}\\caption*{Source: survey.}\n"
+            "\\begin{tabular}{lc}G & S\\\\AppRow & -1.5\\%\\\\\\end{tabular}\\end{table}\n"
+            "\\begin{figure}\n"
+            "\\begin{subfigure}{0.4\\textwidth}\\caption*{Unnumbered legend}\\end{subfigure}\n"
+            "\\begin{subfigure}{0.4\\textwidth}\\caption{Panel A}\\label{fig:appB_a}\\end{subfigure}\n"
+            "\\caption{Second appendix figure.}\\label{fig:appB}\n"
+            "\\end{figure}\n"
+            "\\end{document}\n",
+            encoding="utf-8",
+        )
+        p12_blocks, p12_spine = load_or_build_spine(p12_tex)
+        _, p12_meta = build_scoped_context_envelope(p12_blocks, p12_spine, target_locator="Results")
+        require(
+            {"Equation (1)", "Figure 1", "Table 1", "Equation (A1)", "Equation (B1)", "Table B1", "Figure B1"}
+            <= set(p12_meta["relevant_display_slices"].keys())
+            and "(a) Main Panel A" in p12_meta["relevant_display_slices"]["Figure 1"]
+            and "Elevations | -4.2%" in p12_meta["relevant_display_slices"]["Table 1"]
+            and "AppRow | -1.5%" in p12_meta["relevant_display_slices"]["Table B1"]
+            and "(a) Panel A" in p12_meta["relevant_display_slices"]["Figure B1"]
+            and not any("Table 1: Unnumbered" in b["text"] for b in p12_blocks),
+            f"P1-2 LaTeX \\caption* / \\thesection B1 / eq:app / \\ref* failed: {p12_meta['relevant_display_slices']}",
+        )
+
+        # [P1-3] classify_section_role preserves parent roles across nested subsections
+        p13_md, _ = extract_from_markdown(
+            "# Study Title\n\n"
+            "## Introduction\n\n### Prior Survey Methods\n\nRQ1: Does framing shift uptake?\n\n"
+            "## Methods\n\n### Background Covariates\n\nWe controlled for N = 2000 household covariates.\n\n"
+            "### Preliminary Validation Results\n\nBootstrap used 2000 resamples.\n\n"
+            "## Results\n\n### 4.2 Comparison of Baseline Methods\n\nUptake rose by +4.2%.\n\n"
+            "### B. Limitations\n\nStated intention does not establish field adoption.\n\n"
+            "## Discussion\n\n### Implications for Survey Methods\n\nPolicy design implications.\n\n"
+            "### 5.3 Caveats and Threats to Validity\n\nCross-sectional scope limits causal inference.\n\n"
+            "### 5.4 Policy Implications and Conclusions\n\nConcluding synthesis.\n\n"
+            "## Supplementary Information\n\n### Additional Results\n\nTable S1 reports -1.9% robustness.\n"
+        )
+        p13_spine = orig_build_spine(p13_md, "sha_p13")
+        p13_roles = {s["heading"]: s["role"] for s in p13_spine["section_map"]}
+        require(
+            p13_roles.get("Prior Survey Methods") == "introduction"
+            and p13_roles.get("Background Covariates") == "methods"
+            and p13_roles.get("Preliminary Validation Results") == "methods"
+            and p13_roles.get("4.2 Comparison of Baseline Methods") == "results"
+            and p13_roles.get("B. Limitations") == "limitations"
+            and p13_roles.get("Implications for Survey Methods") == "discussion"
+            and p13_roles.get("5.3 Caveats and Threats to Validity") == "limitations"
+            and p13_roles.get("5.4 Policy Implications and Conclusions") == "conclusion"
+            and p13_roles.get("Additional Results") == "supplement"
+            and classify_section_role("### Limitations", "results") == "limitations"
+            and classify_section_role("Tables", "introduction") == "introduction"
+            and classify_section_role("Figure 1: Simulation Model", "displays") == "displays"
+            and any("Table S1" in a for a in p13_spine["supplement_evidence_anchors"]),
+            f"P1-3 nested role_stack preservation failed: roles={p13_roles}, supp={p13_spine['supplement_evidence_anchors']}",
+        )
+
+        # [P1-4] Numbered analytical entities (Model 1/99, Wave 2, Experiment 3, Group 1, Cohort 2) + multi-display smuggling, chimera, & multiplicity
+        p14_tbl1 = "Table 1. Model shifts.\n| Specification | Subgroup | Shift |\n| Model 1 | Urban Homeowners | +8.1% |\n| Model 2 | Rural Renters | -3.8% |\n| Wave 2 | Homeowners | +1.9% |"
+        p14_tbl_suburban = "Table 1. Model shifts.\n| Specification | Subgroup | Shift |\n| Model 1 | Urban Homeowners | +8.1% |\n| Model 2 | Suburban Owners | -3.8% |"
+        p14_cohort_tbl = "Table 1. Cohort shifts.\n| Cohort |Shift|\n| Cohort 1 | +8.1% |\n| Group 2 | -3.8% |"
+        p14_fig1 = "Figure 1. Trajectory plot for Model 1 across post-flood seasons."
+        p14_fig2 = "Figure 2. Unrelated hydrological basin map."
+        p14_fig_ho = "Figure 3. Survey map of Rural Renters."
+        p14_exp_tbl = "Table 1 (Experiment 3).\n| Specification | Subgroup | Shift |\n| Model 1 | Urban Homeowners | +8.1% |\n| Model 2 | Renters | -2.1% |"
+        require(
+            verify_curated_salience(
+                after_text="Table 1 shows Model 2 fell by -3.8%.",
+                source_texts=[p14_tbl1],
+                before_text="Table 1 shows Model 2 fell by -3.8% and Model 1 rose by +8.1%.",
+                declared_omitted_to_display=[{"value_or_entity": "Model 99 +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}],
+                available_displays={"Table 1": p14_tbl1},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Table 1 shows Model 2 fell by -3.8%.",
+                source_texts=[p14_tbl1],
+                before_text="Table 1 shows Model 2 fell by -3.8% and Model 1 Urban Homeowners rose by +8.1%.",
+                declared_omitted_to_display=[{"value_or_entity": "Model 2 Urban Homeowners +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}],
+                available_displays={"Table 1": p14_tbl1},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Table 1 shows Model 2 fell by -3.8%.",
+                source_texts=[p14_tbl1],
+                before_text="Table 1 shows Model 2 fell by -3.8% and Model 1 Urban Homeowners rose by +8.1%.",
+                declared_omitted_to_display=[{"value_or_entity": "Model 1 Rural Renters +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}],
+                available_displays={"Table 1": p14_tbl1},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="See displays.",
+                source_texts=[p14_tbl_suburban, p14_fig_ho],
+                before_text="Model 1 Urban Homeowners rose by +8.1%.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 1 Rural Renters +8.1%", "display_ref": "Table 1 and Figure 3", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": p14_tbl_suburban, "Figure 3": p14_fig_ho},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Table 1 shows Cohort 1 fell by -3.8%.",
+                source_texts=[p14_cohort_tbl],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Table 1 shows Group 2 fell by -3.8% while routine cohorts matched the index (Table 1).",
+                source_texts=[p14_cohort_tbl],
+                before_text="Table 1 shows Group 2 fell by -3.8% and Cohort 1 matched the index.",
+                declared_omitted_to_display=[{"value_or_entity": "Cohort 1", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}],
+                available_displays={"Table 1": p14_cohort_tbl},
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="Table 1 shows Model 2 fell by -3.8%.",
+                source_texts=[p14_tbl1],
+                before_text="Table 1 shows Model 2 fell by -3.8% and Model 1 rose by +8.1% and Wave 2 rose by +1.9%.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 1 +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                    {"value_or_entity": "Wave 2 +1.9%", "display_ref": "Table 1", "rationale_tier": "secondary_wave_or_cell"},
+                ],
+                available_displays={"Table 1": p14_tbl1},
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="Table 1 shows Model 2 fell by -3.8%.",
+                source_texts=[p14_tbl1, p14_fig2],
+                before_text="Table 1 shows Model 2 fell by -3.8% and Model 1 rose by +8.1%.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 1 +8.1%", "display_ref": "Table 1 and Figure 2", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": p14_tbl1, "Figure 2": p14_fig2},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="See displays.",
+                source_texts=["Table 1. Shifts.\n| Subgroup | Shift |\n| Homeowners | +8.1% |", p14_fig_ho],
+                before_text="Rural Renters rose by +8.1%.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Rural Renters +8.1%", "display_ref": "Table 1 and Figure 3", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": "Table 1. Shifts.\n| Subgroup | Shift |\n| Homeowners | +8.1% |", "Figure 3": p14_fig_ho},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="See Table 1.",
+                source_texts=[p14_exp_tbl],
+                before_text="In Experiment 3, Urban Homeowners rose by +8.1% and Renters fell by -2.1%.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Experiment 3 Urban Homeowners +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                    {"value_or_entity": "Exp. 3 Renters -2.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": p14_exp_tbl},
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="Table 1 shows Model 2 fell by -3.8%.",
+                source_texts=[p14_tbl1, p14_fig1],
+                before_text="Model 2 fell by -3.8%, Model 1 rose by +8.1%, and replicate rose by +8.1%.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 1 +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                    {"value_or_entity": "Model 1 +8.1%", "display_ref": "Table 1 and Figure 1", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": p14_tbl1, "Figure 1": p14_fig1},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="See Table 1.",
+                source_texts=["Table 1. Shifts (benchmark +5.0%).\n| Specification | Subgroup | Shift |\n| Model 1 | Urban Homeowners | +8.1% |\n| Model 2 | Rural Renters | -3.8% |"],
+                before_text="Benchmark was +5.0%.",
+                declared_omitted_to_display=[{"value_or_entity": "Model 1 Rural Renters +5.0%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}],
+                available_displays={"Table 1": "Table 1. Shifts (benchmark +5.0%).\n| Specification | Subgroup | Shift |\n| Model 1 | Urban Homeowners | +8.1% |\n| Model 2 | Rural Renters | -3.8% |"},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="See Table 1.",
+                source_texts=["Table 1. Shifts.\n| Specification | Subgroup | Shift |\n| Model 1 | Urban Homeowners | +8.1% |\n| Model 2 | Suburban Owners | +8.1% |"],
+                before_text="Model 1 rose by +8.1% and replicate rose by +8.1%.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 1 Urban Homeowners +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                    {"value_or_entity": "Model 1 Urban Homeowners +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": "Table 1. Shifts.\n| Specification | Subgroup | Shift |\n| Model 1 | Urban Homeowners | +8.1% |\n| Model 2 | Suburban Owners | +8.1% |"},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="See Table 1.",
+                source_texts=[p14_tbl1],
+                before_text="Model 1 Urban Homeowners rose by +8.1%.",
+                declared_omitted_to_display=[{"value_or_entity": "Model 1 Urban Homeowners decreased by 8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}],
+                available_displays={"Table 1": p14_tbl1},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="See Table 1.",
+                source_texts=[p14_tbl1],
+                before_text="Model 1 Urban Homeowners rose by +8.1%.",
+                declared_omitted_to_display=[{"value_or_entity": "Model 1 Urban Homeowners increased by 8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}],
+                available_displays={"Table 1": p14_tbl1},
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="Model 1 fell by -3.8% and Model 2 rose by +8.1%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Model 1 fell by -3.8%, Model 2 rose by +8.1%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Model 1 decreased by 3.8% and Model 2 increased by 8.1%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Model 2 fell by -3.8% and Model 1 rose by +8.1%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="H1 fell by -3.8% and H2 rose by +8.1%.",
+                source_texts=["Table 1. Hypotheses.\n| Hypothesis | Shift |\n| H1 | +8.1% |\n| H2 | -3.8% |"],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="After lag h1, H2 fell by -3.8%.",
+                source_texts=["Table 1. Hypotheses.\n| Hypothesis | Shift |\n| H1 | +8.1% |\n| H2 | -3.8% |"],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="Exp. 1 rose by +8.1% and Exp. 2 fell by -3.8%.",
+                source_texts=["Table 1. Studies.\n| Study | Shift |\n| Experiment 1 | +8.1% |\n| Experiment 2 | -3.8% |"],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="Exp. 1 fell by -3.8% and Exp. 2 rose by +8.1%.",
+                source_texts=["Table 1. Studies.\n| Study | Shift |\n| Experiment 1 | +8.1% |\n| Experiment 2 | -3.8% |"],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Experiment 1 fell by -3.8% and Experiment 2 rose by +8.1%.",
+                source_texts=["Table 1. Studies.\n| Study | Shift |\n| Exp. 1 | +8.1% |\n| Exp. 2 | -3.8% |"],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="See Table 1.",
+                source_texts=["Table 1. Shifts (benchmark +8.1%).\n| Specification | Subgroup | Shift |\n| Model 1 | Urban Homeowners | +8.1% |\n| Model 2 | Suburban Owners | -3.8% |"],
+                before_text="Model 1 rose by +8.1% and replicate rose by +8.1%.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 1 Urban Homeowners +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                    {"value_or_entity": "Model 1 Urban Homeowners +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": "Table 1. Shifts (benchmark +8.1%).\n| Specification | Subgroup | Shift |\n| Model 1 | Urban Homeowners | +8.1% |\n| Model 2 | Suburban Owners | -3.8% |"},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Table 1 shows Model 2 fell by -3.8%.",
+                source_texts=[p14_tbl_suburban, p14_fig_ho],
+                before_text="Table 1 shows Model 2 fell by -3.8% and routine groups matched.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 1 Rural Renters", "display_ref": "Table 1 and Figure 3", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": p14_tbl_suburban, "Figure 3": p14_fig_ho},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Table 1 shows Model 2 fell by -3.8%.",
+                source_texts=[p14_tbl1],
+                before_text="Table 1 shows Model 2 fell by -3.8% and routine groups matched.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 1 Rural Renters", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": p14_tbl1},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Table 1 shows Model 2 fell by -3.8%.",
+                source_texts=[p14_tbl1],
+                before_text="Table 1 shows Model 2 fell by -3.8% and Model 1 Urban Homeowners matched.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 1 Urban Homeowners", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": p14_tbl1},
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="Model 1 shrank by 3.8% and Model 2 gained 8.1%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="For Model 1, uptake fell by -3.8% and for Model 2, uptake rose by +8.1%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Shifts diverged (Model 1: -3.8%, Model 2: +8.1%) across cohorts.",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Shifts diverged (Exp. 1: -3.8%, Exp. 2: +8.1%) across cohorts.",
+                source_texts=["Table 1. Studies.\n| Study | Shift |\n| Experiment 1 | +8.1% |\n| Experiment 2 | -3.8% |"],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Shifts diverged (Model 1: +8.1%, Model 2: -3.8%) across cohorts.",
+                source_texts=[p14_tbl1],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="Table 1 shows Model 1 rose by +8.1%.",
+                source_texts=["Table 1. Shifts (Note: excludes Model 99).\n| Specification | Subgroup | Shift |\n| Model 1 | Urban Homeowners | +8.1% |\n| Model 2 | Rural Renters | -3.8% |"],
+                before_text="Table 1 shows Model 1 rose by +8.1% and routine groups matched.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 99 Rural Renters", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": "Table 1. Shifts (Note: excludes Model 99).\n| Specification | Subgroup | Shift |\n| Model 1 | Urban Homeowners | +8.1% |\n| Model 2 | Rural Renters | -3.8% |"},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="At lag h1, see Table 1.",
+                source_texts=["Table 1.\n| H | S |\n| H1 | +8.1% |"],
+                before_text="H1 rose by +8.1%.",
+                declared_omitted_to_display=[{"value_or_entity": "H1 +8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}],
+                downstream_dependencies=[{"item": "H1", "kind": "named_subgroup_or_entity", "downstream_locations": [{"block_id": "P09", "section_role": "discussion"}]}],
+                available_displays={"Table 1": "Table 1.\n| H | S |\n| H1 | +8.1% |"},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Exp. 1 rose by +8.1%.",
+                source_texts=["Table 1.\n| S | V |\n| Experiment 1 | +8.1% |"],
+                before_text="Experiment 1 rose by +8.1%.",
+                downstream_dependencies=[{"item": "Experiment 1", "kind": "named_subgroup_or_entity", "downstream_locations": [{"block_id": "P09", "section_role": "discussion"}]}],
+                available_displays={"Table 1": "Table 1.\n| S | V |\n| Experiment 1 | +8.1% |"},
+            )["status"] == "PASS",
+            "P1-4 numbered analytical entity / multi-display smuggling / chimera / per-display multiplicity checks failed",
+        )
+        p14_m99_tbl = (
+            "Table 1. Shifts (Note: excludes Model 99; benchmark +5.0%).\n"
+            "| Specification | Subgroup | Shift |\n"
+            "| Model 1 | Urban Homeowners | +8.1% |\n"
+            "| Model 2 | Rural Renters | -3.8% |\n"
+            "| Wave 2 | Homeowners | +1.9% |\n"
+            "| Total | All | +2.1% |"
+        )
+        require(
+            verify_curated_salience(
+                after_text="Model 1 lost 3.8% and Model 2 grew by 8.1%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Model 1 shrunk by 3.8% and Model 2 had risen by 8.1%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Model 2 lost 3.8% and Model 1 grew by 8.1%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "PASS"
+            and all(
+                verify_curated_salience(after_text=f"Model 1 {nf} 8.1%.", source_texts=[p14_tbl1])["status"] == "FAIL"
+                and verify_curated_salience(after_text=f"Model 2 {nf} 3.8%.", source_texts=[p14_tbl1])["status"] == "PASS"
+                and verify_curated_salience(
+                    after_text="See Table 1.",
+                    source_texts=[p14_tbl1],
+                    before_text="Model 2 Rural Renters fell by -3.8%.",
+                    declared_omitted_to_display=[
+                        {"value_or_entity": f"Model 2 Rural Renters {nf} 3.8%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                    ],
+                    available_displays={"Table 1": p14_tbl1},
+                )["status"] == "PASS"
+                and verify_curated_salience(
+                    after_text="See Table 1.",
+                    source_texts=[p14_tbl1],
+                    before_text="Model 1 Urban Homeowners rose by +8.1%.",
+                    declared_omitted_to_display=[
+                        {"value_or_entity": f"Model 1 Urban Homeowners {nf} 8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                    ],
+                    available_displays={"Table 1": p14_tbl1},
+                )["status"] == "FAIL"
+                for nf in ("lost", "lose", "loses", "losing", "shrunk")
+            )
+            and all(
+                verify_curated_salience(after_text=f"Model 2 {pf} 3.8%.", source_texts=[p14_tbl1])["status"] == "FAIL"
+                and verify_curated_salience(after_text=f"Model 1 {pf} 8.1%.", source_texts=[p14_tbl1])["status"] == "PASS"
+                and verify_curated_salience(
+                    after_text="See Table 1.",
+                    source_texts=[p14_tbl1],
+                    before_text="Model 1 Urban Homeowners rose by +8.1%.",
+                    declared_omitted_to_display=[
+                        {"value_or_entity": f"Model 1 Urban Homeowners {pf} 8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                    ],
+                    available_displays={"Table 1": p14_tbl1},
+                )["status"] == "PASS"
+                and verify_curated_salience(
+                    after_text="See Table 1.",
+                    source_texts=[p14_tbl1],
+                    before_text="Model 2 Rural Renters fell by -3.8%.",
+                    declared_omitted_to_display=[
+                        {"value_or_entity": f"Model 2 Rural Renters {pf} 3.8%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                    ],
+                    available_displays={"Table 1": p14_tbl1},
+                )["status"] == "FAIL"
+                for pf in ("grew", "grow", "grows", "growing", "grown", "growth", "risen")
+            )
+            and verify_strict_preservation("Rumination changed by -3.8%.", "Rumination lost 3.8%.")["status"] == "PASS"
+            and verify_strict_preservation("Rumination changed by -3.8%.", "Rumination was losing 3.8%.")["status"] == "PASS"
+            and verify_strict_preservation("Rumination changed by -3.8%.", "Rumination shrunk by 3.8%.")["status"] == "PASS"
+            and verify_strict_preservation("Rumination changed by -3.8%.", "Rumination grew by 3.8%.")["status"] == "FAIL"
+            and verify_strict_preservation("Rumination changed by -3.8%.", "Rumination was growing by 3.8%.")["status"] == "FAIL"
+            and verify_strict_preservation("Rumination changed by -3.8%.", "Rumination had risen by 3.8%.")["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="See Table 1.",
+                source_texts=[p14_tbl1],
+                before_text="Model 1 Urban Homeowners rose by +8.1% and Model 2 Rural Renters fell by -3.8%.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 1 Urban Homeowners grew by 8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                    {"value_or_entity": "Model 2 Rural Renters lost 3.8%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": p14_tbl1},
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="See Table 1.",
+                source_texts=[p14_tbl1],
+                before_text="Model 1 Urban Homeowners rose by +8.1%.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 1 Urban Homeowners lost 8.1%", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": p14_tbl1},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="For Urban Homeowners in Model 1, uptake fell by -3.8% and for Rural Renters in Model 2, uptake rose by +8.1%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="For Urban Homeowners in Model 1, uptake rose by +8.1% and for Rural Renters in Model 2, uptake fell by -3.8%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="Model 1 [-3.8%] and Model 2 [+8.1%].",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Model 1 [+8.1%] and Model 2 [-3.8%].",
+                source_texts=[p14_tbl1],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="Model 1 Urban Homeowners: -3.8% and Model 2 Rural Renters: +8.1%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Model 1 Urban Homeowners: +8.1% and Model 2 Rural Renters: -3.8%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="-3.8% for Model 1 and +8.1% for Model 2.",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="+8.1% for Model 1 and -3.8% for Model 2.",
+                source_texts=[p14_tbl1],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="-3.8% in Model 1, +8.1% in Model 2.",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="+8.1% in Model 1, -3.8% in Model 2.",
+                source_texts=[p14_tbl1],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="Model 1 at -3.8% and Model 2 at +8.1%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Model 1 at +8.1% and Model 2 at -3.8%.",
+                source_texts=[p14_tbl1],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                after_text="Table 1 shows Model 1 rose by +8.1%.",
+                source_texts=[p14_m99_tbl],
+                before_text="Table 1 shows Model 1 rose by +8.1% and Wave 2 rose by +1.9%.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 99 +1.9%", "display_ref": "Table 1", "rationale_tier": "secondary_wave_or_cell"},
+                ],
+                available_displays={"Table 1": p14_m99_tbl},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Table 1 shows Model 1 rose by +8.1%.",
+                source_texts=[p14_m99_tbl],
+                before_text="Table 1 shows Model 1 rose by +8.1% and benchmark was +5.0%.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 99 +5.0%", "display_ref": "Table 1", "rationale_tier": "other_display_archived"},
+                ],
+                available_displays={"Table 1": p14_m99_tbl},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Table 1 shows Model 1 rose by +8.1%.",
+                source_texts=[p14_m99_tbl],
+                before_text="Table 1 shows Model 1 rose by +8.1% and routine models matched.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 99", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": p14_m99_tbl},
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                after_text="Table 1 shows Model 1 rose by +8.1%.",
+                source_texts=[p14_m99_tbl],
+                before_text="Table 1 shows Model 1 rose by +8.1% and routine groups matched.",
+                declared_omitted_to_display=[
+                    {"value_or_entity": "Model 99 Homeowners", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                available_displays={"Table 1": p14_m99_tbl},
+            )["status"] == "FAIL",
+            "P1-4 1A/1B/1D polarity verbs, 4-token fronted clause, peer-split patterns, and Model 99 peer_rows checks failed",
+        )
+
+        # [P2-1] sole_h1_title_id preserved with .docx footnotes, multi-section trailing # Appendix, and LaTeX \appendix \section{...}
+        p21_docx = root / "p21_footnotes_h1.docx"
+        with zipfile.ZipFile(p21_docx, "w") as zf_p21:
+            zf_p21.writestr(
+                "word/document.xml",
+                f'<w:document xmlns:w="{W}"><w:body>'
+                '<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:r><w:t>Empirical Evaluation of Flood Models</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:outlineLvl w:val="1"/></w:pPr><w:r><w:t>Data and Measures</w:t></w:r></w:p>'
+                '<w:p><w:r><w:t>We surveyed N = 2000 homeowners.</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:outlineLvl w:val="1"/></w:pPr><w:r><w:t>Discussion</w:t></w:r></w:p>'
+                '<w:p><w:r><w:t>Policy synthesis.</w:t></w:r></w:p>'
+                '</w:body></w:document>',
+            )
+            zf_p21.writestr(
+                "word/footnotes.xml",
+                f'<w:footnotes xmlns:w="{W}"><w:footnote w:id="1"><w:p><w:r><w:t>Table S1 reports -1.9% check.</w:t></w:r></w:p></w:footnote></w:footnotes>',
+            )
+        _, p21_dspine = load_or_build_spine(p21_docx)
+        p21_droles = {s["heading"]: s["role"] for s in p21_dspine["section_map"]}
+        p21_app_md, _ = extract_from_markdown(
+            "# Empirical Evaluation of Flood Models\n\n"
+            "## Data and Measures\n\nWe surveyed N = 2000 homeowners.\n\n"
+            "## Results\n\nUptake rose by +4.2%.\n\n"
+            "## References\n\nSmith (2020).\n\n"
+            "# Appendix A\n\nTable A1 reports -1.9%.\n\n"
+            "# B. Survey Instruments\n\nTable B1 reports -0.8%.\n\n"
+            "# C. Questionnaire Protocol\n\nTable C1 reports -0.5%.\n"
+        )
+        p21_mspine = orig_build_spine(p21_app_md, "sha_p21_md")
+        p21_mroles = {s["heading"]: s["role"] for s in p21_mspine["section_map"]}
+        p21_app_tex = root / "p21_latex_appendix_roles.tex"
+        p21_app_tex.write_text(
+            "\\documentclass{article}\\begin{document}\n"
+            "\\section{Methods}\nWe surveyed $N = 2000$ homeowners.\n"
+            "\\section{Results}\nUptake rose by +4.2\\%.\n"
+            "\\appendix\n"
+            "\\section{Simulation Parameters}\nTable A1 reports -1.9\\%.\n"
+            "\\section{Questionnaire Protocol}\nTable B1 reports -0.8\\%.\n"
+            "\\section*{Extended Diagnostics}\nTable C1 reports -0.5\\%.\n"
+            "\\section*{Acknowledgements}\nGrant 99999 funded this study.\n"
+            "\\end{document}\n",
+            encoding="utf-8",
+        )
+        _, p21_tspine = load_or_build_spine(p21_app_tex)
+        p21_troles = {s["heading"]: s["role"] for s in p21_tspine["section_map"]}
+        require(
+            p21_droles.get("Empirical Evaluation of Flood Models") == "front_matter"
+            and p21_droles.get("Data and Measures") == "methods"
+            and p21_droles.get("Supporting Information: Footnotes") == "supplement"
+            and p21_mroles.get("Empirical Evaluation of Flood Models") == "front_matter"
+            and p21_mroles.get("Data and Measures") == "methods"
+            and p21_mroles.get("Appendix A") == "supplement"
+            and p21_mroles.get("B. Survey Instruments") == "supplement"
+            and p21_mroles.get("C. Questionnaire Protocol") == "supplement"
+            and any("Table B1 reports -0.8%" in a for a in p21_mspine["supplement_evidence_anchors"])
+            and any("Table C1 reports -0.5%" in a for a in p21_mspine["supplement_evidence_anchors"])
+            and p21_troles.get("Appendix A: Simulation Parameters") == "supplement"
+            and p21_troles.get("Appendix B: Questionnaire Protocol") == "supplement"
+            and p21_troles.get("Appendix: Extended Diagnostics") == "supplement"
+            and "Acknowledgements" not in p21_troles
+            and any("Table A1 reports -1.9%" in a for a in p21_tspine["supplement_evidence_anchors"])
+            and any("Table C1 reports -0.5%" in a for a in p21_tspine["supplement_evidence_anchors"])
+            and not any("99999" in a for a in p21_tspine["supplement_evidence_anchors"])
+            and not any("Table A1" in m for m in p21_tspine["methods_and_identification_locks"]),
+            f"P2-1 sole_h1_title_id / trailing # Appendix / LaTeX \\appendix roles failed: docx={p21_droles}, md={p21_mroles}, tex={p21_troles}",
+        )
+
+        # [P2-2] --state null-list & scalar-string normalization + style_profile numeric null pruning + non-dict entry validation
+        p22_state_file = root / "p22_null_scalar_state.json"
+        p22_state_file.write_text(
+            json.dumps({
+                "style_profile": {
+                    "protected_terms": None,
+                    "allowed_repetitions": "stated intention",
+                    "discouraged_phrases": [None],
+                    "preferred_open_compounds": None,
+                    "sentence_opening_words": None,
+                    "max_paragraph_decimals": None,
+                    "max_decimals_per_100_words": None,
+                },
+                "semantic_locks": [
+                    {"id": "L_NULL", "kind": "SEMANTIC", "canonical": "stated intention", "forbidden_variants": [None]},
+                    {"id": "L_SCALAR", "kind": "SEMANTIC", "canonical": "stated intention", "forbidden_variants": "verified field adoption"},
+                ],
+                "terminology": [
+                    {"id": "T_NULL", "preferred": "synthetic household", "prohibited": None},
+                ],
+                "facts": [
+                    {"id": "F_MULTI", "value": "N = 2000", "expected_strings": None, "forbidden_strings": "pilot wave\nN = 9999"},
+                ],
+            }),
+            encoding="utf-8",
+        )
+        _, p22_spine = load_or_build_spine(emb_md, state_path=p22_state_file)
+        require(
+            all("\n" not in sl and "None" not in sl for sl in p22_spine["external_memory"]["state_locks"])
+            and verify_curated_salience(
+                after_text="Sample reached 9999.",
+                source_texts=extract_authoritative_spine_texts(p22_spine),
+            )["status"] == "FAIL",
+            f"P2-2 multiline forbidden_strings leaked newline or 9999: {p22_spine['external_memory']['state_locks']}",
+        )
+        p22_clean_eval = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table 1 shows none of the synthetic household responses drifted from stated intention while Rumination fell by -3.8% and Tension fell by -1.9%, bounding drift.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table 1 shows Rumination fell by -3.8% and Tension fell by -1.9%.",
+            spine=p22_spine,
+            envelope_meta={},
+            envelope_text="",
+            companion_paths=[],
+            state_path=p22_state_file,
+            verification_mode="curated_salience",
+            mode="revise",
+        )
+        p22_scalar_lock_fail = evaluate_delegate_reply(
+            reply_obj={
+                "revised_target_prose": "Table 1 shows verified field adoption while Rumination fell by -3.8% and Tension fell by -1.9%, bounding drift.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            },
+            before_text="Table 1 shows Rumination fell by -3.8% and Tension fell by -1.9%.",
+            spine=p22_spine,
+            envelope_meta={},
+            envelope_text="",
+            companion_paths=[],
+            state_path=p22_state_file,
+            verification_mode="curated_salience",
+            mode="revise",
+        )
+        require(
+            p22_clean_eval["status"] == "PASS"
+            and p22_scalar_lock_fail["status"] == "FAIL"
+            and "LOCK002" in p22_scalar_lock_fail["blocking_prose_codes"],
+            f"P2-2 null-list or scalar forbidden_variants normalization failed: clean={p22_clean_eval}, fail={p22_scalar_lock_fail}",
+        )
+        for idx_bad, bad_state_payload in enumerate([
+            {"semantic_locks": [None]},
+            {"terminology": ["not-a-dict"]},
+            {"facts": [123]},
+            {"artifacts": [None]},
+            {"artifacts": [{"id": "revised_target_prose", "role": ["results"]}]},
+            {"semantic_locks": "not-a-list"},
+            {"style_profile": {"sentence_opening_words": True}},
+            {"style_profile": {"sentence_opening_words": "bad"}},
+            {"style_profile": {"sentence_opening_words": [1, 2]}},
+            {"style_profile": {"max_decimals_per_100_words": "NaN"}},
+        ]):
+            bad_entry_state = root / f"p22_bad_entry_{idx_bad}.json"
+            bad_entry_state.write_text(json.dumps(bad_state_payload), encoding="utf-8")
+            caught_p22_val = False
+            try:
+                evaluate_delegate_reply(
+                    reply_obj={
+                        "revised_target_prose": "Table 1 shows Rumination fell by -3.8%, bounding drift.",
+                        "declared_omitted_to_display": [],
+                        "cross_section_sync_alerts": [],
+                        "unverified_context_locks": [],
+                    },
+                    before_text="Table 1 shows Rumination fell by -3.8%.",
+                    spine=p22_spine,
+                    envelope_meta={},
+                    envelope_text="",
+                    companion_paths=[],
+                    state_path=bad_entry_state,
+                    verification_mode="curated_salience",
+                    mode="revise",
+                )
+            except ValueError:
+                caught_p22_val = True
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_bad_env_only = run_scoped_pass_main([
+                    "--manuscript", str(emb_md),
+                    "--target", "4.2",
+                    "--backend", "envelope-only",
+                    "--state", str(bad_entry_state),
+                    "--workdir", str(root / f"p22_bad_env_wd_{idx_bad}"),
+                    "--json",
+                ])
+                rc_bad_entry = run_scoped_pass_main([
+                    "--manuscript", str(emb_md),
+                    "--target", "4.2",
+                    "--backend", "envelope-only",
+                    "--verify-reply", str(emb_reply),
+                    "--state", str(bad_entry_state),
+                    "--workdir", str(root / f"p22_bad_wd_{idx_bad}"),
+                    "--json",
+                ])
+            require(
+                caught_p22_val and rc_bad_env_only == 2 and rc_bad_entry == 2,
+                f"P2-2 failed to reject malformed state payload {bad_state_payload} with ValueError / exit 2 (env={rc_bad_env_only}, rc={rc_bad_entry})",
+            )
+
+        # [P2-3] Word basedOn ilvl/numId vs numbering.xml <w:pStyle>, multi-hop numId=0 re-enable, numbering-only style_to_num, and post-References _peek_numbering Appendix resume
+        p23_docx = root / "p23_numbering_links_appendix.docx"
+        with zipfile.ZipFile(p23_docx, "w") as zf_p23:
+            zf_p23.writestr(
+                "word/styles.xml",
+                f'<w:styles xmlns:w="{W}">'
+                '<w:style w:type="paragraph" w:styleId="NumOnlySub"><w:name w:val="Custom Sub"/><w:basedOn w:val="MidUnnum"/></w:style>'
+                '<w:style w:type="paragraph" w:styleId="MidUnnum"><w:name w:val="Mid Unnumbered"/><w:basedOn w:val="H1Base"/><w:pPr><w:numPr><w:numId w:val="0"/></w:numPr></w:pPr></w:style>'
+                '<w:style w:type="paragraph" w:styleId="H1Base"><w:name w:val="Heading 1"/><w:pPr><w:outlineLvl w:val="0"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr></w:style>'
+                '<w:style w:type="paragraph" w:styleId="H2Based"><w:name w:val="Heading 2"/><w:basedOn w:val="H1Base"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>'
+                '<w:style w:type="paragraph" w:styleId="AppHead"><w:name w:val="Appendix Head"/><w:basedOn w:val="H1Base"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>'
+                '</w:styles>',
+            )
+            zf_p23.writestr(
+                "word/numbering.xml",
+                f'<w:numbering xmlns:w="{W}">'
+                '<w:abstractNum w:abstractNumId="0">'
+                '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="H1Base"/><w:lvlText w:val="%1."/></w:lvl>'
+                '<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="H2Based"/><w:lvlText w:val="%1.%2"/></w:lvl>'
+                '<w:lvl w:ilvl="2"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="NumOnlySub"/><w:lvlText w:val="%1.%2.%3"/></w:lvl>'
+                '</w:abstractNum>'
+                '<w:abstractNum w:abstractNumId="1">'
+                '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="upperLetter"/><w:pStyle w:val="AppHead"/><w:lvlText w:val="Appendix %1:"/></w:lvl>'
+                '</w:abstractNum>'
+                '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
+                '<w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>'
+                '</w:numbering>',
+            )
+            zf_p23.writestr(
+                "word/document.xml",
+                f'<w:document xmlns:w="{W}"><w:body>'
+                '<w:p><w:pPr><w:pStyle w:val="H1Base"/></w:pPr><w:r><w:t>Methods</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="H2Based"/></w:pPr><w:r><w:t>Covariates</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="NumOnlySub"/></w:pPr><w:r><w:t>Survey Weights</w:t></w:r></w:p>'
+                '<w:p><w:r><w:t>We weighted N = 2000 homeowners.</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:r><w:t>References</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr></w:pPr><w:r><w:t>Skipped numbered ref entry 88.8%.</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="AppHead"/></w:pPr><w:r><w:t>Supplementary Proofs</w:t></w:r></w:p>'
+                '<w:p><w:r><w:t>Table A1 reports -1.9% check.</w:t></w:r></w:p>'
+                '</w:body></w:document>',
+            )
+        _, p23_spine = load_or_build_spine(p23_docx)
+        p23_headings = [(s["level"], s["heading"], s["role"]) for s in p23_spine["section_map"]]
+        require(
+            (1, "1. Methods", "methods") in p23_headings
+            and (2, "1.1 Covariates", "methods") in p23_headings
+            and (3, "1.1.1 Survey Weights", "methods") in p23_headings
+            and (1, "Appendix A: Supplementary Proofs", "supplement") in p23_headings
+            and any("Table A1 reports -1.9%" in a for a in p23_spine["supplement_evidence_anchors"]),
+            f"P2-3 Word basedOn ilvl / style_to_num / _peek_numbering Appendix A resume failed: {p23_headings}",
+        )
+
+        tests.append("Round-4..6 strict-mode polarity, destination-verified omissions, state/OMML/numPr/LaTeX-ref, and empirical-year regressions")
 
     print(json.dumps({"status": "PASS", "tests": tests}, indent=2))
     return 0

@@ -105,13 +105,15 @@ NONCLAIM_RE = re.compile(
 
 ACRONYM_DEF_RE = re.compile(r"\b([A-Z][A-Za-z0-9/-]+(?:\s+[A-Za-z0-9/-]+){1,6})\s*\(([A-Z][A-Z0-9-]{1,9})\)")
 
+DISPLAY_ID_TOKEN = r"(?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)[A-Za-z]?"
+
 DISPLAY_CAPTION_START_RE = re.compile(
-    r"^(?:\*\*|__)?((?:Figure|Fig\.|Table)\s+S?\d+[A-Za-z]?)(?:\*\*|__)?\s*[\.:—–-]\s*(.+)$",
+    rf"^(?:\*\*|__)?((?:Figure|Fig\.|Table|Tab\.)\s+{DISPLAY_ID_TOKEN})(?:\*\*|__)?\s*[\.:—–-]\s*(.+)$",
     re.IGNORECASE,
 )
 
 DISPLAY_REF_RE = re.compile(
-    r"\b(Figure|Fig\.|Figs\.|Table|Tables|Equation|Eq\.|Eqs\.)\s*\(?(S?\d+[A-Za-z]?)\)?",
+    rf"\b(Figure|Figures|Fig\.|Figs\.|Table|Tables|Tab\.|Tabs\.|Equation|Equations|Eq\.|Eqs\.)\s*\(?({DISPLAY_ID_TOKEN})\)?",
     re.IGNORECASE,
 )
 
@@ -143,6 +145,22 @@ ABBREV_PATTERNS = (
 
 UNARY_ENDASH_RE = re.compile(r"(?:^|(?<=[\s(\[{<:=,;|/]))\u2013(?=\$?(?:\d|\.\d))")
 
+EMPIRICAL_COUNT_NOUN_BODY = (
+    r"(?:respondents?|participants?|households?|homeowners?|renters?|residents?|voters?"
+    r"|workers?|employees?|students?|teachers?|farmers?|consumers?|users?|clients?"
+    r"|adults?|patients?|subjects?|individuals?|females?|males?|women|men|children|youths?|seniors?"
+    r"|controls?|treatments?|subgroups?|subscales?|strata|stratum"
+    r"|observations?|samples?|resamples?|runs?|simulations?|draws?|replicates?"
+    r"|iterations?|seeds?|tokens?|prompts?|queries|query|responses?|completions?|utterances?"
+    r"|documents?|articles?|papers?|abstracts?|sentences?|paragraphs?"
+    r"|items?|cases?|events?|buildings?|gauges?|tracts?|cells?|grids?|pixels?|patches?|blocks?"
+    r"|parcels?|properties|property|claims?|policies|policy|loans?|contracts?"
+    r"|records?|bootstrap|models?|trials?|clusters?|firms?|schools?|sites?"
+    r"|counties|county|cities|city|municipalities|municipality|villages?"
+    r"|basins?|catchments?|watersheds?|reaches?|stations?|sensors?"
+    r"|epochs?|batches|batch|folds?|splits?|scenarios?|trajectories|trajectory|episodes?|agents?|nodes?|edges?)\b"
+)
+
 INFORMATIVE_NUMBER_RE = re.compile(
     r"(?<![A-Za-z0-9.%)\]])"
     r"(?:[-+−]?\$(?:\d[\d,]*(?:\.\d+)?|\.\d+)[KMBkmb]?"
@@ -150,8 +168,13 @@ INFORMATIVE_NUMBER_RE = re.compile(
     r"|[-+−]?\d[\d,]*(?:[eE][+−-]?\d+)%?"
     r"|[-+−]\d[\d,]*%?"
     r"|\b\d+%"
-    r"|\b[Nn]\s*=\s*\d[\d,]*)"
-    r"(?![A-Za-z0-9]|\.\d)"
+    r"|\b[Nn]\s*=\s*\d[\d,]*"
+    r"|\b\d{1,3}(?:,\d{3})+"
+    r"|\b\d{2,}(?=\s+(?:out\s+)?of\s+(?:(?:the|all|our|their|these|those)\s+)?\d)"
+    r"|\b\d{2,}(?=(?:\s+[A-Za-z-]+){0,2}\s*,?\s*(?:with\s+)?\(?\s*(?:(?:90|95|99)%\s*)?(?:CIs?|CrIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?)\b)"
+    r"|\b\d{2,}(?=\s+(?:[A-Za-z-]+\s+){0,2}" + EMPIRICAL_COUNT_NOUN_BODY + r"))"
+    r"(?![A-Za-z0-9]|\.\d)",
+    re.IGNORECASE,
 )
 
 COMMON_CAP_STOPWORDS = {
@@ -196,40 +219,293 @@ def _local_tag(tag: str) -> str:
     return tag.rsplit("}", 1)[-1] if "}" in tag else tag
 
 
+OMML_PROP_LOCAL_TAGS = {
+    "rPr", "ctrlPr", "fPr", "sSupPr", "sSubPr", "sSubSupPr", "sPrePr", "radPr",
+    "dPr", "naryPr", "funcPr", "eqArrPr", "mPr", "mcPr", "boxPr", "barPr", "accPr",
+    "groupChrPr", "limLowPr", "limUppPr", "phantPr", "borderBoxPr", "argPr",
+}
+
+OMML_ACCENT_NAMES = {
+    "\u0305": "bar",
+    "\u0304": "bar",
+    "¯": "bar",
+    "‾": "bar",
+    "\u0302": "hat",
+    "^": "hat",
+    "ˆ": "hat",
+    "\u0303": "tilde",
+    "~": "tilde",
+    "˜": "tilde",
+    "\u0307": "dot",
+    "\u0308": "ddot",
+    "\u20d7": "vec",
+    "→": "vec",
+}
+
+
+def _m_attr(el: ET.Element | None, attr_local: str = "val", default: str = "") -> str:
+    if el is None:
+        return default
+    for k in (f"{{{M_NS}}}{attr_local}", f"{{{W_NS}}}{attr_local}", attr_local):
+        if k in el.attrib:
+            return el.attrib[k]
+    return default
+
+
+def _omml_bool_prop(pr_el: ET.Element | None, child_local: str) -> bool:
+    if pr_el is None:
+        return False
+    child = pr_el.find(f"./{{{M_NS}}}{child_local}")
+    if child is None:
+        return False
+    raw = _m_attr(child, "val", "1").strip().lower()
+    return raw not in {"0", "off", "false"}
+
+
+def _is_balanced_outer(text: str, open_ch: str = "(", close_ch: str = ")") -> bool:
+    if len(text) < 2 or text[0] != open_ch or text[-1] != close_ch:
+        return False
+    depth = 0
+    for idx, ch in enumerate(text):
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0 and idx < len(text) - 1:
+                return False
+    return depth == 0
+
+
+def _wrap_frac_operand(text: str) -> str:
+    s = text.strip()
+    if not s:
+        return ""
+    if _is_balanced_outer(s) or _is_balanced_outer(s, "[", "]") or _is_balanced_outer(s, "{", "}"):
+        return s
+    if re.fullmatch(r"[A-Za-z0-9\u0370-\u03ff._^]+(?:\([^()]*\))?", s):
+        return s
+    return f"({s})"
+
+
+def _wrap_script_operand(text: str) -> str:
+    s = text.strip()
+    if not s:
+        return ""
+    if _is_balanced_outer(s):
+        return s
+    if re.fullmatch(r"[A-Za-z0-9\u0370-\u03ff.]+", s):
+        return s
+    return f"({s})"
+
+
+def _wrap_script_base(text: str) -> str:
+    s = text.strip()
+    if not s:
+        return ""
+    if _is_balanced_outer(s) or _is_balanced_outer(s, "[", "]") or _is_balanced_outer(s, "{", "}"):
+        return s
+    if re.search(r"[\s/+*−-]", s):
+        return f"({s})"
+    return s
+
+
+def _serialize_omml(mnode: ET.Element) -> str:
+    """Serialize structured Word OMML constructs into unambiguous linear math notation."""
+
+    def render_children(node: ET.Element) -> str:
+        parts: list[str] = []
+        for ch in node:
+            clocal = _local_tag(ch.tag)
+            if clocal in SKIP_XML_LOCAL_TAGS or clocal in OMML_PROP_LOCAL_TAGS:
+                continue
+            parts.append(render_node(ch))
+        return "".join(parts)
+
+    def child_str(node: ET.Element, local_name: str) -> str:
+        for ch in node:
+            if _local_tag(ch.tag) == local_name:
+                return render_children(ch).strip()
+        return ""
+
+    def render_node(node: ET.Element) -> str:
+        local = _local_tag(node.tag)
+        if local in SKIP_XML_LOCAL_TAGS or local in OMML_PROP_LOCAL_TAGS:
+            return ""
+        if node.tag in (f"{{{M_NS}}}t", f"{{{W_NS}}}t"):
+            return node.text or ""
+        if local in {"tab", "br", "cr"}:
+            return " "
+        if local == "f":
+            num = child_str(node, "num")
+            den = child_str(node, "den")
+            f_pr = node.find(f"./{{{M_NS}}}fPr")
+            f_type = _m_attr(f_pr.find(f"./{{{M_NS}}}type") if f_pr is not None else None, "val", "bar")
+            if f_type == "noBar" and num and den:
+                return f"binom({num}, {den})"
+            if num and den:
+                return f"{_wrap_frac_operand(num)}/{_wrap_frac_operand(den)}"
+            return num or den
+        if local == "sSub":
+            base = child_str(node, "e")
+            sub = child_str(node, "sub")
+            return f"{_wrap_script_base(base)}_{_wrap_script_operand(sub)}" if sub else base
+        if local == "sSup":
+            base = child_str(node, "e")
+            sup = child_str(node, "sup")
+            return f"{_wrap_script_base(base)}^{_wrap_script_operand(sup)}" if sup else base
+        if local == "sSubSup":
+            base = child_str(node, "e")
+            sub = child_str(node, "sub")
+            sup = child_str(node, "sup")
+            out = _wrap_script_base(base) if (sub or sup) else base
+            if sub:
+                out += f"_{_wrap_script_operand(sub)}"
+            if sup:
+                out += f"^{_wrap_script_operand(sup)}"
+            return out
+        if local == "sPre":
+            base = child_str(node, "e")
+            sub = child_str(node, "sub")
+            sup = child_str(node, "sup")
+            pref = (f"^{_wrap_script_operand(sup)}" if sup else "") + (f"_{_wrap_script_operand(sub)}" if sub else "")
+            return f"{pref}{base}"
+        if local == "rad":
+            rad_pr = node.find(f"./{{{M_NS}}}radPr")
+            deg_hidden = _omml_bool_prop(rad_pr, "degHide")
+            deg = "" if deg_hidden else child_str(node, "deg")
+            body_e = child_str(node, "e")
+            return f"root({deg}, {body_e})" if deg else f"sqrt({body_e})"
+        if local == "d":
+            d_pr = node.find(f"./{{{M_NS}}}dPr")
+            beg_el = d_pr.find(f"./{{{M_NS}}}begChr") if d_pr is not None else None
+            end_el = d_pr.find(f"./{{{M_NS}}}endChr") if d_pr is not None else None
+            sep_el = d_pr.find(f"./{{{M_NS}}}sepChr") if d_pr is not None else None
+            beg = _m_attr(beg_el, "val", "(") if beg_el is not None else "("
+            end = _m_attr(end_el, "val", ")") if end_el is not None else ")"
+            sep = _m_attr(sep_el, "val", ", ") if sep_el is not None else ", "
+            if sep in {",", ";"}:
+                sep = sep + " "
+            elif sep == "|":
+                sep = " | "
+            if beg == "{" and end == "":
+                end = "}"
+            elems = [render_children(ch).strip() for ch in node if _local_tag(ch.tag) == "e"]
+            return f"{beg}{sep.join(elems)}{end}"
+        if local == "func":
+            fname = child_str(node, "fName")
+            body_e = child_str(node, "e")
+            if not fname:
+                return body_e
+            if _is_balanced_outer(body_e):
+                return f"{fname}{body_e}"
+            return f"{fname}({body_e})"
+        if local == "nary":
+            n_pr = node.find(f"./{{{M_NS}}}naryPr")
+            chr_el = n_pr.find(f"./{{{M_NS}}}chr") if n_pr is not None else None
+            chr_sym = (_m_attr(chr_el, "val", "∑") if chr_el is not None else "∑") or "∑"
+            sub = "" if _omml_bool_prop(n_pr, "subHide") else child_str(node, "sub")
+            sup = "" if _omml_bool_prop(n_pr, "supHide") else child_str(node, "sup")
+            body_e = child_str(node, "e")
+            head = chr_sym
+            if sub:
+                head += f"_{_wrap_script_operand(sub)}"
+            if sup:
+                head += f"^{_wrap_script_operand(sup)}"
+            return f"{head} {body_e}".strip()
+        if local in {"limLow", "limUpp"}:
+            body_e = child_str(node, "e")
+            lim = child_str(node, "lim")
+            op = "_" if local == "limLow" else "^"
+            return f"{body_e}{op}{_wrap_script_operand(lim)}" if lim else body_e
+        if local == "bar":
+            body_e = child_str(node, "e")
+            b_pr = node.find(f"./{{{M_NS}}}barPr")
+            pos = _m_attr(b_pr.find(f"./{{{M_NS}}}pos") if b_pr is not None else None, "val", "top")
+            return f"underline({body_e})" if pos == "bot" else f"bar({body_e})"
+        if local == "acc":
+            body_e = child_str(node, "e")
+            a_pr = node.find(f"./{{{M_NS}}}accPr")
+            chr_el = a_pr.find(f"./{{{M_NS}}}chr") if a_pr is not None else None
+            chr_val = _m_attr(chr_el, "val", "\u0302") if chr_el is not None else "\u0302"
+            acc_fn = OMML_ACCENT_NAMES.get(chr_val, "hat")
+            return f"{acc_fn}({body_e})"
+        if local == "eqArr":
+            eqs = [render_children(ch).strip() for ch in node if _local_tag(ch.tag) == "e"]
+            return "; ".join(eq for eq in eqs if eq)
+        if local == "m":
+            rows: list[str] = []
+            for mr in node:
+                if _local_tag(mr.tag) == "mr":
+                    cells = [render_children(ch).strip() for ch in mr if _local_tag(ch.tag) == "e"]
+                    rows.append(", ".join(cells))
+            return "[" + "; ".join(rows) + "]"
+        if local == "phant":
+            p_pr = node.find(f"./{{{M_NS}}}phantPr")
+            show_el = p_pr.find(f"./{{{M_NS}}}show") if p_pr is not None else None
+            if show_el is not None and _m_attr(show_el, "val", "1").strip().lower() in {"0", "off", "false"}:
+                return ""
+            return render_children(node)
+        return render_children(node)
+
+    return re.sub(r"\s+", " ", render_node(mnode)).strip()
+
+
 def _extract_ooxml_text(elem: ET.Element, stats: dict[str, int] | None = None) -> str:
     chunks: list[str] = []
+    last_was_math = False
 
-    def walk_math(mnode: ET.Element, acc: list[str]) -> None:
-        mlocal = _local_tag(mnode.tag)
-        if mlocal in SKIP_XML_LOCAL_TAGS:
-            return
-        if mnode.tag in (f"{{{M_NS}}}t", f"{{{W_NS}}}t") and mnode.text:
-            acc.append(mnode.text)
-            return
-        for mchild in mnode:
-            walk_math(mchild, acc)
+    def _last_nonempty_char() -> str:
+        for seg in reversed(chunks):
+            if seg:
+                return seg[-1]
+        return ""
 
     def walk(node: ET.Element) -> None:
+        nonlocal last_was_math
         local = _local_tag(node.tag)
         if local in SKIP_XML_LOCAL_TAGS:
             return
         if node.tag == f"{{{M_NS}}}oMath":
-            math_parts: list[str] = []
-            walk_math(node, math_parts)
-            if math_parts:
+            math_str = _serialize_omml(node)
+            if math_str:
                 if stats is not None:
                     stats["omath_count"] = stats.get("omath_count", 0) + 1
-                chunks.append("".join(math_parts))
+                prev_ch = _last_nonempty_char()
+                if (
+                    prev_ch
+                    and not prev_ch.isspace()
+                    and prev_ch not in "([{/$"
+                    and (prev_ch.isalnum() or prev_ch in ")]},;:=<>≤≥±")
+                    and math_str[0] not in ".,;:!?%)]}"
+                ):
+                    chunks.append(" ")
+                chunks.append(math_str)
+                last_was_math = True
             return
         if node.tag == f"{{{W_NS}}}t" and node.text:
-            chunks.append(node.text)
+            txt = node.text
+            if last_was_math:
+                prev_ch = _last_nonempty_char()
+                if (
+                    prev_ch
+                    and not prev_ch.isspace()
+                    and prev_ch not in "([{/$"
+                    and txt[:1]
+                    and not txt[:1].isspace()
+                    and txt[:1] not in ".,;:!?%)]}-"
+                ):
+                    chunks.append(" ")
+            chunks.append(txt)
+            last_was_math = False
             return
         if local in {"tab", "br", "cr"}:
             chunks.append(" ")
+            last_was_math = False
         for child in node:
             walk(child)
         if node is not elem and local in {"p", "tc", "tr"}:
             chunks.append(" ")
+            last_was_math = False
 
     walk(elem)
     return re.sub(r"\s+", " ", "".join(chunks)).strip()
@@ -279,31 +555,222 @@ def _parse_docx_styles(zf: ZipFile) -> dict[str, dict[str, Any]]:
                 iv = int(raw_v)
                 if 0 <= iv <= 8:
                     out_val = iv
+        num_id_val: str | None = None
+        ilvl_val: int | None = None
+        num_pr_el = st.find(f"./{{{W_NS}}}pPr/{{{W_NS}}}numPr")
+        if num_pr_el is not None:
+            nid_el = num_pr_el.find(f"./{{{W_NS}}}numId")
+            if nid_el is not None:
+                raw_nid = nid_el.attrib.get(f"{{{W_NS}}}val", "").strip()
+                if raw_nid:
+                    num_id_val = raw_nid
+            ilv_el = num_pr_el.find(f"./{{{W_NS}}}ilvl")
+            if ilv_el is not None:
+                raw_ilv = ilv_el.attrib.get(f"{{{W_NS}}}val", "").strip()
+                if raw_ilv.isdigit():
+                    ilvl_val = int(raw_ilv)
         based_el = st.find(f"./{{{W_NS}}}basedOn")
         if based_el is not None:
             parent_id = based_el.attrib.get(f"{{{W_NS}}}val", "")
             if parent_id:
                 raw_parents[sid] = parent_id
-        styles[sid] = {"name": nm, "outline_lvl": out_val}
-    # Resolve single-hop/multi-hop inherited outlineLvl safely
+        styles[sid] = {
+            "name": nm,
+            "outline_lvl": out_val,
+            "raw_outline_lvl": out_val,
+            "outline_explicit": out_val is not None,
+            "num_id": num_id_val,
+            "raw_num_id": num_id_val,
+            "num_id_explicit": num_id_val is not None,
+            "ilvl": ilvl_val,
+            "raw_ilvl": ilvl_val,
+            "ilvl_explicit": ilvl_val is not None,
+            "parent_id": raw_parents.get(sid),
+        }
+    # Resolve single-hop/multi-hop inherited outlineLvl and numPr order-independently
     for sid, info in styles.items():
         seen = {sid}
         cur = raw_parents.get(sid)
-        while info["outline_lvl"] is None and cur and cur not in seen and cur in styles:
+        while cur and cur not in seen and cur in styles:
             seen.add(cur)
-            if styles[cur]["outline_lvl"] is not None:
-                info["outline_lvl"] = styles[cur]["outline_lvl"]
-                break
+            parent_info = styles[cur]
+            if info["outline_lvl"] is None and parent_info["raw_outline_lvl"] is not None:
+                info["outline_lvl"] = parent_info["raw_outline_lvl"]
+            if info["num_id"] is None and parent_info["raw_num_id"] is not None:
+                info["num_id"] = parent_info["raw_num_id"]
+                if info["ilvl"] is None and parent_info["raw_ilvl"] is not None:
+                    info["ilvl"] = parent_info["raw_ilvl"]
             cur = raw_parents.get(cur)
     return styles
 
 
+def _to_roman(val: int) -> str:
+    if val <= 0:
+        return str(val)
+    table = (
+        (1000, "M"), (900, "CM"), (500, "D"), (400, "CD"),
+        (100, "C"), (90, "XC"), (50, "L"), (40, "XL"),
+        (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I"),
+    )
+    out: list[str] = []
+    rem = val
+    for unit, sym in table:
+        while rem >= unit:
+            out.append(sym)
+            rem -= unit
+    return "".join(out)
+
+
+def _to_alpha(val: int) -> str:
+    if val <= 0:
+        return str(val)
+    out: list[str] = []
+    rem = val
+    while rem > 0:
+        rem, mod = divmod(rem - 1, 26)
+        out.append(chr(ord("A") + mod))
+    return "".join(reversed(out))
+
+
+def _format_docx_num_value(val: int, num_fmt: str) -> str:
+    if num_fmt == "decimal":
+        return str(val)
+    if num_fmt == "decimalZero":
+        return f"{val:02d}"
+    if num_fmt == "upperRoman":
+        return _to_roman(val)
+    if num_fmt == "lowerRoman":
+        return _to_roman(val).lower()
+    if num_fmt == "upperLetter":
+        return _to_alpha(val)
+    if num_fmt == "lowerLetter":
+        return _to_alpha(val).lower()
+    return str(val)
+
+
+def _parse_docx_lvl_element(lvl_el: ET.Element, default_ilvl: int = 0) -> tuple[int, dict[str, Any]]:
+    raw_ilvl = lvl_el.attrib.get(f"{{{W_NS}}}ilvl", str(default_ilvl)).strip()
+    ilvl = int(raw_ilvl) if raw_ilvl.isdigit() else default_ilvl
+    start_el = lvl_el.find(f"./{{{W_NS}}}start")
+    raw_start = start_el.attrib.get(f"{{{W_NS}}}val", "1").strip() if start_el is not None else "1"
+    start = int(raw_start) if re.fullmatch(r"\d+", raw_start) else 1
+    fmt_el = lvl_el.find(f"./{{{W_NS}}}numFmt")
+    num_fmt = fmt_el.attrib.get(f"{{{W_NS}}}val", "decimal").strip() if fmt_el is not None else "decimal"
+    txt_el = lvl_el.find(f"./{{{W_NS}}}lvlText")
+    lvl_text = txt_el.attrib.get(f"{{{W_NS}}}val", f"%{ilvl + 1}.") if txt_el is not None else f"%{ilvl + 1}."
+    pstyle_el = lvl_el.find(f"./{{{W_NS}}}pStyle")
+    p_style = pstyle_el.attrib.get(f"{{{W_NS}}}val", "").strip() if pstyle_el is not None else None
+    restart_el = lvl_el.find(f"./{{{W_NS}}}lvlRestart")
+    lvl_restart: int | None = None
+    if restart_el is not None:
+        raw_r = restart_el.attrib.get(f"{{{W_NS}}}val", "").strip()
+        if raw_r.isdigit():
+            lvl_restart = int(raw_r)
+    is_lgl_el = lvl_el.find(f"./{{{W_NS}}}isLgl")
+    is_lgl = is_lgl_el is not None and is_lgl_el.attrib.get(f"{{{W_NS}}}val", "1").strip().lower() not in {"0", "off", "false"}
+    return ilvl, {
+        "start": start,
+        "num_fmt": num_fmt,
+        "lvl_text": lvl_text,
+        "p_style": p_style or None,
+        "lvl_restart": lvl_restart,
+        "is_lgl": is_lgl,
+    }
+
+
+def _parse_docx_numbering(zf: ZipFile, styles: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    if "word/numbering.xml" not in zf.namelist():
+        return {"abstract_nums": {}, "nums": {}, "style_to_num": {}}
+    root = ET.fromstring(zf.read("word/numbering.xml"))
+    abstract_nums: dict[str, dict[str, Any]] = {}
+    num_style_links: dict[str, str] = {}
+    style_links: dict[str, str] = {}
+    for ab_el in root.findall(f".//{{{W_NS}}}abstractNum"):
+        ab_id = ab_el.attrib.get(f"{{{W_NS}}}abstractNumId", "").strip()
+        if not ab_id:
+            continue
+        levels: dict[int, dict[str, Any]] = {}
+        for lvl_el in ab_el.findall(f"./{{{W_NS}}}lvl"):
+            ilvl, lvl_info = _parse_docx_lvl_element(lvl_el)
+            levels[ilvl] = lvl_info
+        link_el = ab_el.find(f"./{{{W_NS}}}numStyleLink")
+        if link_el is not None:
+            link_sid = link_el.attrib.get(f"{{{W_NS}}}val", "").strip()
+            if link_sid:
+                num_style_links[ab_id] = link_sid
+        slink_el = ab_el.find(f"./{{{W_NS}}}styleLink")
+        if slink_el is not None:
+            slink_sid = slink_el.attrib.get(f"{{{W_NS}}}val", "").strip()
+            if slink_sid and levels:
+                style_links[slink_sid] = ab_id
+        abstract_nums[ab_id] = {"levels": levels}
+
+    nums: dict[str, dict[str, Any]] = {}
+    for num_el in root.findall(f".//{{{W_NS}}}num"):
+        num_id = num_el.attrib.get(f"{{{W_NS}}}numId", "").strip()
+        if not num_id:
+            continue
+        ab_ref = num_el.find(f"./{{{W_NS}}}abstractNumId")
+        if ab_ref is None:
+            continue
+        ab_id = ab_ref.attrib.get(f"{{{W_NS}}}val", "").strip()
+        if not ab_id:
+            continue
+        overrides: dict[int, dict[str, Any]] = {}
+        for ov_el in num_el.findall(f"./{{{W_NS}}}lvlOverride"):
+            raw_ilvl = ov_el.attrib.get(f"{{{W_NS}}}ilvl", "0").strip()
+            if not raw_ilvl.isdigit():
+                continue
+            ov_ilvl = int(raw_ilvl)
+            ov_entry: dict[str, Any] = {}
+            so_el = ov_el.find(f"./{{{W_NS}}}startOverride")
+            if so_el is not None:
+                raw_so = so_el.attrib.get(f"{{{W_NS}}}val", "").strip()
+                if re.fullmatch(r"\d+", raw_so):
+                    ov_entry["start_override"] = int(raw_so)
+            ov_lvl_el = ov_el.find(f"./{{{W_NS}}}lvl")
+            if ov_lvl_el is not None:
+                _, ov_lvl_info = _parse_docx_lvl_element(ov_lvl_el, default_ilvl=ov_ilvl)
+                ov_entry["lvl"] = ov_lvl_info
+            if ov_entry:
+                overrides[ov_ilvl] = ov_entry
+        nums[num_id] = {"abstract_num_id": ab_id, "overrides": overrides}
+
+    for ab_id, link_sid in num_style_links.items():
+        if abstract_nums.get(ab_id, {}).get("levels"):
+            continue
+        target_ab_id: str | None = style_links.get(link_sid)
+        if target_ab_id is None:
+            linked_num_id = (styles.get(link_sid) or {}).get("num_id")
+            if linked_num_id and linked_num_id in nums:
+                target_ab_id = nums[linked_num_id]["abstract_num_id"]
+        if target_ab_id and target_ab_id in abstract_nums and abstract_nums[target_ab_id]["levels"]:
+            abstract_nums[ab_id]["levels"] = dict(abstract_nums[target_ab_id]["levels"])
+
+    style_to_num: dict[str, tuple[str, int]] = {}
+    ordered_nums = sorted(
+        nums.items(),
+        key=lambda kv: (0 if not kv[1].get("overrides") else 1, int(kv[0]) if kv[0].isdigit() else 999999, kv[0]),
+    )
+    for num_id, num_entry in ordered_nums:
+        ab_levels = (abstract_nums.get(num_entry["abstract_num_id"]) or {}).get("levels") or {}
+        ov_map = num_entry.get("overrides") or {}
+        for ilvl_k in sorted(set(ab_levels.keys()) | set(ov_map.keys())):
+            ov_lvl = (ov_map.get(ilvl_k) or {}).get("lvl")
+            eff_linfo = ov_lvl if ov_lvl is not None else ab_levels.get(ilvl_k)
+            if eff_linfo and eff_linfo.get("p_style"):
+                style_to_num.setdefault(str(eff_linfo["p_style"]), (num_id, ilvl_k))
+
+    return {"abstract_nums": abstract_nums, "nums": nums, "style_to_num": style_to_num}
+
+
 def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Parse OOXML paragraphs, custom heading styles, <m:oMath>, <w:tbl>, and substantive footnotes."""
+    """Parse OOXML paragraphs, custom heading styles, <w:numPr>, <m:oMath>, <w:tbl>, and substantive footnotes."""
     stats: dict[str, int] = {"omath_count": 0, "table_count": 0, "skipped_reference_blocks": 0}
     note_texts: list[str] = []
     with ZipFile(BytesIO(raw_bytes)) as zf:
         styles = _parse_docx_styles(zf)
+        numbering = _parse_docx_numbering(zf, styles)
         doc = ET.fromstring(zf.read("word/document.xml"))
         for xml_name, tag_name in (("word/footnotes.xml", "footnote"), ("word/endnotes.xml", "endnote")):
             if xml_name not in zf.namelist():
@@ -325,6 +792,107 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
     idx = 0
     in_excluded_back_matter = False
     in_highlights_or_abstract = False
+    num_counters: dict[str, dict[int, int]] = {}
+    seen_start_overrides: set[tuple[str, int]] = set()
+
+    def _get_lvl_def(num_id: str, ilvl: int) -> tuple[str | None, dict[str, Any] | None]:
+        num_entry = numbering["nums"].get(num_id)
+        if num_entry is None:
+            return None, None
+        ab_id = num_entry["abstract_num_id"]
+        ab_entry = numbering["abstract_nums"].get(ab_id, {})
+        base_lvl = (ab_entry.get("levels") or {}).get(ilvl)
+        ov_entry = (num_entry.get("overrides") or {}).get(ilvl, {})
+        eff_lvl = dict(ov_entry["lvl"]) if "lvl" in ov_entry else (dict(base_lvl) if base_lvl is not None else None)
+        if eff_lvl is not None and "start_override" in ov_entry:
+            eff_lvl["start_override"] = ov_entry["start_override"]
+        return ab_id, eff_lvl
+
+    def _find_style_ilvl(num_id: str, style_id: str) -> int | None:
+        num_entry = numbering["nums"].get(num_id)
+        if num_entry is not None:
+            ab_levels = (numbering["abstract_nums"].get(num_entry["abstract_num_id"], {}) or {}).get("levels") or {}
+            ov_map = num_entry.get("overrides") or {}
+            for cand_ilvl in sorted(set(ab_levels.keys()) | set(ov_map.keys())):
+                ov_lvl = (ov_map.get(cand_ilvl) or {}).get("lvl")
+                eff_linfo = ov_lvl if ov_lvl is not None else ab_levels.get(cand_ilvl)
+                if eff_linfo and eff_linfo.get("p_style") == style_id:
+                    return cand_ilvl
+        return None
+
+    def _resolve_style_ilvl(num_id: str, style_id: str) -> int:
+        found = _find_style_ilvl(num_id, style_id)
+        return found if found is not None else 0
+
+    def _step_numbering(num_id: str, ilvl: int, mutate: bool) -> str | None:
+        ab_id, lvl_def = _get_lvl_def(num_id, ilvl)
+        if ab_id is None or lvl_def is None:
+            return None
+        if lvl_def.get("num_fmt") in {"bullet", "none"}:
+            return None
+        state = dict(num_counters.get(ab_id, {}))
+        local_seen = set(seen_start_overrides)
+        for parent_k in range(ilvl):
+            _, p_def = _get_lvl_def(num_id, parent_k)
+            p_start = int((p_def or {}).get("start", 1))
+            if p_def is not None and "start_override" in p_def and (num_id, parent_k) not in local_seen:
+                state[parent_k] = int(p_def["start_override"])
+                local_seen.add((num_id, parent_k))
+            elif parent_k not in state:
+                state[parent_k] = p_start
+        if "start_override" in lvl_def and (num_id, ilvl) not in local_seen:
+            state[ilvl] = int(lvl_def["start_override"])
+            local_seen.add((num_id, ilvl))
+        elif ilvl not in state:
+            state[ilvl] = int(lvl_def.get("start", 1))
+        else:
+            state[ilvl] += 1
+
+        for deeper_k in [k for k in list(state.keys()) if k > ilvl]:
+            _, d_def = _get_lvl_def(num_id, deeper_k)
+            r_spec = (d_def or {}).get("lvl_restart")
+            if r_spec == 0:
+                continue
+            restart_after = (r_spec - 1) if (isinstance(r_spec, int) and r_spec >= 1) else (deeper_k - 1)
+            if ilvl <= restart_after:
+                del state[deeper_k]
+
+        if mutate:
+            num_counters[ab_id] = state
+            seen_start_overrides.update(local_seen)
+
+        lvl_text = str(lvl_def.get("lvl_text") or f"%{ilvl + 1}.")
+        is_lgl = bool(lvl_def.get("is_lgl"))
+
+        def _sub_placeholder(m: re.Match[str]) -> str:
+            ref_idx = int(m.group(1)) - 1
+            _, r_def = _get_lvl_def(num_id, ref_idx)
+            r_val = state.get(ref_idx, int((r_def or {}).get("start", 1)))
+            r_fmt = "decimal" if (is_lgl and ref_idx < ilvl) else str((r_def or {}).get("num_fmt", "decimal"))
+            return _format_docx_num_value(r_val, r_fmt)
+
+        rendered = re.sub(r"%([1-9])", _sub_placeholder, lvl_text).strip()
+        return rendered or None
+
+    def _peek_numbering(num_id: str, ilvl: int) -> str | None:
+        return _step_numbering(num_id, ilvl, mutate=False)
+
+    def _advance_numbering(num_id: str, ilvl: int) -> str | None:
+        return _step_numbering(num_id, ilvl, mutate=True)
+
+    def _with_num_prefix(raw_txt: str, num_pref: str | None) -> str:
+        if not num_pref:
+            return raw_txt
+        already_prefixed = bool(
+            re.match(
+                r"^(?:(?:Section|Chapter|Appendix)\s+(?:\d+(?:\.\d+)*|[A-Z0-9]+)"
+                r"|(?!(?:19|20)\d{2}(?:\s|$))\d+(?:\.\d+)+\.?"
+                r"|(?!(?:19|20)\d{2}(?:\s|$))\d{1,3}\.?"
+                r"|[IVXLCDM]+\.|[A-Z]\.)(?:\s|$)",
+                raw_txt.strip(),
+            )
+        )
+        return raw_txt if already_prefixed else f"{num_pref} {raw_txt}"
 
     for child in _iter_unwrapped_ooxml_children(body):
         local = _local_tag(child.tag)
@@ -335,7 +903,9 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
             p_pr = child.find(f"./{{{W_NS}}}pPr")
             style_id = "Normal"
             p_out_lvl: int | None = None
-            has_num_pr = False
+            p_num_id: str | None = None
+            p_ilvl: int | None = None
+            raw_has_p_num_pr = False
             if p_pr is not None:
                 st_el = p_pr.find(f"./{{{W_NS}}}pStyle")
                 if st_el is not None:
@@ -345,15 +915,104 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
                     rv = out_el.attrib.get(f"{{{W_NS}}}val", "")
                     if rv.isdigit() and 0 <= int(rv) <= 8:
                         p_out_lvl = int(rv)
-                has_num_pr = p_pr.find(f"./{{{W_NS}}}numPr") is not None
+                num_pr_el = p_pr.find(f"./{{{W_NS}}}numPr")
+                if num_pr_el is not None:
+                    raw_has_p_num_pr = True
+                    nid_el = num_pr_el.find(f"./{{{W_NS}}}numId")
+                    if nid_el is not None:
+                        rnid = nid_el.attrib.get(f"{{{W_NS}}}val", "").strip()
+                        if rnid:
+                            p_num_id = rnid
+                    ilv_el = num_pr_el.find(f"./{{{W_NS}}}ilvl")
+                    if ilv_el is not None:
+                        rilv = ilv_el.attrib.get(f"{{{W_NS}}}val", "").strip()
+                        if rilv.isdigit():
+                            p_ilvl = int(rilv)
 
-            st_info = styles.get(style_id, {"name": style_id, "outline_lvl": None})
+            st_info = styles.get(
+                style_id,
+                {
+                    "name": style_id,
+                    "outline_lvl": None,
+                    "outline_explicit": False,
+                    "num_id": None,
+                    "num_id_explicit": False,
+                    "ilvl": None,
+                    "ilvl_explicit": False,
+                    "parent_id": None,
+                },
+            )
             style_name = str(st_info["name"])
             sname_low = style_name.lower()
             eff_outline = p_out_lvl if p_out_lvl is not None else st_info["outline_lvl"]
 
+            style_to_num_map = numbering.get("style_to_num") or {}
+            style_num_binding = style_to_num_map.get(style_id)
+            inherited_pstyle_binding: tuple[str, int] | None = None
+            if style_num_binding is None and not st_info.get("num_id_explicit"):
+                seen_anc = {style_id}
+                anc_id = st_info.get("parent_id")
+                while anc_id and anc_id not in seen_anc and anc_id in styles:
+                    seen_anc.add(anc_id)
+                    anc_info = styles[anc_id]
+                    if anc_info.get("raw_num_id") is not None:
+                        break
+                    if anc_id in style_to_num_map:
+                        inherited_pstyle_binding = style_to_num_map[anc_id]
+                        break
+                    anc_id = anc_info.get("parent_id")
+
+            eff_num_id = (
+                p_num_id
+                if p_num_id is not None
+                else (
+                    st_info.get("num_id")
+                    if st_info.get("num_id_explicit") and st_info.get("num_id") is not None
+                    else (
+                        style_num_binding[0]
+                        if style_num_binding is not None
+                        else (
+                            st_info.get("num_id")
+                            if st_info.get("num_id") is not None
+                            else (inherited_pstyle_binding[0] if inherited_pstyle_binding is not None else None)
+                        )
+                    )
+                )
+            )
+            if eff_num_id == "0":
+                eff_num_id = None
+            eff_ilvl: int = 0
+            is_bullet_num = False
+            if eff_num_id is not None:
+                if p_ilvl is not None:
+                    eff_ilvl = p_ilvl
+                elif p_num_id is None and st_info.get("ilvl_explicit") and st_info.get("ilvl") is not None:
+                    eff_ilvl = int(st_info["ilvl"])
+                elif (bound_ilvl := _find_style_ilvl(eff_num_id, style_id)) is not None:
+                    eff_ilvl = bound_ilvl
+                elif p_num_id is None and style_num_binding is not None and style_num_binding[0] == eff_num_id:
+                    eff_ilvl = style_num_binding[1]
+                elif p_num_id is None and st_info.get("ilvl") is not None and st_info.get("num_id") == eff_num_id:
+                    eff_ilvl = int(st_info["ilvl"])
+                elif p_num_id is None and inherited_pstyle_binding is not None and inherited_pstyle_binding[0] == eff_num_id:
+                    eff_ilvl = inherited_pstyle_binding[1]
+                else:
+                    eff_ilvl = _resolve_style_ilvl(eff_num_id, style_id)
+                _, peek_lvl = _get_lvl_def(eff_num_id, eff_ilvl)
+                if peek_lvl is not None and peek_lvl.get("num_fmt") in {"bullet", "none"}:
+                    is_bullet_num = True
+
+            has_num_pr = (eff_num_id is not None and not is_bullet_num) or (
+                raw_has_p_num_pr and p_num_id is None and st_info.get("num_id") != "0"
+            )
+
+            peek_num_prefix = _peek_numbering(eff_num_id, eff_ilvl) if (eff_num_id is not None and not is_bullet_num) else None
+            candidate_heading_text = _with_num_prefix(text, peek_num_prefix)
+
             if sname_low in {"bibliography", "references", "reference"}:
-                if EXCLUDED_BACK_MATTER_RE.match(text.lstrip("#").strip()):
+                if EXCLUDED_BACK_MATTER_RE.match(text.lstrip("#").strip()) or EXCLUDED_BACK_MATTER_RE.match(
+                    candidate_heading_text.lstrip("#").strip()
+                ):
                     in_excluded_back_matter = True
                     in_highlights_or_abstract = False
                 stats["skipped_reference_blocks"] += 1
@@ -365,7 +1024,13 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
                 is_heading = True
                 heading_level = 0
             elif eff_outline is not None and 0 <= eff_outline <= 5:
-                if idx == 0 and eff_outline == 0 and len(text) > 45 and not HEADING_RE.match(text):
+                if (
+                    idx == 0
+                    and eff_outline == 0
+                    and len(text) > 45
+                    and not HEADING_RE.match(text)
+                    and not HEADING_RE.match(candidate_heading_text)
+                ):
                     # Manuscript title styled as Heading 1 at block 0
                     is_heading = False
                 else:
@@ -390,28 +1055,40 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
                 )
             ):
                 is_heading = True
-                heading_level = 1
+                heading_level = min(6, eff_ilvl + 1)
 
             if is_heading:
                 clean_h = text.lstrip("#").strip()
-                if EXCLUDED_BACK_MATTER_RE.match(clean_h):
+                clean_prefixed_h = candidate_heading_text.lstrip("#").strip()
+                if EXCLUDED_BACK_MATTER_RE.match(clean_h) or EXCLUDED_BACK_MATTER_RE.match(clean_prefixed_h):
                     in_excluded_back_matter = True
                     in_highlights_or_abstract = False
                     stats["skipped_reference_blocks"] += 1
                     continue
                 if in_excluded_back_matter:
-                    if RESUMABLE_BACK_SECTION_RE.match(clean_h):
+                    if RESUMABLE_BACK_SECTION_RE.match(clean_h) or RESUMABLE_BACK_SECTION_RE.match(clean_prefixed_h):
                         in_excluded_back_matter = False
                     else:
                         stats["skipped_reference_blocks"] += 1
                         continue
                 in_highlights_or_abstract = bool(
-                    re.search(r"\b(?:key\s+points?|highlights?|abstract)\b", clean_h, re.IGNORECASE)
+                    re.search(r"\b(?:key\s+points?|highlights?|abstract)\b", clean_prefixed_h, re.IGNORECASE)
                 )
             else:
                 if in_excluded_back_matter:
                     stats["skipped_reference_blocks"] += 1
                     continue
+
+            resolved_num_prefix: str | None = None
+            if eff_num_id is not None and not is_bullet_num:
+                resolved_num_prefix = _advance_numbering(eff_num_id, eff_ilvl)
+
+            if is_heading and resolved_num_prefix:
+                text = _with_num_prefix(text, resolved_num_prefix)
+                if eff_outline is None and sname_low != "title" and "heading" not in sname_low:
+                    heading_level = min(6, max(eff_ilvl + 1, _infer_heading_level_from_text(text, eff_ilvl + 1)))
+                elif p_out_lvl is None and not st_info.get("outline_explicit") and sname_low != "title":
+                    heading_level = min(6, max(heading_level, eff_ilvl + 1))
 
             blocks.append(
                 {
@@ -469,7 +1146,8 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
                 "style": "Heading 2",
                 "style_id": "Heading2",
                 "is_heading": True,
-                "heading_level": 1,
+                "heading_level": 2,
+                "is_synthetic_back_matter": True,
                 "text": "Supporting Information: Footnotes",
             }
         )
@@ -561,11 +1239,18 @@ def _expand_latex_inputs(
     return re.sub(r"\\(?:input|include)\s*\{([^}]+)\}", repl, stripped)
 
 
-def _find_tex_command_span(text: str, cmd_names: tuple[str, ...]) -> tuple[int, int, str] | None:
-    pattern = re.compile(rf"\\(?:{'|'.join(cmd_names)})\*?(?:\[[^\]]*\])?\s*\{{", flags=re.DOTALL)
+def _normalize_display_id_prefix(raw_num: str) -> str:
+    s = raw_num.strip()
+    m = re.match(r"^([A-Za-z]+)(\d+.*)$", s)
+    return (m.group(1).upper() + m.group(2)) if m else s
+
+
+def _find_tex_command_span_ex(text: str, cmd_names: tuple[str, ...]) -> tuple[int, int, str, bool] | None:
+    pattern = re.compile(rf"\\(?:{'|'.join(cmd_names)})(\*?)(?:\[[^\]]*\])?\s*\{{", flags=re.DOTALL)
     m = pattern.search(text)
     if not m:
         return None
+    is_starred = bool(m.group(1))
     arg_start = m.end()
     depth = 1
     idx = arg_start
@@ -579,9 +1264,14 @@ def _find_tex_command_span(text: str, cmd_names: tuple[str, ...]) -> tuple[int, 
         elif ch == "}":
             depth -= 1
             if depth == 0:
-                return m.start(), idx + 1, text[arg_start:idx]
+                return m.start(), idx + 1, text[arg_start:idx], is_starred
         idx += 1
     return None
+
+
+def _find_tex_command_span(text: str, cmd_names: tuple[str, ...]) -> tuple[int, int, str] | None:
+    res = _find_tex_command_span_ex(text, cmd_names)
+    return res[:3] if res is not None else None
 
 
 def _strip_tex_commands(text: str, cmd_names: tuple[str, ...]) -> str:
@@ -608,6 +1298,32 @@ def _clean_tex_inline(text: str) -> str:
     return re.sub(r"\s+", " ", cur).strip()
 
 
+def _normalize_tex_math_fragment(expr: str) -> str:
+    cur = expr
+    frac_re = re.compile(r"\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
+    for _ in range(6):
+        nxt = frac_re.sub(lambda m: f"{_wrap_frac_operand(m.group(1))}/{_wrap_frac_operand(m.group(2))}", cur)
+        if nxt == cur:
+            break
+        cur = nxt
+    replacements = (
+        (r"\\leq\b|\\le\b", "≤"),
+        (r"\\geq\b|\\ge\b", "≥"),
+        (r"\\neq\b|\\ne\b", "≠"),
+        (r"\\approx\b", "≈"),
+        (r"\\equiv\b", "≡"),
+        (r"\\sim\b", "∼"),
+        (r"\\propto\b", "∝"),
+        (r"\\in\b", "∈"),
+        (r"\\pm\b", "±"),
+        (r"\\times\b", "×"),
+        (r"\\cdot\b", "⋅"),
+    )
+    for pat, sym in replacements:
+        cur = re.sub(pat, f" {sym} ", cur)
+    return cur
+
+
 def extract_from_tex(path: Path, raw_text: str | None = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     child_digests: dict[str, str] = {}
     stats: dict[str, Any] = {
@@ -625,9 +1341,7 @@ def extract_from_tex(path: Path, raw_text: str | None = None) -> tuple[list[dict
     title_span = _find_tex_command_span(body, ("title",))
     extracted_title = _clean_tex_inline(title_span[2]) if title_span else ""
 
-    has_custom_table_num = bool(re.search(r"\\(?:renewcommand\*?\s*\{\\thetable\}|setcounter\{table\})", body))
-    has_custom_fig_num = bool(re.search(r"\\(?:renewcommand\*?\s*\{\\thefigure\}|setcounter\{figure\})", body))
-
+    preamble = ""
     preamble_abstract = ""
     doc_m = re.search(r"\\begin\{document\}(.*?)\\end\{document\}", body, flags=re.DOTALL)
     if doc_m:
@@ -641,6 +1355,47 @@ def extract_from_tex(path: Path, raw_text: str | None = None) -> tuple[list[dict
                 abs_span = _find_tex_command_span(preamble, ("abstract",))
                 if abs_span:
                     preamble_abstract = abs_span[2].strip()
+
+    def _parse_thecounter_rhs(rhs: str, active_appendix_sec: str = "") -> tuple[str, bool]:
+        expanded = re.sub(r"\{?\\thesection\}?(?![A-Za-z])", active_appendix_sec, rhs.strip())
+        expanded = re.sub(r"\{?\\Alph\{section\}\}?", active_appendix_sec or "A", expanded)
+        for wrapper in ("textbf", "textrm", "mathrm", "text"):
+            expanded = re.sub(rf"\\{wrapper}\{{([^{{}}]*)\}}", r"\1", expanded)
+        expanded = expanded.strip().strip("()")
+        if not active_appendix_sec:
+            expanded = re.sub(r"^[.\s-]+(?=\\arabic\b)", "", expanded)
+        alpha_m = re.search(r"^([A-Z]+)[.\s-]*\\arabic\{(?:table|figure|equation)\}$", expanded)
+        if alpha_m:
+            return alpha_m.group(1), False
+        if r"\Alph" in expanded:
+            return (active_appendix_sec or "A"), False
+        if r"\arabic" in expanded:
+            return "", False
+        return "", True
+
+    counters_by_kind: dict[str, list[int]] = {"table": [0], "figure": [0], "equation": [0]}
+    prefixes_by_kind: dict[str, list[str]] = {"table": [""], "figure": [""], "equation": [""]}
+    disabled_by_kind: dict[str, list[bool]] = {"table": [False], "figure": [False], "equation": [False]}
+    raw_rhs_by_kind: dict[str, str | None] = {"table": None, "figure": None, "equation": None}
+
+    for pre_m in re.finditer(
+        r"\\setcounter\{(?P<sc_name>table|figure|equation)\}\{(?P<sc_val>-?\d+)\}"
+        r"|\\(?:numberwithin|counterwithin)\*?\s*\{(?P<nw_name>table|figure|equation)\}\s*\{section\}"
+        r"|\\renewcommand\*?\s*\{\\the(?P<rc_name>table|figure|equation)\}\s*\{(?P<rc_rhs>(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}",
+        preamble,
+    ):
+        if pre_m.group("sc_name") is not None:
+            counters_by_kind[pre_m.group("sc_name")][0] = int(pre_m.group("sc_val"))
+        elif pre_m.group("nw_name") is not None:
+            nw_k = pre_m.group("nw_name")
+            raw_rhs_by_kind[nw_k] = rf"\thesection.\arabic{{{nw_k}}}"
+            pref_nw, dis_nw = _parse_thecounter_rhs(raw_rhs_by_kind[nw_k] or "", "")
+            prefixes_by_kind[nw_k][0], disabled_by_kind[nw_k][0] = pref_nw, dis_nw
+        elif pre_m.group("rc_name") is not None:
+            kind_rc, rhs_rc = pre_m.group("rc_name"), pre_m.group("rc_rhs")
+            raw_rhs_by_kind[kind_rc] = rhs_rc
+            pref_rc, dis_rc = _parse_thecounter_rhs(rhs_rc, "")
+            prefixes_by_kind[kind_rc][0], disabled_by_kind[kind_rc][0] = pref_rc, dis_rc
 
     body = _strip_tex_commands(body, ("title", "author", "affil", "affiliation", "address", "date", "thanks"))
 
@@ -660,6 +1415,40 @@ def extract_from_tex(path: Path, raw_text: str | None = None) -> tuple[list[dict
     if preamble_abstract:
         body = f"\n\n\\begin{{abstract}}\n{preamble_abstract}\n\\end{{abstract}}\n\n" + body
 
+    # Normalize unescaped LaTeX non-breaking spaces (~)
+    body = re.sub(r"(?<!\\)~", " ", body)
+
+    label_map: dict[str, tuple[str, str]] = {}
+
+    # Lift \caption / \caption* and \label out of standalone longtable environments into a synthetic table wrapper
+    def _longtable_wrap(m: re.Match[str]) -> str:
+        colspec = m.group(1) or ""
+        lt_body = m.group(2)
+        if "\\caption" not in lt_body and "\\label" not in lt_body:
+            return m.group(0)
+        extracted_caps: list[str] = []
+        cur = lt_body
+        for _ in range(8):
+            cspan = _find_tex_command_span_ex(cur, ("caption",))
+            if cspan is None:
+                break
+            cs, ce, cinner, c_starred = cspan
+            star_tok = "*" if c_starred else ""
+            extracted_caps.append(f"\\caption{star_tok}{{{cinner}}}")
+            cur = cur[:cs] + " " + cur[ce:]
+        extra_labels = [lm.group(0) for lm in re.finditer(r"\\label(?:\[[^\]]*\])*\{[^}]+\}", cur)]
+        cur = re.sub(r"\\label(?:\[[^\]]*\])*\{[^}]+\}", " ", cur)
+        cur = re.sub(r"^\s*\\\\", "", cur)
+        cap_block = "\n".join(extracted_caps + extra_labels)
+        return f"\\begin{{table}}\n{cap_block}\n\\begin{{tabular}}{colspec}\n{cur}\n\\end{{tabular}}\n\\end{{table}}"
+
+    body = re.sub(
+        r"\\begin\{longtable\}(?:\[[^\]]*\])?(\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})?(.*?)\\end\{longtable\}",
+        _longtable_wrap,
+        body,
+        flags=re.DOTALL,
+    )
+
     # Extract tabular tables as markdown-style pipe blocks
     tables_captured: list[list[list[str]]] = []
 
@@ -670,7 +1459,7 @@ def extract_from_tex(path: Path, raw_text: str | None = None) -> tuple[list[dict
             cleaned_row = re.sub(r"\\(?:toprule|midrule|bottomrule|hline|cline\{[^}]*\})", " ", raw_row)
             for _ in range(4):
                 cleaned_row = re.sub(r"\\(?:textbf|textit|emph|textrm|texttt|text)\{([^{}]*)\}", r"\1", cleaned_row)
-            cleaned_row = re.sub(r"\$([^$]+)\$", r"\1", cleaned_row).strip()
+            cleaned_row = re.sub(r"\$([^$]+)\$", lambda im: _normalize_tex_math_fragment(im.group(1)), cleaned_row).strip()
             if not cleaned_row or not re.search(r"(?<!\\)&", cleaned_row):
                 continue
             cells = [
@@ -701,65 +1490,412 @@ def extract_from_tex(path: Path, raw_text: str | None = None) -> tuple[list[dict
         flags=re.DOTALL,
     )
 
-    def _unwrap_captions(seg: str, auto_kind: str | None = None, counter: list[int] | None = None) -> str:
+    def _process_math_env(env_nm: str, env_body: str) -> str:
+        is_starred = env_nm.endswith("*")
+        eq_counter = counters_by_kind["equation"]
+        eq_prefix = prefixes_by_kind["equation"][0]
+        eq_disabled = disabled_by_kind["equation"][0]
+        out_lines: list[str] = []
+        raw_lines = env_body.split(r"\\") if env_nm.startswith(("align", "gather")) else [env_body]
+        for raw_ln in raw_lines:
+            if not raw_ln.strip():
+                continue
+            has_nonumber = is_starred or bool(re.search(r"\\(?:nonumber|notag)\b", raw_ln))
+            tag_m = re.search(r"\\tag\*?\{([^}]+)\}", raw_ln)
+            ln_labels = [
+                lm.group(1).strip()
+                for lm in re.finditer(r"\\label(?:\[[^\]]*\])*\{([^}]+)\}", raw_ln)
+                if lm.group(1).strip()
+            ]
+            cleaned_ln = re.sub(r"\\label(?:\[[^\]]*\])*\{[^}]*\}", " ", raw_ln)
+            cleaned_ln = re.sub(r"\\tag\*?\{[^}]*\}", " ", cleaned_ln)
+            cleaned_ln = re.sub(r"\\(?:nonumber|notag)\b", " ", cleaned_ln)
+            cleaned_ln = re.sub(r"(?<!\\)&", " ", cleaned_ln)
+            cleaned_ln = _normalize_tex_math_fragment(cleaned_ln)
+            cleaned_ln = re.sub(r"\s+", " ", cleaned_ln).strip()
+            if not cleaned_ln:
+                continue
+            if tag_m is not None or (not has_nonumber and not eq_disabled):
+                if tag_m is not None:
+                    eq_num = _normalize_display_id_prefix(tag_m.group(1).strip().strip("()"))
+                else:
+                    eq_counter[0] += 1
+                    eq_num = f"{eq_prefix}{eq_counter[0]}"
+                for lbl in ln_labels:
+                    label_map[lbl] = ("Equation", eq_num)
+                out_lines.append(f"{cleaned_ln} ({eq_num})")
+            else:
+                out_lines.append(cleaned_ln)
+        return ("\n\n" + "\n\n".join(out_lines) + "\n\n") if out_lines else "\n"
+
+    def _unwrap_captions(
+        seg: str,
+        auto_kind: str | None = None,
+        counter: list[int] | None = None,
+        num_prefix: str = "",
+    ) -> tuple[str, list[str]]:
         cur = seg
+        resolved_nums: list[str] = []
         for _ in range(64):
-            span = _find_tex_command_span(cur, ("caption",))
+            span = _find_tex_command_span_ex(cur, ("caption",))
             if span is None:
                 break
-            s_idx, e_idx, inner = span
-            probe = _clean_tex_inline(re.sub(r"\\label(?:\[[^\]]*\])*\{[^}]*\}", " ", inner))
-            already_labeled = bool(
-                re.match(r"^(?:\*\*|__)?(?:Table|Tab\.|Figure|Fig\.|Figs\.)\s+S?\d+", probe, re.IGNORECASE)
+            s_idx, e_idx, inner, is_starred = span
+            cap_labels = [
+                lm.group(1).strip()
+                for lm in re.finditer(r"\\label(?:\[[^\]]*\])*\{([^}]+)\}", inner)
+                if lm.group(1).strip()
+            ]
+            inner_no_lbl = re.sub(r"\\label(?:\[[^\]]*\])*\{[^}]*\}", " ", inner)
+            if is_starred:
+                cur = cur[:s_idx] + f"\n\n{inner_no_lbl.strip()}\n\n" + cur[e_idx:]
+                continue
+            probe = _clean_tex_inline(inner_no_lbl)
+            exp_m = re.match(
+                rf"^(?:\*\*|__)?(?:Table|Tab\.|Figure|Fig\.|Figs\.)\s+({DISPLAY_ID_TOKEN})\b",
+                probe,
+                re.IGNORECASE,
             )
-            if auto_kind is not None and counter is not None and inner.strip():
+            resolved_num: str | None = None
+            if exp_m:
+                resolved_num = _normalize_display_id_prefix(exp_m.group(1))
+                if counter is not None and not num_prefix and resolved_num.isdigit():
+                    counter[0] = max(counter[0], int(resolved_num))
+                inner_out = inner_no_lbl
+            elif auto_kind is not None and counter is not None and inner_no_lbl.strip():
                 counter[0] += 1
-                if not already_labeled:
-                    inner = f"{auto_kind} {counter[0]}: {inner.lstrip()}"
-            cur = cur[:s_idx] + f"\n\n{inner}\n\n" + cur[e_idx:]
-        return cur
+                resolved_num = f"{num_prefix}{counter[0]}"
+                inner_out = f"{auto_kind} {resolved_num}: {inner_no_lbl.lstrip()}"
+            else:
+                inner_out = inner_no_lbl
+
+            if auto_kind is not None and resolved_num is not None:
+                resolved_nums.append(resolved_num)
+                for lbl in cap_labels:
+                    label_map[lbl] = (auto_kind, resolved_num)
+            cur = cur[:s_idx] + f"\n\n{inner_out}\n\n" + cur[e_idx:]
+        return cur, resolved_nums
+
+    in_appendix = [False]
+    app_sec_counter = [0]
+    active_appendix_sec = [""]
+    latex_table_bindings: dict[int, str] = {}
+    unnumbered_latex_tables: set[int] = set()
+
+    def _process_float_env(env_nm: str, env_body: str) -> str:
+        kind_key = "table" if env_nm.startswith("table") else "figure"
+        auto_kind = "Table" if kind_key == "table" else "Figure"
+        use_counter = None if disabled_by_kind[kind_key][0] else counters_by_kind[kind_key]
+        use_prefix = prefixes_by_kind[kind_key][0]
+
+        env_body = re.sub(
+            r"\\begin\{(equation\*?|align\*?|gather\*?)\}(.*?)\\end\{\1\}",
+            lambda mm: _process_math_env(mm.group(1), mm.group(2)),
+            env_body,
+            flags=re.DOTALL,
+        )
+
+        subfloats: list[str] = []
+
+        def _capture_subfloat(sm: re.Match[str]) -> str:
+            subfloats.append(sm.group(2))
+            return f"\n<<LATEX_SUBFLOAT_{len(subfloats) - 1}>>\n"
+
+        env_body = re.sub(
+            r"\\begin\{(subfigure|subtable)\*?\}(?:\[[^\]]*\])*(?:\{[^{}]*\})?(.*?)\\end\{\1\*?\}",
+            _capture_subfloat,
+            env_body,
+            flags=re.DOTALL,
+        )
+        env_body = re.sub(r"\\begin\{minipage\}(?:\[[^\]]*\])*\{[^{}]*\}", r"\\begin{minipage}", env_body)
+
+        env_body, resolved_nums = _unwrap_captions(
+            env_body,
+            auto_kind=auto_kind,
+            counter=use_counter,
+            num_prefix=use_prefix,
+        )
+        parsed_subfloats: list[tuple[str, str, list[str]]] = []
+        for raw_sub in subfloats:
+            sub_cur = raw_sub
+            sub_unstarred_caps: list[str] = []
+            for _ in range(16):
+                sc_span = _find_tex_command_span_ex(sub_cur, ("caption", "subcaption"))
+                if sc_span is None:
+                    break
+                scs, sce, sc_inner, sc_starred = sc_span
+                sc_no_lbl = re.sub(r"\\label(?:\[[^\]]*\])*\{[^}]*\}", " ", sc_inner).strip()
+                if sc_starred:
+                    sub_cur = sub_cur[:scs] + (f" {sc_no_lbl} " if sc_no_lbl else " ") + sub_cur[sce:]
+                else:
+                    sub_unstarred_caps.append(sc_no_lbl)
+                    sub_cur = sub_cur[:scs] + " " + sub_cur[sce:]
+            parsed_subfloats.append((raw_sub, sub_cur, sub_unstarred_caps))
+
+        has_numbered_subfloat = any(bool(unstarred_caps) for _, _, unstarred_caps in parsed_subfloats)
+        if not resolved_nums and subfloats and has_numbered_subfloat and use_counter is not None:
+            use_counter[0] += 1
+            resolved_nums = [f"{use_prefix}{use_counter[0]}"]
+
+        target_num = resolved_nums[-1] if resolved_nums else None
+        sub_panel_captions: list[str] = []
+        numbered_sub_idx = 0
+        for sub_idx, (raw_sub, sub_cur, sub_unstarred_caps) in enumerate(parsed_subfloats):
+            if sub_unstarred_caps:
+                numbered_sub_idx += 1
+                sub_letter = _to_alpha(numbered_sub_idx).lower()
+                for slm in re.finditer(r"\\label(?:\[[^\]]*\])*\{([^}]+)\}", raw_sub):
+                    slbl = slm.group(1).strip()
+                    if slbl and target_num is not None:
+                        label_map[slbl] = (auto_kind, f"{target_num}{sub_letter}")
+                for sc_txt in sub_unstarred_caps:
+                    if sc_txt:
+                        sub_panel_captions.append(f"({sub_letter}) {sc_txt}")
+            sub_cur = re.sub(r"\\label(?:\[[^\]]*\])*\{[^}]*\}", " ", sub_cur)
+            env_body = env_body.replace(f"<<LATEX_SUBFLOAT_{sub_idx}>>", sub_cur)
+
+        if sub_panel_captions and target_num is not None:
+            joined_panels = "; ".join(sub_panel_captions)
+            cap_pat = re.compile(
+                rf"((?:Table|Tab\.|Figure|Fig\.|Figs\.)\s+{re.escape(target_num)}\b[^\n]*)",
+                re.IGNORECASE,
+            )
+            if cap_pat.search(env_body):
+                env_body = cap_pat.sub(lambda cm: f"{cm.group(1).rstrip()} {joined_panels}", env_body, count=1)
+            else:
+                env_body = f"\n\n{auto_kind} {target_num}: {joined_panels}\n\n" + env_body
+
+        if target_num is not None:
+            for lm in re.finditer(r"\\label(?:\[[^\]]*\])*\{([^}]+)\}", env_body):
+                lbl = lm.group(1).strip()
+                if lbl and lbl not in label_map:
+                    label_map[lbl] = (auto_kind, target_num)
+        if auto_kind == "Table":
+            tbl_phs = [int(tm.group(1)) for tm in re.finditer(r"<<LATEX_TABLE_(\d+)>>", env_body)]
+            if target_num is not None and tbl_phs:
+                latex_table_bindings[tbl_phs[0]] = f"Table {target_num}"
+                for extra_ph in tbl_phs[1:]:
+                    unnumbered_latex_tables.add(extra_ph)
+            else:
+                for ph_idx in tbl_phs:
+                    unnumbered_latex_tables.add(ph_idx)
+        env_body = re.sub(r"\\label(?:\[[^\]]*\])*\{[^}]*\}", " ", env_body)
+        return f"\\begin{{{env_nm}}}{env_body}\\end{{{env_nm}}}"
+
+    seq_doc_re = re.compile(
+        r"(?P<app>\\appendix\b)"
+        r"|(?P<sec>\\section(?P<sec_star>\*?)(?:\s*\[[^\]]*\])?\s*\{(?P<sec_title>[^{}]*(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}[^{}]*)*)\})"
+        r"|\\setcounter\s*\{(?P<sc_name>table|figure|equation)\}\s*\{(?P<sc_val>-?\d+)\}"
+        r"|\\(?:numberwithin|counterwithin)\*?\s*\{(?P<nw_name>table|figure|equation)\}\s*\{section\}"
+        r"|\\renewcommand\*?\s*\{\\the(?P<rc_name>table|figure|equation)\}\s*\{(?P<rc_rhs>(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}"
+        r"|\\begin\{(?P<math_env>equation\*?|align\*?|gather\*?)\}(?P<math_body>.*?)\\end\{(?P=math_env)\}"
+        r"|\\begin\{(?P<fl_env>table\*?|figure\*?)\}(?P<fl_body>.*?)\\end\{(?P=fl_env)\}",
+        flags=re.DOTALL,
+    )
+
+    def _seq_doc_repl(m: re.Match[str]) -> str:
+        if m.group("app") is not None:
+            in_appendix[0] = True
+            app_sec_counter[0] = 0
+            active_appendix_sec[0] = "A"
+            for k in ("table", "figure", "equation"):
+                counters_by_kind[k][0] = 0
+                rk = raw_rhs_by_kind[k]
+                if rk is not None and ("\\thesection" in rk or "\\Alph" in rk):
+                    prefixes_by_kind[k][0], disabled_by_kind[k][0] = _parse_thecounter_rhs(rk, active_appendix_sec[0])
+                elif not prefixes_by_kind[k][0]:
+                    prefixes_by_kind[k][0] = active_appendix_sec[0]
+                    disabled_by_kind[k][0] = False
+            return m.group(0)
+        if m.group("sec") is not None:
+            if in_appendix[0] and not m.group("sec_star"):
+                prev_sec = active_appendix_sec[0]
+                app_sec_counter[0] += 1
+                active_appendix_sec[0] = _to_alpha(app_sec_counter[0])
+                sec_advanced = app_sec_counter[0] > 1 and active_appendix_sec[0] != prev_sec
+                for k in ("table", "figure", "equation"):
+                    rk = raw_rhs_by_kind[k]
+                    if rk is not None:
+                        if "\\thesection" in rk or "\\Alph{section}" in rk:
+                            prefixes_by_kind[k][0], disabled_by_kind[k][0] = _parse_thecounter_rhs(rk, active_appendix_sec[0])
+                            if sec_advanced:
+                                counters_by_kind[k][0] = 0
+                    else:
+                        prefixes_by_kind[k][0] = active_appendix_sec[0]
+                        if sec_advanced:
+                            counters_by_kind[k][0] = 0
+            return m.group(0)
+        if m.group("sc_name") is not None:
+            counters_by_kind[m.group("sc_name")][0] = int(m.group("sc_val"))
+            return " "
+        if m.group("nw_name") is not None:
+            nw_k = m.group("nw_name")
+            raw_rhs_by_kind[nw_k] = rf"\thesection.\arabic{{{nw_k}}}"
+            pref_v, dis_v = _parse_thecounter_rhs(raw_rhs_by_kind[nw_k] or "", active_appendix_sec[0])
+            prefixes_by_kind[nw_k][0], disabled_by_kind[nw_k][0] = pref_v, dis_v
+            return " "
+        if m.group("rc_name") is not None:
+            rc_name = m.group("rc_name")
+            rc_rhs = m.group("rc_rhs")
+            raw_rhs_by_kind[rc_name] = rc_rhs
+            pref_v, dis_v = _parse_thecounter_rhs(rc_rhs, active_appendix_sec[0])
+            prefixes_by_kind[rc_name][0], disabled_by_kind[rc_name][0] = pref_v, dis_v
+            return " "
+        if m.group("math_env") is not None:
+            return _process_math_env(m.group("math_env"), m.group("math_body"))
+        return _process_float_env(m.group("fl_env"), m.group("fl_body"))
+
+    body = seq_doc_re.sub(_seq_doc_repl, body)
+    body, _ = _unwrap_captions(body)
 
     app_split = re.search(r"\\appendix\b", body)
     pre_app = body[:app_split.start()] if app_split else body
     post_app = body[app_split.start():] if app_split else ""
-    tbl_counter = [0]
-    fig_counter = [0]
 
-    def _float_env_repl(m: re.Match[str]) -> str:
-        env_nm = m.group(1)
-        env_body = m.group(2)
-        if env_nm.startswith("table") and not has_custom_table_num:
-            env_body = _unwrap_captions(env_body, auto_kind="Table", counter=tbl_counter)
-        elif env_nm.startswith("figure") and not has_custom_fig_num:
-            env_body = _unwrap_captions(env_body, auto_kind="Figure", counter=fig_counter)
-        else:
-            env_body = _unwrap_captions(env_body)
-        return f"\\begin{{{env_nm}}}{env_body}\\end{{{env_nm}}}"
-
-    pre_app = re.sub(
-        r"\\begin\{(table\*?|figure\*?)\}(.*?)\\end\{\1\}",
-        _float_env_repl,
-        pre_app,
+    sec_heading_re = re.compile(
+        r"\\(?P<cmd>section|subsection|subsubsection|paragraph)(?P<star>\*?)(?:\s*\[[^\]]*\])?"
+        r"\s*\{(?P<title>[^{}]*(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}[^{}]*)*)\}"
+        r"(?P<trailing_labels>(?:\s*\\label(?:\[[^\]]*\])*\{[^}]+\})*)",
         flags=re.DOTALL,
     )
-    body = _unwrap_captions(pre_app) + (_unwrap_captions(post_app) if post_app else "")
+    sec_hashes = {"section": "#", "subsection": "##", "subsubsection": "###", "paragraph": "####"}
 
-    sec_map = {"section": "#", "subsection": "##", "subsubsection": "###", "paragraph": "####"}
-    for cmd, hashes in sec_map.items():
-        body = re.sub(
-            rf"\\{cmd}\*?(?:\[[^\]]*\])?\{{([^{{}}]*(?:\{{[^{{}}]*\}}[^{{}}]*)*)\}}",
-            lambda m, h=hashes: f"\n\n{h} {re.sub(r'\\s+', ' ', m.group(1)).strip()}\n\n",
-            body,
-        )
+    def _unwrap_sec_title_probe(raw_s: str) -> str:
+        probe_s = raw_s
+        for _ in range(6):
+            nxt_s = re.sub(r"\\(?:textbf|textit|emph|textrm|texttt|text)\{([^{}]*)\}", r"\1", probe_s)
+            if nxt_s == probe_s:
+                break
+            probe_s = nxt_s
+        return probe_s.strip()
+
+    def _convert_tex_sections(seg: str, is_appendix: bool) -> str:
+        counters = [0, 0, 0]
+
+        def _sec_repl(m: re.Match[str]) -> str:
+            cmd = m.group("cmd")
+            starred = bool(m.group("star"))
+            raw_title = m.group("title")
+            trailing = m.group("trailing_labels") or ""
+            sec_labels = [
+                lm.group(1).strip()
+                for lm in re.finditer(r"\\label(?:\[[^\]]*\])*\{([^}]+)\}", raw_title + " " + trailing)
+                if lm.group(1).strip()
+            ]
+            clean_title = re.sub(r"\\label(?:\[[^\]]*\])*\{[^}]*\}", " ", raw_title)
+            clean_title = re.sub(r"\s+", " ", clean_title).strip()
+            title_probe = _unwrap_sec_title_probe(clean_title)
+            if not starred and cmd in {"section", "subsection", "subsubsection"}:
+                if cmd == "section":
+                    counters[0] += 1
+                    counters[1] = 0
+                    counters[2] = 0
+                    sec_num = _to_alpha(counters[0]) if is_appendix else str(counters[0])
+                elif cmd == "subsection":
+                    if counters[0] == 0:
+                        counters[0] = 1
+                    counters[1] += 1
+                    counters[2] = 0
+                    top = _to_alpha(counters[0]) if is_appendix else str(counters[0])
+                    sec_num = f"{top}.{counters[1]}"
+                else:
+                    if counters[0] == 0:
+                        counters[0] = 1
+                    if counters[1] == 0:
+                        counters[1] = 1
+                    counters[2] += 1
+                    top = _to_alpha(counters[0]) if is_appendix else str(counters[0])
+                    sec_num = f"{top}.{counters[1]}.{counters[2]}"
+                for lbl in sec_labels:
+                    label_map.setdefault(lbl, ("Section", sec_num))
+                if (
+                    is_appendix
+                    and cmd == "section"
+                    and not RESUMABLE_BACK_SECTION_RE.match(title_probe)
+                    and not EXCLUDED_BACK_MATTER_RE.match(title_probe)
+                ):
+                    return f"\n\n# Appendix {sec_num}: {clean_title}\n\n"
+            elif (
+                starred
+                and is_appendix
+                and cmd == "section"
+                and clean_title
+                and not RESUMABLE_BACK_SECTION_RE.match(title_probe)
+                and not EXCLUDED_BACK_MATTER_RE.match(title_probe)
+            ):
+                return f"\n\n# Appendix: {clean_title}\n\n"
+            return f"\n\n{sec_hashes[cmd]} {clean_title}\n\n"
+
+        return sec_heading_re.sub(_sec_repl, seg)
+
+    body = _convert_tex_sections(pre_app, False) + (_convert_tex_sections(post_app, True) if post_app else "")
     body = re.sub(r"\\label(?:\[[^\]]*\])*\{[^}]*\}", " ", body)
-    body = re.sub(r"\\(?:ref|eqref|autoref|pageref|cite[a-zA-Z*]*)(?:\[[^\]]*\])*\{([^}]*)\}", r"(\1)", body)
+    body = re.sub(r"\\setcounter\{[^{}]*\}\{[^{}]*\}", " ", body)
+    body = re.sub(r"\\(?:re)?newcommand\*?\s*\{[^{}]*\}(?:\[[^\]]*\])*\s*\{(?:[^{}]|\{[^{}]*\})*\}", " ", body)
+    body = re.sub(r"\\begin\{minipage\}(?:\[[^\]]*\])*\{[^{}]*\}", r"\\begin{minipage}", body)
+
+    # Resolve \ref, \autoref, and \eqref against label_map before generic fallback
+    def _paren_eq_ref_repl(m: re.Match[str]) -> str:
+        pref = m.group(1)
+        key = m.group(2).strip()
+        if key in label_map:
+            _, num = label_map[key]
+            return f"{pref} ({num})"
+        return f"{pref} ({key})"
+
+    body = re.sub(
+        r"\b(Equations?|Eqs?\.)\s*\(\s*\\(?:eqref|ref|autoref)\*?(?:\[[^\]]*\])*\{([^}]+)\}\s*\)",
+        _paren_eq_ref_repl,
+        body,
+        flags=re.IGNORECASE,
+    )
+
+    def _ref_repl(m: re.Match[str]) -> str:
+        prefix = m.group("prefix")
+        cmd = m.group("cmd").lower()
+        raw_key = m.group("key").strip()
+        keys = [k.strip() for k in raw_key.split(",") if k.strip()] if cmd == "cref" else [raw_key]
+        rendered_parts: list[str] = []
+        for idx_k, key in enumerate(keys):
+            use_pref = prefix if idx_k == 0 else None
+            if key not in label_map:
+                rendered_parts.append(f"{use_pref} ({key})" if use_pref else f"({key})")
+                continue
+            kind, num = label_map[key]
+            if cmd == "eqref":
+                if use_pref and use_pref.lower().startswith("eq"):
+                    rendered_parts.append(f"{use_pref} ({num})")
+                elif use_pref:
+                    rendered_parts.append(f"{use_pref} Equation ({num})")
+                else:
+                    rendered_parts.append(f"Equation ({num})")
+            elif use_pref:
+                pref_low = use_pref.lower()
+                if kind == "Equation" and pref_low.startswith("eq"):
+                    rendered_parts.append(f"{use_pref} ({num})")
+                elif cmd in {"autoref", "cref"} and pref_low == "appendix" and kind in {"Equation", "Table", "Figure"}:
+                    rendered_parts.append(f"{use_pref} Equation ({num})" if kind == "Equation" else f"{use_pref} {kind} {num}")
+                else:
+                    rendered_parts.append(f"{use_pref} {num}")
+            else:
+                rendered_parts.append(f"Equation ({num})" if kind == "Equation" else f"{kind} {num}")
+        return ", ".join(rendered_parts)
+
+    body = re.sub(
+        r"(?:(?P<prefix>\b(?:Tables?|Tabs?\.|Figures?|Figs?\.|Equations?|Eqs?\.|Sections?|Secs?\.|Subsections?|Appendix))\s+)?"
+        r"\\(?P<cmd>autoref|eqref|cref|ref)\*?(?:\[[^\]]*\])*\{(?P<key>[^}]+)\}",
+        _ref_repl,
+        body,
+        flags=re.IGNORECASE,
+    )
+    body = re.sub(r"\\(?:pageref\*?|cite[a-zA-Z*]*)(?:\[[^\]]*\])*\{([^}]*)\}", r"(\1)", body)
     unwrap_re = re.compile(r"\\(?:textbf|textit|emph|textrm|texttt|text)\{([^{}]*)\}")
     for _ in range(6):
         nxt_body = unwrap_re.sub(r"\1", body)
         if nxt_body == body:
             break
         body = nxt_body
-    body = re.sub(r"\$([^$]+)\$", r"\1", body)
+    body = re.sub(r"\$([^$]+)\$", lambda im: _normalize_tex_math_fragment(im.group(1)), body)
     body = body.replace(r"\%", "%").replace(r"\$", "$").replace(r"\&", "&").replace("---", "—").replace("--", "–")
     body = re.sub(r"\\(?:begin|end)\{[^}]+\}(?:\[[^\]]*\])?", "\n", body)
     body = re.sub(r"\\[a-zA-Z]+\*?(?:\[[^\]]*\])?", " ", body)
@@ -767,7 +1903,12 @@ def extract_from_tex(path: Path, raw_text: str | None = None) -> tuple[list[dict
     if extracted_title:
         body = extracted_title + "\n\n" + body
 
-    blocks, md_stats = extract_from_markdown(body, pre_extracted_tables=tables_captured)
+    blocks, md_stats = extract_from_markdown(
+        body,
+        pre_extracted_tables=tables_captured,
+        pre_bound_table_keys=latex_table_bindings,
+        unnumbered_table_indices=unnumbered_latex_tables,
+    )
     stats["table_count"] = md_stats["table_count"]
     stats["skipped_reference_blocks"] += md_stats["skipped_reference_blocks"]
     return blocks, stats
@@ -776,6 +1917,8 @@ def extract_from_tex(path: Path, raw_text: str | None = None) -> tuple[list[dict
 def extract_from_markdown(
     text: str,
     pre_extracted_tables: list[list[list[str]]] | None = None,
+    pre_bound_table_keys: dict[int, str] | None = None,
+    unnumbered_table_indices: set[int] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     stats: dict[str, int] = {"omath_count": len(re.findall(r"\$[^$\n]+\$", text)), "table_count": 0, "skipped_reference_blocks": 0}
     blocks: list[dict[str, Any]] = []
@@ -900,21 +2043,25 @@ def extract_from_markdown(
         if m_placeholder and pre_extracted_tables is not None:
             if in_excluded_back_matter:
                 continue
-            rows = pre_extracted_tables[int(m_placeholder.group(1))]
+            ph_idx = int(m_placeholder.group(1))
+            rows = pre_extracted_tables[ph_idx]
             stats["table_count"] += 1
-            blocks.append(
-                {
-                    "id": f"T{stats['table_count']:02d}",
-                    "index": idx,
-                    "kind": "table",
-                    "style": "Table",
-                    "style_id": "Table",
-                    "is_heading": False,
-                    "heading_level": None,
-                    "rows": rows,
-                    "text": "\n".join(" | ".join(r) for r in rows),
-                }
-            )
+            tbl_block: dict[str, Any] = {
+                "id": f"T{stats['table_count']:02d}",
+                "index": idx,
+                "kind": "table",
+                "style": "Table",
+                "style_id": "Table",
+                "is_heading": False,
+                "heading_level": None,
+                "rows": rows,
+                "text": "\n".join(" | ".join(r) for r in rows),
+            }
+            if pre_bound_table_keys and ph_idx in pre_bound_table_keys:
+                tbl_block["pre_bound_display_key"] = pre_bound_table_keys[ph_idx]
+            elif unnumbered_table_indices and ph_idx in unnumbered_table_indices:
+                tbl_block["unnumbered_float_table"] = True
+            blocks.append(tbl_block)
             idx += 1
             continue
 
@@ -1022,15 +2169,63 @@ def load_manuscript_blocks(path: Path) -> tuple[list[dict[str, Any]], str, dict[
 
 def classify_section_role(heading: str, parent_role: str = "other") -> str:
     h = heading.lower().strip()
+    h_clean = re.sub(r"^#{1,6}\s+", "", h).strip()
+    h_unnum = re.sub(
+        r"^(?:(?:section|subsection|chapter|part)\s+)?"
+        r"(?:[a-z]\d+(?:\.\d+)*\.?|[a-z](?:\.\d+)+\.?|[ivxlcdm]+\.|[a-z]\.|\d+(?:\.\d+)*\.?|\([a-z0-9]+\))\s+",
+        "",
+        h_clean,
+        flags=re.IGNORECASE,
+    ).strip()
+    is_pure_displays = bool(re.match(r"^(?:tables?|figures?|figure\s+captions?)\s*:?$", h_unnum))
+
+    if parent_role != "other":
+        if parent_role == "supplement":
+            return "displays" if is_pure_displays else "supplement"
+        if parent_role == "methods":
+            return "displays" if is_pure_displays else "methods"
+        if parent_role == "introduction":
+            return "introduction"
+        if parent_role in {"displays", "abstract", "highlights"}:
+            return parent_role
+        if parent_role == "results":
+            if is_pure_displays:
+                return "displays"
+            if re.match(r"^(?:study\s+|methodological\s+)?limitations?\b|^(?:caveats?|threats?\s+to\s+(?:\w+\s+)?validity)\b", h_unnum) and "discussion" not in h_unnum:
+                return "limitations"
+            if re.match(r"^(?:overall\s+|general\s+|summary\s+and\s+)?(?:conclusions?|concluding\b)", h_unnum):
+                return "conclusion"
+            if re.match(r"^discussion\b", h_unnum):
+                return "discussion"
+            return "results"
+        if parent_role == "discussion":
+            if is_pure_displays:
+                return "displays"
+            if re.search(r"\blimitations?\b|\bcaveats?\b|\bthreats?\s+to\s+(?:\w+\s+)?validity\b", h_unnum) and not h_unnum.startswith("discussion"):
+                return "limitations"
+            if re.search(r"\b(?:conclusions?|concluding)\b", h_unnum) and not h_unnum.startswith("discussion"):
+                return "conclusion"
+            return "discussion"
+        if parent_role in {"limitations", "conclusion"}:
+            if is_pure_displays:
+                return "displays"
+            if parent_role == "limitations" and re.match(
+                r"^(?:overall\s+|general\s+|summary\s+and\s+)?(?:conclusions?|concluding\b)", h_unnum
+            ):
+                return "conclusion"
+            return parent_role
+
     if re.search(r"\b(?:highlights?|key\s+points?)\b", h):
         return "highlights"
     if re.match(r"^(?:\d+\.?\s*)?abstract\b", h):
         return "abstract"
-    if re.match(r"^(?:tables?|figures?|figure\s+captions?)\s*:?$", h):
+    if is_pure_displays:
         return "displays"
     if "limitation" in h and "discussion" not in h:
         return "limitations"
-    if any(k in h for k in ("supplement", "supporting information", "appendix")) or re.search(r"\b(?:table|figure)\s+s\d", h):
+    if any(k in h for k in ("supplement", "supporting information", "appendix")) or re.search(
+        r"\b(?:table|figure)\s+[a-z]{1,3}\d", h
+    ):
         return "supplement"
     if any(k in h for k in ("introduction", "background", "motivation", "literature review")):
         return "introduction"
@@ -1040,21 +2235,23 @@ def classify_section_role(heading: str, parent_role: str = "other") -> str:
         return "discussion"
     if any(k in h for k in ("result", "finding", "empirical evaluation", "model diagnostics")):
         return "results"
+    if "methodology" in h or re.search(r"\bmethods?\b", h):
+        return "methods"
     if any(
         k in h
         for k in (
-            "study area", "data", "measure", "method", "material", "experimental",
+            "study area", "data", "measure", "material", "experimental",
             "simulation", "estimand", "protocol", "questionnaire", "framework",
             "model", "module", "scenario",
         )
     ):
-        return parent_role if parent_role in {"results", "discussion", "supplement"} else "methods"
-    return parent_role if parent_role != "other" else "other"
+        return "methods"
+    return "other"
 
 
 def _normalize_display_key(kind: str, num: str) -> str:
     k = kind.lower().rstrip("s.")
-    n = num.upper() if num.upper().startswith("S") else num
+    n = _normalize_display_id_prefix(num)
     if k.startswith("fig"):
         return f"Figure {n}"
     if k.startswith("tab"):
@@ -1074,13 +2271,13 @@ def _load_companion_displays(companion_paths: list[Path]) -> tuple[dict[str, str
         raw = cpath.read_bytes()
         hashes[cpath.name] = sha256(raw).hexdigest()
         suf = cpath.suffix.lower()
-        stem_m = re.search(r"(table|figure|fig)[_\s-]*(s?\d+[a-z]?)", cpath.stem, re.IGNORECASE)
+        stem_m = re.search(r"(table|tab|figure|fig)[_\s-]*((?:[a-z]{1,3}\d+|\d+)[a-z]?)", cpath.stem, re.IGNORECASE)
         inferred_key = _normalize_display_key(stem_m.group(1), stem_m.group(2)) if stem_m else cpath.name
         if suf in {".csv", ".tsv"}:
             delim = "\t" if suf == ".tsv" else ","
             text = raw.decode("utf-8", errors="replace")
             reader = list(csv.reader(text.splitlines(), delimiter=delim))
-            rendered = "\n".join(" | ".join(row) for row in reader[:40] if any(row))
+            rendered = "\n".join(" | ".join(row) for row in reader if any(row))
             slices[inferred_key] = f"[Companion {cpath.name}]\n{rendered}"
         else:
             c_blocks, c_digest, _ = load_manuscript_blocks(cpath)
@@ -1109,7 +2306,9 @@ def _load_companion_displays(companion_paths: list[Path]) -> tuple[dict[str, str
                         if dkey not in slices:
                             slices[dkey] = f"[{cpath.name} {b['id']}] {b['text']}"
             if inferred_key not in slices and c_blocks:
-                joined = "\n".join(f"[{b['id']}] {b['text']}" for b in c_blocks[:20])
+                joined = "\n".join(f"[{b['id']}] {b['text']}" for b in c_blocks if not b["is_heading"])
+                if not joined:
+                    joined = "\n".join(f"[{b['id']}] {b['text']}" for b in c_blocks)
                 slices[inferred_key] = f"[Companion {cpath.name}]\n{joined}"
     return slices, hashes
 
@@ -1159,15 +2358,305 @@ CI_LABEL_RE = re.compile(
     re.IGNORECASE,
 )
 
+EMPIRICAL_COUNT_NOUN_RE = re.compile(r"\b" + EMPIRICAL_COUNT_NOUN_BODY, re.IGNORECASE)
+POST_YEAR_COUNT_LOOKAHEAD_RE = re.compile(
+    r"^\s+(?:"
+    r"(?:out\s+)?of\s+(?:(?:the|all|our|their|these|those)\s+)?(?:\d[\d,]*\s+)?(?:[A-Za-z0-9_/-]+\s+){0,2}"
+    + EMPIRICAL_COUNT_NOUN_BODY
+    + r"|(?:(?!(?:across|among|between|within|for|from|with|under|after|before|where|when|while"
+    r"|and|or|by|at|in|on|to|of|the|our|their|these|those|this|that"
+    r"|was|were|is|are|had|has|have|showed|rose|fell)\b)(?![0-9]+\b)[A-Za-z0-9_/-]+\s+){0,3}"
+    + EMPIRICAL_COUNT_NOUN_BODY
+    + r")",
+    re.IGNORECASE,
+)
+ISO_DATE_RE = re.compile(r"\b(?:19|20)\d{2}-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?\b")
+MONTH_YEAR_RE = re.compile(
+    r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?"
+    r"|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+"
+    r"(?:(?:[0-2]?\d|3[01])(?:st|nd|rd|th)?,?\s+)?(?:19|20)\d{2}\b"
+    r"|\b(?:[0-2]?\d|3[01])\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?"
+    r"|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?,?\s+(?:19|20)\d{2}\b",
+    re.IGNORECASE,
+)
+QUARTER_FISCAL_YEAR_RE = re.compile(r"\b(?:[1-4]Q|Q[1-4]|FY|CY|AY)\s*[-/]?\s*(?:19|20)\d{2}\b", re.IGNORECASE)
+PAREN_CITE_SPAN_RE = re.compile(r"\([^()]{3,180}\)|\[[^\[\]]{3,180}\]")
+_NON_AUTHOR_HEAD_STOPLIST = (
+    r"(?:"
+    r"(?:Table|Tables|Tab|Figure|Figures|Fig|Figs|Section|Sec|Equation|Eq|Model|Study|Wave|Stage|Step"
+    r"|Tier|Panel|Sample|Total|Mean|Median|Baseline|Control|Treatment|Group|Cohort|CI|CrI|SD|SE|IQR"
+    r"|Range|Interval|Bounds|Min|Max|Peak|Threshold|Cutoff|Urban|Rural|Scenario|Case|Cases|Count|Counts"
+    r"|Size|Value|Values|Score|Scores)\b"
+    r"|" + EMPIRICAL_COUNT_NOUN_BODY
+    + r")"
+)
+PAREN_AUTHOR_YEAR_CHECK_RE = re.compile(
+    r"\b(?!(?i:" + _NON_AUTHOR_HEAD_STOPLIST + r"))"
+    r"[A-Z][A-Za-z'’.-]{1,}(?:[^0-9:=<>±≤≥%~≈]{0,45}?)(?:19|20)\d{2}[a-z]?\b"
+)
+NARRATIVE_CITE_RE = re.compile(
+    r"\b(?!(?i:" + _NON_AUTHOR_HEAD_STOPLIST + r"))"
+    r"[A-Z][A-Za-z'’.-]+(?:\s+(?!(?i:" + _NON_AUTHOR_HEAD_STOPLIST + r"))(?:et\s+al\.|(?:and|&)\s+(?!(?i:" + _NON_AUTHOR_HEAD_STOPLIST + r"))[A-Z][A-Za-z'’.-]+|[A-Z][A-Za-z'’.-]+)){0,3}"
+    r"\s*(\(\s*(?:19|20)\d{2}[a-z]?(?:\s*[,;]\s*(?:19|20)\d{2}[a-z]?)*"
+    r"(?:\s*[,:]\s*(?:pp?\.\s*)?\d+(?:\s*[–\u2012-]\s*\d+)?)?\s*\))"
+)
+YEAR_RANGE_CAND_RE = re.compile(r"\b((?:19|20)\d{2})\s*[–\u2012-]\s*((?:19|20)\d{2})\b")
+YEAR_RANGE_TEMPORAL_CUE_RE = re.compile(
+    r"\b(?:in|over|during|across|from|between|throughout|period|years?|waves?"
+    r"|seasons?|decades?|historical|panel|survey(?:ed)?|spanning|calendar)\b",
+    re.IGNORECASE,
+)
+YEAR_RANGE_EXPLICIT_TEMPORAL_RE = re.compile(
+    r"\b(?:during|throughout|period|years?|waves?|seasons?|decades?|historical|panel|survey(?:ed)?|spanning|calendar)\b",
+    re.IGNORECASE,
+)
+_PRE_RANGE_ADVERBS = (
+    r"(?:\s+(?:approximately|roughly|nearly|about|around|almost|well|mostly|largely"
+    r"|generally|typically|consistently|somewhere|anywhere|everywhere|strictly|just|only"
+    r"|far|right|even|sharply|substantially|significantly|markedly|slightly|modestly"
+    r"|rapidly|steadily|gradually|considerably|dramatically|marginally|moderately"
+    r"|narrowly|widely|broadly|closely|tightly|entirely|wholly|purely|merely"
+    r"|ca\.?|approx\.?))*"
+)
+_HEADING_COLON_PREFIX_RE = re.compile(
+    r"\b(?:RQ\d*|SQ\d*|H\d+|(?:Hypothesis|Hypotheses)\s*\d*|Propositions?\s*\d*|Notes?\s*\d*|Summary|Abstract"
+    r"|Highlights?(?:/KeyPoints?)?|Key\s*Points?|Gaps?|Locked\s+RQ/Goal|Supplement(?:ary)?"
+    r"|Introduction|Background|Methods?|Results?|Discussion|Limitations?|Conclusions?"
+    r"|(?:Figures?|Figs?\.?|Tables?|Tabs?\.?|Sections?|Secs?\.?|Subsections?|Chapters?|Equations?|Eqs?\.?|Panels?|Appendix|Appendices)"
+    r"(?:\s*\(?[A-Za-z]{0,3}\d*(?:\.\d+)*[A-Za-z]?\)?(?:\s*(?:,|and|or|[–\u2012-])\s*\(?[A-Za-z]{0,3}\d+(?:\.\d+)*[A-Za-z]?\)?)*)?"
+    r"|(?:Study|Studies|Waves?|Steps?|Pass(?:es)?|Stages?|Tiers?|Models?|Experiments?|Exps?\.?|Groups?|Cohorts?|Conditions?|Scenarios?|Clusters?|Arms?|Findings?)"
+    r"(?:\s*\d+[A-Za-z]?(?:\s*(?:,|and|or|[–\u2012-])\s*\d+[A-Za-z]?)*)?)\s*:"
+    + _PRE_RANGE_ADVERBS
+    + r"\s*$",
+    re.IGNORECASE,
+)
+_YEAR_RANGE_VERB_BODY = (
+    r"(?:was|were|is|are|fell|rose|dropped|increased|decreased|declined|lay|lies|spanned"
+    r"|varied|varies|varying|reached|averaged|totaled|equaled|peaked|remained|held|stayed"
+    r"|stood|hovered|fluctuated)"
+)
+YEAR_RANGE_PRE_EXPLICIT_STAT_RE = re.compile(
+    r"(?:\b(?:rang(?:e|ed|es|ing)|bound(?:s|ed)?|intervals?|CIs?|CrIs?|IQRs?|SDs?|SEs?"
+    r"|Min|Max|Mean|Median)\b(?:\s*[:=±]|\s+" + _YEAR_RANGE_VERB_BODY + r"\b)?"
+    r"|\b(?:Counts?|Values?|Scores?|Estimates?)\b\s*[:=±]"
+    r"|[=±])"
+    + _PRE_RANGE_ADVERBS
+    + r"\s*$",
+    re.IGNORECASE,
+)
+YEAR_RANGE_PRE_VERB_RE = re.compile(
+    r"\b" + _YEAR_RANGE_VERB_BODY + r"\b"
+    + _PRE_RANGE_ADVERBS
+    + r"\s*$",
+    re.IGNORECASE,
+)
+YEAR_RANGE_POST_EMPIRICAL_RE = re.compile(
+    r"^\s*(?:ranges?|intervals?|bounds?|CIs?|CrIs?|IQRs?|confidence\s+intervals?|credible\s+intervals?"
+    r"|m(?:\^?[23]|[²³])?(?:/s)?|cfs|cms|mm|cm|km(?:\^?2|²)?|ha"
+    r"|kg|mg(?:/L)?|g/L|ppm|ppb|MW|kW|GW|Hz|kHz|MHz|ms|ns|bps|pts?|points?|USD|EUR)\b",
+    re.IGNORECASE,
+)
+YEAR_RANGE_STAT_BLOCKER_RE = re.compile(
+    r"(?:\b(?:Ranges?|ranged|ranging|Intervals?|Bounds?|bounded|CIs?|CrIs?|IQRs?|SDs?|SEs?"
+    r"|Min|Max|Mean|Median|Counts?|Values?|Scores?"
+    r"|was|were|is|are|had|has|have|reached|averaged|totaled|equaled|held|remained|showed|rose|fell)\b"
+    r"|[:=<>±≤≥%~≈.,;!?)|\]]|\d)",
+    re.IGNORECASE,
+)
+TEMPORAL_PREP_YEAR_RE = re.compile(
+    r"\b(?:in|during|since|until|through|year|years|surveyed\s+in|collected\s+in|published\s+in"
+    r"|conducted\s+in|enacted\s+in|launched\s+in|from\s+year|circa|ca\.)\s+((?:19|20)\d{2})\b",
+    re.IGNORECASE,
+)
+
+
+def strip_citation_and_calendar_years(text: str) -> str:
+    """Mask identifiable citation and calendar years with equal-length spaces while preserving empirical counts."""
+    if not text:
+        return text
+    cur = ISO_DATE_RE.sub(lambda m: " " * len(m.group(0)), text)
+    cur = MONTH_YEAR_RE.sub(lambda m: " " * len(m.group(0)), cur)
+    cur = QUARTER_FISCAL_YEAR_RE.sub(lambda m: " " * len(m.group(0)), cur)
+
+    def _mask_paren_cite(m: re.Match[str]) -> str:
+        span = m.group(0)
+        inner = span[1:-1]
+        if re.search(r"[=<>±≤≥%~≈]", inner):
+            return span
+        if re.search(r":\s*[+−-]?(?:19|20)\d{2}\b", inner):
+            return span
+        if re.search(r"\b[A-Za-z][A-Za-z0-9_-]*\s+(?:19|20)\d{2}\s*,\s*[A-Za-z][A-Za-z0-9_-]*\s+(?:19|20)\d{2}\b", inner):
+            return span
+        if not PAREN_AUTHOR_YEAR_CHECK_RE.search(inner):
+            return span
+        inner_chars = list(inner)
+        for ym in re.finditer(r"\b(?:19|20)\d{2}[a-z]?(?:\s*[–\u2012-]\s*(?:19|20)\d{2}[a-z]?)?\b", inner):
+            if re.search(r"\d\s*[–\u2012-]\s*$", inner[:ym.start()]) or re.match(r"^\s*[–\u2012-]\s*\d", inner[ym.end():]):
+                continue
+            clause_start = inner.rfind(";", 0, ym.start()) + 1
+            if POST_YEAR_COUNT_LOOKAHEAD_RE.search(inner[ym.end():ym.end() + 50]):
+                continue
+            if re.search(r"\b" + EMPIRICAL_COUNT_NOUN_BODY + r"\s*(?:[:=]\s*)?$", inner[clause_start:ym.start()], re.IGNORECASE):
+                continue
+            if not PAREN_AUTHOR_YEAR_CHECK_RE.search(inner[clause_start:ym.end()]):
+                continue
+            inner_chars[ym.start():ym.end()] = [" "] * (ym.end() - ym.start())
+        return span[0] + "".join(inner_chars) + span[-1]
+
+    cur = PAREN_CITE_SPAN_RE.sub(_mask_paren_cite, cur)
+
+    def _mask_narrative_cite(m: re.Match[str]) -> str:
+        full = m.group(0)
+        rel_s = m.start(1) - m.start(0)
+        rel_e = m.end(1) - m.start(0)
+        if EMPIRICAL_COUNT_NOUN_RE.search(full[:rel_s]):
+            return full
+        paren = full[rel_s:rel_e]
+        return full[:rel_s] + "(" + (" " * (len(paren) - 2)) + ")" + full[rel_e:]
+
+    cur = NARRATIVE_CITE_RE.sub(_mask_narrative_cite, cur)
+
+    chars = list(cur)
+    for ym in YEAR_RANGE_CAND_RE.finditer(cur):
+        y1, y2 = int(ym.group(1)), int(ym.group(2))
+        if y1 > y2 or (y2 - y1) > 120:
+            continue
+        pre_bracket = cur[:ym.start()]
+        last_open_sq = pre_bracket.rfind("[")
+        last_close_sq = pre_bracket.rfind("]")
+        if last_open_sq > last_close_sq:
+            continue
+        post_win = cur[ym.end():ym.end() + 50]
+        if POST_YEAR_COUNT_LOOKAHEAD_RE.search(post_win) or YEAR_RANGE_POST_EMPIRICAL_RE.search(post_win):
+            continue
+        win_start = max(0, ym.start() - 48)
+        pre_win = cur[win_start:ym.start()]
+        cues = list(YEAR_RANGE_TEMPORAL_CUE_RE.finditer(pre_win))
+        if not cues:
+            continue
+        last_cue = cues[-1]
+        gap = pre_win[last_cue.end():]
+        before_cue = cur[max(0, win_start + last_cue.start() - 56):win_start + last_cue.start()]
+        before_cue_unparen = before_cue
+        for _ in range(3):
+            nxt_bc = re.sub(r"\([^()]*\)|\[[^\[\]]*\]", " ", before_cue_unparen)
+            if nxt_bc == before_cue_unparen:
+                break
+            before_cue_unparen = nxt_bc
+        before_cue_unparen = re.sub(r"\b(?:ca|approx|e\.g|i\.e|vs|cf)\.", " ", before_cue_unparen, flags=re.IGNORECASE)
+        before_cue_unparen = re.sub(
+            r"\b(Figs?|Tabs?|Secs?|Eqs?|Exps?|Notes?)\.",
+            r"\1",
+            before_cue_unparen,
+            flags=re.IGNORECASE,
+        )
+        clause_before_cue = re.split(r"[,;!?(\[]|(?<!\d)\.(?!\d)", before_cue_unparen)[-1]
+        clause_before_cue_core = re.sub(
+            r"(?:\b(?:from|in|between|over|across|the)\s+)+$",
+            "",
+            clause_before_cue,
+            flags=re.IGNORECASE,
+        )
+        has_explicit_stat = bool(
+            (
+                YEAR_RANGE_PRE_EXPLICIT_STAT_RE.search(clause_before_cue)
+                and not _HEADING_COLON_PREFIX_RE.search(clause_before_cue)
+            )
+            or (
+                YEAR_RANGE_PRE_EXPLICIT_STAT_RE.search(clause_before_cue_core)
+                and not _HEADING_COLON_PREFIX_RE.search(clause_before_cue_core)
+            )
+        )
+        has_pre_verb = bool(
+            YEAR_RANGE_PRE_VERB_RE.search(clause_before_cue)
+            or YEAR_RANGE_PRE_VERB_RE.search(clause_before_cue_core)
+        )
+        cue_word = last_cue.group(0)
+        if has_explicit_stat and not re.fullmatch(
+            r"(?:during|throughout|historical|years?|decades?|calendar)", cue_word, re.IGNORECASE
+        ):
+            continue
+        if has_pre_verb and re.fullmatch(r"(?:between|from|spanning)", cue_word, re.IGNORECASE):
+            continue
+        if YEAR_RANGE_STAT_BLOCKER_RE.search(gap) or EMPIRICAL_COUNT_NOUN_RE.search(gap):
+            continue
+        if len(re.findall(r"[A-Za-z-]+", gap)) > 2:
+            continue
+        chars[ym.start():ym.end()] = [" "] * (ym.end() - ym.start())
+    cur = "".join(chars)
+
+    chars = list(cur)
+    for tm in TEMPORAL_PREP_YEAR_RE.finditer(cur):
+        ys, ye = tm.start(1), tm.end(1)
+        if re.search(r"\d\s*[–\u2012-]\s*$", cur[:ys]) or re.match(r"^\s*[–\u2012-]\s*\d", cur[ye:]):
+            continue
+        if POST_YEAR_COUNT_LOOKAHEAD_RE.search(cur[ye:ye + 50]):
+            continue
+        chars[ys:ye] = [" "] * (ye - ys)
+    return "".join(chars)
+
+
+IEEE_CITE_BRACKET_RE = re.compile(r"\[\s*\d+(?:\s*(?:,|[–\u2012\u2212-])\s*\d+)*\s*\]")
+_PRE_BRACKET_STAT_LABEL_RE = re.compile(
+    r"(?:\b(?:CIs?|CrIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?)|[=:])\s*$",
+    re.IGNORECASE,
+)
+_PRE_BRACKET_LOCATOR_NUM_RE = re.compile(
+    r"\b(?:Figures?|Figs?\.?|Tables?|Tabs?\.?|Sections?|Secs?\.?|Subsections?|Chapters?|Equations?|Eqs?\.?|Panels?|Appendix"
+    r"|RQ|SQ|H|Hypothesis|Hypotheses|Proposition|Propositions|Study|Studies|Wave|Waves|Step|Steps|Pass|Stage|Stages"
+    r"|Tier|Tiers|Model|Models|Experiment|Experiments|Exp\.?|Exps\.?|Group|Groups|Cohort|Cohorts|Condition|Conditions"
+    r"|Scenario|Scenarios|Cluster|Clusters|Arm|Arms|Refs?|References?)"
+    r"\s*(?:\(?[A-Za-z]{0,3}\d+(?:\.\d+)*[A-Za-z]?\)?\s*(?:,|and|or|[–\u2012-])\s*)*"
+    r"\(?[A-Za-z]{0,3}\d+(?:\.\d+)*[A-Za-z]?\)?\s*\(?\s*$",
+    re.IGNORECASE,
+)
+_PRE_BRACKET_POINT_EST_RE = re.compile(
+    r"(?<![A-Za-z0-9.%)\]–\u2012\u2212-])((?:(?<=[\s(\[{<:=,;|/])\u2013|^\u2013|[+−-])?\$?(?:\d[\d,]*(?:\.\d+)?|\.\d+))\s*\(?\s*$"
+)
+_TWO_INT_SPAN_INNER_RE = re.compile(r"^\s*(\d+)\s*(?:,|[–\u2012\u2212-])\s*(\d+)\s*$")
+
+
+def strip_ieee_citation_brackets(text: str) -> str:
+    """Mask IEEE numeric citation brackets with equal-length spaces while preserving empirical intervals."""
+
+    def _repl(m: re.Match[str]) -> str:
+        span = m.group(0)
+        inner = span[1:-1]
+        pre = text[max(0, m.start() - 48):m.start()]
+        if _PRE_BRACKET_STAT_LABEL_RE.search(pre):
+            return span
+        if re.search(r"\b\d{1,3}(?:,\d{3})+\b", inner):
+            return span
+        int_toks = re.findall(r"\d+", inner)
+        if any(len(tok) >= 4 or int(tok) >= 1000 for tok in int_toks):
+            return span
+        two_m = _TWO_INT_SPAN_INNER_RE.match(inner)
+        if two_m and not _PRE_BRACKET_LOCATOR_NUM_RE.search(pre):
+            pm = _PRE_BRACKET_POINT_EST_RE.search(pre)
+            if pm:
+                try:
+                    p_val = float(
+                        pm.group(1).replace("−", "-").replace("\u2013", "-").replace(",", "").replace("$", "")
+                    )
+                    a_val = float(two_m.group(1))
+                    b_val = float(two_m.group(2))
+                    if a_val <= p_val <= b_val:
+                        return span
+                except ValueError:
+                    pass
+        return " " * len(span)
+
+    return IEEE_CITE_BRACKET_RE.sub(_repl, text)
+
 
 def _canonical_dep_number(raw_tok: str) -> tuple[str, str] | None:
-    cleaned = raw_tok.replace("−", "-").replace("\u2013", "-").strip()
+    cleaned = raw_tok.replace("−", "-").replace("\u2013", "-").replace("\u2012", "-").strip().rstrip(",")
     if re.match(r"^[Nn]\s*=", cleaned):
-        surface = re.sub(r"^[Nn]\s*=\s*", "", cleaned).strip()
+        surface = re.sub(r"^[Nn]\s*=\s*", "", cleaned).strip().rstrip(",")
         digits = surface.replace(",", "")
         return (digits, surface) if digits else None
     unsigned = cleaned.lstrip("+-").replace(",", "").strip()
-    if not unsigned or re.fullmatch(r"(?:19|20)\d{2}", unsigned):
+    if not unsigned:
         return None
     prefix = ""
     if unsigned.startswith("$"):
@@ -1185,31 +2674,81 @@ def _canonical_dep_number(raw_tok: str) -> tuple[str, str] | None:
 
 
 DEP_LOCATOR_RE = re.compile(
-    r"\b(?:Figures?|Figs?\.|Tables?|Sections?|Secs?\.|Subsections?|Chapters?|Equations?|Eqs?\.|Panels?|Appendix)"
-    r"\s*(?:\(S?\d+(?:\.\d+)*[A-Za-z]?\)|S?\d+(?:\.\d+)*[A-Za-z]?)"
-    r"|\b(?:RQ|SQ|H|Hypothesis|Proposition|Study|Wave|Step|Pass|Stage|Tier|Model)\s*\d+[A-Za-z]?\b"
-    r"|\[\s*\d+(?:\s*(?:,|–|-)\s*\d+)*\s*\]",
+    r"\b(?:Figures?|Figs?\.|Tables?|Tabs?\.|Sections?|Secs?\.|Subsections?|Chapters?|Equations?|Eqs?\.|Panels?|Appendix)"
+    r"\s*(?:\((?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?\)|(?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?)"
+    r"|\b(?:RQ|SQ|(?-i:H)|Hypothesis|Proposition|Study|Wave|Step|Pass|Stage|Tier|Model|Experiment|Exp\.?|Group|Cohort|Condition|Scenario|Cluster|Arm)\s*\d+[A-Za-z]?\b(?!\.\d|,\d{3}\b|%)"
+    r"|\[\s*(?:[PT]\d{2,5}|Note\s+\d+)\s*\]",
     re.IGNORECASE,
 )
 DEP_MODEL_SIZE_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9.]*(?:-[A-Za-z0-9.]+)*-\d+(?:\.\d+)?[BMKbmk]\b")
+_CI_LEVEL_PCT_RE = re.compile(
+    r"\b(?:90|95|99)%(?=\s*(?:CIs?|CrIs?|confidence\s+intervals?|credible\s+intervals?)\b)",
+    re.IGNORECASE,
+)
+_DEP_NUM_BODY = r"(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)(?!,\d{3}\b)"
+_DEP_COUNT_INT_BODY = r"(?:\d{1,3}(?:,\d{3})+|\d{2,}(?!,\d{3}\b))"
+_DEP_EXPLICIT_INTERVAL_RE = re.compile(
+    r"\b(?:CIs?|CrIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?)"
+    r"\s*(?:[:=]|from|in|between|\[|\()?\s*([+-]?" + _DEP_NUM_BODY + r")\s*(?:[–\u2012-]|,\s*|\s+to\s+)\s*([+-]?" + _DEP_NUM_BODY + r")"
+    r"|\b(" + _DEP_NUM_BODY + r")\s*[–\u2012-]\s*(" + _DEP_NUM_BODY + r")\s*(?:ranges?|intervals?|bounds?|CIs?|CrIs?|IQRs?|confidence\s+intervals?|credible\s+intervals?)\b",
+    re.IGNORECASE,
+)
+_DEP_SURVIVING_BRACKET_SPAN_RE = re.compile(
+    r"(?:(?<![A-Za-z0-9.%)\]])([+−-]?\$?" + _DEP_NUM_BODY + r")\s*\(?\s*)?"
+    r"\[\s*([+−-]?" + _DEP_NUM_BODY + r")\s*(?:,|[–\u2012-])\s*([+−-]?" + _DEP_NUM_BODY + r")\s*\]"
+)
+_DEP_PARTITIVE_RE = re.compile(
+    r"\b(" + _DEP_COUNT_INT_BODY + r")\s+(?:out\s+)?of\s+(?:(?:the|all|our|their|these|those)\s+)?(" + _DEP_COUNT_INT_BODY + r")\b",
+    re.IGNORECASE,
+)
+_DEP_POST_NOUN_COUNT_RE = re.compile(
+    r"\b" + EMPIRICAL_COUNT_NOUN_BODY + r"\s*[\(\[]\s*(?:[Nn]\s*=\s*)?(" + _DEP_COUNT_INT_BODY + r")\s*[\)\]]",
+    re.IGNORECASE,
+)
+_DEP_PAREN_NOUN_COUNT_RE = re.compile(
+    r"\b" + EMPIRICAL_COUNT_NOUN_BODY + r"\s*[:=]?\s*(" + _DEP_COUNT_INT_BODY + r")\b",
+    re.IGNORECASE,
+)
 
 
 def _extract_entities_and_numbers(text: str) -> tuple[dict[str, str], set[str]]:
-    scrubbed = CI_LABEL_RE.sub(" ", text).replace("\u2212", "-")
+    scrubbed = text.replace("\u2212", "-")
     scrubbed = DEP_MODEL_SIZE_RE.sub(" ", scrubbed)
+    scrubbed = strip_citation_and_calendar_years(scrubbed)
+    scrubbed = strip_ieee_citation_brackets(scrubbed)
+    scrubbed = _CI_LEVEL_PCT_RE.sub("   ", scrubbed)
     scrubbed = DEP_LOCATOR_RE.sub(" ", scrubbed)
-    scrubbed = re.sub(r"\b(?:19|20)\d{2}\s*[–-]\s*(?:19|20)\d{2}\b", " ", scrubbed)
-    scrubbed = re.sub(r"\b[01]\s*[–-]\s*[4579](?=-point|\s+scale)\b", " ", scrubbed, flags=re.IGNORECASE)
+    scrubbed = re.sub(r"\b[01]\s*[–\u2012-]\s*[4579](?=-point|\s+scale)\b", " ", scrubbed, flags=re.IGNORECASE)
     scrubbed = UNARY_ENDASH_RE.sub("-", scrubbed)
     nums_by_canon: dict[str, str] = {}
-    for m in INFORMATIVE_NUMBER_RE.finditer(scrubbed):
-        parsed = _canonical_dep_number(m.group(0))
+
+    def _record_tok(raw_tok: str) -> None:
+        parsed = _canonical_dep_number(raw_tok)
         if parsed is None:
-            continue
+            return
         canon, surface = parsed
         # Prefer explicitly signed surface representation if present
         if canon not in nums_by_canon or (surface[:1] in "+-" and nums_by_canon[canon][:1] not in "+-"):
             nums_by_canon[canon] = surface
+
+    for m in INFORMATIVE_NUMBER_RE.finditer(scrubbed):
+        _record_tok(m.group(0))
+    for im in _DEP_EXPLICIT_INTERVAL_RE.finditer(scrubbed):
+        for g in im.groups():
+            if g:
+                _record_tok(g)
+    for bm in _DEP_SURVIVING_BRACKET_SPAN_RE.finditer(scrubbed):
+        for g in bm.groups():
+            if g:
+                _record_tok(g)
+    for prm in _DEP_PARTITIVE_RE.finditer(scrubbed):
+        _record_tok(prm.group(1))
+        _record_tok(prm.group(2))
+    for pm in _DEP_POST_NOUN_COUNT_RE.finditer(scrubbed):
+        _record_tok(pm.group(1))
+    for enc_m in re.finditer(r"\([^()]{3,180}\)|\[[^\[\]]{3,180}\]", scrubbed):
+        for nm in _DEP_PAREN_NOUN_COUNT_RE.finditer(enc_m.group(0)):
+            _record_tok(nm.group(1))
     # Named subscales, models, groups, scenarios (capitalized tokens or hyphenated model/group IDs)
     entities: set[str] = set()
     for m in re.finditer(r"\b([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+|[A-Z][a-z]{3,18}s?|[A-Z]{2,8})\b", text):
@@ -1305,18 +2844,76 @@ def annotate_manuscript_blocks(
     """Annotate blocks in-place with section_heading, section_role, and table display_key in O(blocks)."""
     current_heading = "Front Matter"
     current_role = "front_matter"
-    parent_chapter_role = "other"
+    role_stack: list[tuple[int, str]] = []
     sections: list[dict[str, Any]] = []
+
+    heading_blocks = [b for b in blocks if b["is_heading"]]
+    sole_h1_title_id: str | None = None
+    if heading_blocks and heading_blocks[0].get("index") == 0:
+        first_hb = heading_blocks[0]
+        first_lvl = int(first_hb.get("heading_level") or 1)
+        first_clean = first_hb["text"].lstrip("# ").strip()
+        other_lvls: list[int] = []
+        in_trailing_back_matter = False
+        for hb in heading_blocks[1:]:
+            hb_clean = hb["text"].lstrip("# ").strip()
+            if (
+                hb.get("is_synthetic_back_matter")
+                or RESUMABLE_BACK_SECTION_RE.match(hb_clean)
+                or EXCLUDED_BACK_MATTER_RE.match(hb_clean)
+            ):
+                if other_lvls:
+                    in_trailing_back_matter = True
+                continue
+            if in_trailing_back_matter:
+                continue
+            other_lvls.append(int(hb.get("heading_level") or 1))
+        if (
+            first_lvl == 1
+            and other_lvls
+            and all(ol >= 2 for ol in other_lvls)
+            and not HEADING_RE.match(first_clean)
+            and not EXCLUDED_BACK_MATTER_RE.match(first_clean)
+        ):
+            sole_h1_title_id = first_hb["id"]
+
+    seen_main_matter = False
+    in_trailing_supplement = False
+    supp_top_lvl = 1
 
     for b in blocks:
         if b["is_heading"]:
             current_heading = b["text"].lstrip("# ").strip()
-            lvl = b.get("heading_level") or 1
-            if lvl <= 1:
-                current_role = classify_section_role(current_heading, "other")
-                parent_chapter_role = current_role
+            raw_lvl = b.get("heading_level")
+            lvl = int(raw_lvl) if raw_lvl is not None else 1
+            if lvl <= 0:
+                role_stack.clear()
+                current_role = "front_matter"
+            elif b["id"] == sole_h1_title_id:
+                role_stack.clear()
+                current_role = "front_matter"
+                role_stack.append((lvl, current_role))
+            elif b.get("is_synthetic_back_matter"):
+                role_stack.clear()
+                current_role = "supplement"
+                role_stack.append((lvl, current_role))
             else:
-                current_role = classify_section_role(current_heading, parent_chapter_role)
+                while role_stack and role_stack[-1][0] >= lvl:
+                    role_stack.pop()
+                nearest_parent_role = next(
+                    (r for _, r in reversed(role_stack) if r not in {"other", "front_matter"}),
+                    "other",
+                )
+                if in_trailing_supplement and lvl <= supp_top_lvl:
+                    nearest_parent_role = "supplement"
+                current_role = classify_section_role(current_heading, nearest_parent_role)
+                if not in_trailing_supplement:
+                    if seen_main_matter and current_role == "supplement":
+                        in_trailing_supplement = True
+                        supp_top_lvl = lvl
+                    elif current_role not in {"front_matter", "other", "supplement"}:
+                        seen_main_matter = True
+                role_stack.append((lvl, current_role))
             sections.append(
                 {
                     "id": b["id"],
@@ -1334,6 +2931,14 @@ def annotate_manuscript_blocks(
 
     pending_table_caption: tuple[str, str] | None = None
     claimed_table_keys: set[str] = set()
+    pre_bound_by_dkey: dict[str, dict[str, Any]] = {}
+    for b in blocks:
+        if b.get("kind") == "table" and b.get("pre_bound_display_key"):
+            dkey_pb = str(b["pre_bound_display_key"])
+            b["display_key"] = dkey_pb
+            b["caption"] = ""
+            claimed_table_keys.add(dkey_pb)
+            pre_bound_by_dkey.setdefault(dkey_pb, b)
 
     for i, b in enumerate(blocks):
         if b["is_heading"]:
@@ -1342,6 +2947,14 @@ def annotate_manuscript_blocks(
         txt = b["text"]
 
         if b["kind"] == "table":
+            if b.get("pre_bound_display_key"):
+                pending_table_caption = None
+                continue
+            if b.get("unnumbered_float_table"):
+                b["display_key"] = f"Table ({b['id']})"
+                b["caption"] = ""
+                pending_table_caption = None
+                continue
             if pending_table_caption is not None:
                 t_label, cap_txt = pending_table_caption
                 b["display_key"] = t_label
@@ -1365,6 +2978,14 @@ def annotate_manuscript_blocks(
             continue
 
         dkey = _normalize_display_key(parts[0], parts[1])
+        if dkey in pre_bound_by_dkey:
+            pb_tbl = pre_bound_by_dkey[dkey]
+            if not pb_tbl.get("caption"):
+                pb_tbl["caption"] = txt
+                if table_captions is not None:
+                    table_captions[pb_tbl["id"]] = txt
+            pending_table_caption = None
+            continue
         if dkey.startswith("Table "):
             prev_b = blocks[i - 1] if i > 0 else None
             next_b = blocks[i + 1] if i + 1 < len(blocks) else None
@@ -1372,6 +2993,7 @@ def annotate_manuscript_blocks(
             if (
                 prev_b is not None
                 and prev_b.get("kind") == "table"
+                and not prev_b.get("unnumbered_float_table")
                 and prev_b.get("display_key") == f"Table ({prev_b['id']})"
                 and next_b is not None
                 and next_b.get("kind") == "table"
@@ -1397,6 +3019,7 @@ def annotate_manuscript_blocks(
             if (
                 prev_b is not None
                 and prev_b.get("kind") == "table"
+                and not prev_b.get("unnumbered_float_table")
                 and prev_b.get("display_key") == f"Table ({prev_b['id']})"
                 and dkey not in claimed_table_keys
                 and not belongs_to_next_table
@@ -1415,6 +3038,86 @@ def annotate_manuscript_blocks(
             pending_table_caption = None
 
     return sections
+
+
+def _dedup_nonempty_strs(items: list[Any]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for raw in items:
+        if raw is None:
+            continue
+        s = re.sub(r"\s+", " ", str(raw)).strip()
+        if s and s not in seen:
+            seen.add(s)
+            out.append(s)
+    return out
+
+
+def _as_str_list(val: Any) -> list[str]:
+    if val is None:
+        return []
+    if isinstance(val, str):
+        return _dedup_nonempty_strs([val])
+    if isinstance(val, (list, tuple, set)):
+        return _dedup_nonempty_strs(list(val))
+    return _dedup_nonempty_strs([val])
+
+
+_STYLE_PROFILE_INT_KEYS = (
+    "max_inline_interval_brackets",
+    "max_paragraph_decimals",
+    "hyphenated_token_threshold",
+    "sentence_opening_words",
+    "phrase_words",
+    "phrase_min_occurrences",
+)
+
+
+def validate_state_object(st_obj: Any, state_source: Path | str = "<state>") -> dict[str, Any]:
+    if not isinstance(st_obj, dict):
+        raise ValueError(f"State file must contain a JSON object: {state_source}")
+    if "style_profile" in st_obj and st_obj["style_profile"] is not None:
+        raw_sp = st_obj["style_profile"]
+        if not isinstance(raw_sp, dict):
+            raise ValueError(f"State field 'style_profile' must be an object or null: {state_source}")
+        for sp_int_k in _STYLE_PROFILE_INT_KEYS:
+            val_i = raw_sp.get(sp_int_k)
+            if val_i is None:
+                continue
+            if isinstance(val_i, bool) or not isinstance(val_i, (int, float, str)):
+                raise ValueError(f"State style_profile[{sp_int_k!r}] must be an integer, not {type(val_i).__name__}")
+            if isinstance(val_i, float):
+                if not math.isfinite(val_i) or not val_i.is_integer():
+                    raise ValueError(f"State style_profile[{sp_int_k!r}] must be a finite integer")
+            elif isinstance(val_i, str):
+                try:
+                    int(val_i.strip())
+                except ValueError as exc:
+                    raise ValueError(f"State style_profile[{sp_int_k!r}] must be an integer") from exc
+        val_f = raw_sp.get("max_decimals_per_100_words")
+        if val_f is not None:
+            if isinstance(val_f, bool) or not isinstance(val_f, (int, float, str)):
+                raise ValueError(
+                    f"State style_profile['max_decimals_per_100_words'] must be numeric, not {type(val_f).__name__}"
+                )
+            try:
+                parsed_f = float(val_f)
+            except ValueError as exc:
+                raise ValueError("State style_profile['max_decimals_per_100_words'] must be numeric") from exc
+            if not math.isfinite(parsed_f):
+                raise ValueError("State style_profile['max_decimals_per_100_words'] must be a finite number")
+    for k_col in ("semantic_locks", "terminology", "facts", "artifacts"):
+        if k_col in st_obj and st_obj[k_col] is not None:
+            if not isinstance(st_obj[k_col], list):
+                raise ValueError(f"State field {k_col!r} must be a list or null: {state_source}")
+            for entry in st_obj[k_col]:
+                if not isinstance(entry, dict):
+                    raise ValueError(f"State {k_col} entries must be JSON objects")
+                if k_col == "artifacts":
+                    for art_k in ("id", "role", "status", "path"):
+                        if art_k in entry and entry[art_k] is not None and not isinstance(entry[art_k], str):
+                            raise ValueError(f"State artifacts[{art_k!r}] must be a string or null")
+    return st_obj
 
 
 def build_architecture_spine(
@@ -1459,11 +3162,7 @@ def build_architecture_spine(
             t_label = b.get("display_key") or f"Table ({b['id']})"
             cap_txt = table_captions.get(b["id"], "")
             cap_prefix = f"{cap_txt}\n" if cap_txt else ""
-            rows_lines = txt.splitlines()
-            preview = "\n".join(rows_lines[:12])
-            if len(rows_lines) > 12:
-                preview += f"\n... ({len(rows_lines) - 12} more rows; full table stored at block {b['id']})"
-            display_inventory[t_label] = f"[{b['id']}] {cap_prefix}{preview}"
+            display_inventory[t_label] = f"[{b['id']}] {cap_prefix}{txt}"
             continue
 
         cap_m = DISPLAY_CAPTION_START_RE.match(txt)
@@ -1479,10 +3178,11 @@ def build_architecture_spine(
                     if m_tid:
                         display_inventory[dkey] = f"{m_tid.group(1)} {txt}\n{m_tid.group(2)}"
 
-        # Standalone equation lines like "... (1)"
-        eq_end_m = re.search(r"\((\d{1,2}[a-z]?)\)\s*$", txt)
-        if eq_end_m and len(txt) <= 140 and ("=" in txt or "≤" in txt or "≥" in txt):
-            display_inventory[f"Equation ({eq_end_m.group(1)})"] = f"[{b['id']}|{b.get('section_heading','')}] {txt}"
+        # Standalone equation lines like "... (1)" or "... (A1)" or "... (B1)"
+        eq_end_m = re.search(r"\(([A-Z]{0,6}\d{1,3}[a-z]?)\)\s*$", txt)
+        if eq_end_m and len(txt) <= 220 and any(op in txt for op in ("=", "≤", "≥", "<", ">", "≈", "≠", "≡", "∼", "∝", "∈")):
+            eq_num_norm = _normalize_display_id_prefix(eq_end_m.group(1))
+            display_inventory[f"Equation ({eq_num_norm})"] = f"[{b['id']}|{b.get('section_heading','')}] {txt}"
 
         for m in ACRONYM_DEF_RE.finditer(txt):
             acronyms.setdefault(m.group(2), m.group(1).strip())
@@ -1533,17 +3233,45 @@ def build_architecture_spine(
     if state_path is not None:
         if not state_path.is_file():
             raise FileNotFoundError(f"State file not found: {state_path}")
-        st_obj = json.loads(state_path.read_text(encoding="utf-8"))
-        if not isinstance(st_obj, dict):
-            raise ValueError(f"State file must contain a JSON object: {state_path}")
-        for lock in st_obj.get("semantic_locks", []):
-            if isinstance(lock, dict) and lock.get("canonical"):
-                external_memory["state_locks"].append(f"[{lock.get('id','LOCK')}:{lock.get('kind','lock')}] {lock['canonical']}")
-        for term in st_obj.get("terminology", []):
-            if isinstance(term, dict) and term.get("status") == "CONFIRMED" and term.get("preferred"):
-                forb = ", ".join(term.get("forbidden", []))
-                note = f" (forbid: {forb})" if forb else ""
-                external_memory["state_locks"].append(f"[TERM:{term.get('id','term')}] {term['preferred']}{note}")
+        st_obj = validate_state_object(json.loads(state_path.read_text(encoding="utf-8")), state_path)
+        for lock in (st_obj.get("semantic_locks") or []):
+            lcanon_raw = lock.get("canonical") if isinstance(lock, dict) else None
+            if isinstance(lock, dict) and lcanon_raw is not None and str(lcanon_raw).strip():
+                lid = re.sub(r"\s+", " ", str(lock.get("id") or lock.get("term") or "LOCK")).strip()
+                lkind = re.sub(r"\s+", " ", str(lock.get("kind") or "lock")).strip()
+                lcanon = re.sub(r"\s+", " ", str(lcanon_raw)).strip()
+                lforb = _as_str_list(lock.get("forbidden_variants"))
+                lnote = f" (forbid: {', '.join(lforb)})" if lforb else ""
+                external_memory["state_locks"].append(f"[{lid}:{lkind}] {lcanon}{lnote}")
+        for term in (st_obj.get("terminology") or []):
+            if not isinstance(term, dict):
+                continue
+            pref_raw = term.get("preferred")
+            preferred = re.sub(r"\s+", " ", str(pref_raw)).strip() if pref_raw is not None else ""
+            stat_raw = term.get("status")
+            t_status = str(stat_raw).strip().upper() if stat_raw is not None else ""
+            if preferred and t_status != "PROPOSED":
+                tid = re.sub(r"\s+", " ", str(term.get("id") or term.get("concept") or "term")).strip()
+                raw_prohib = (
+                    _as_str_list(term.get("prohibited"))
+                    + _as_str_list(term.get("avoid"))
+                    + _as_str_list(term.get("forbidden"))
+                )
+                prohib_list = _dedup_nonempty_strs(raw_prohib)
+                note = f" (prohibit: {', '.join(prohib_list)})" if prohib_list else ""
+                external_memory["state_locks"].append(f"[TERM:{tid}] {preferred}{note}")
+        for fact in (st_obj.get("facts") or []):
+            if not isinstance(fact, dict):
+                continue
+            fid = re.sub(r"\s+", " ", str(fact.get("id") or "fact")).strip()
+            f_primary = re.sub(r"\s+", " ", str(fact.get("canonical") or fact.get("statement") or fact.get("value") or "")).strip()
+            if not f_primary and fact.get("expected_strings"):
+                f_primary = "; ".join(_as_str_list(fact.get("expected_strings")))
+            f_forb = _as_str_list(fact.get("forbidden_strings"))
+            if f_primary or f_forb:
+                f_body = f_primary if f_primary else "registered fact constraint"
+                f_note = f" (forbid: {', '.join(f_forb)})" if f_forb else ""
+                external_memory["state_locks"].append(f"[FACT:{fid}] {f_body}{f_note}")
 
     if paper_dir is not None:
         if not paper_dir.is_dir():
@@ -1631,7 +3359,8 @@ def locate_target_blocks(blocks: list[dict[str, Any]], target_locator: str) -> l
     target_level = 1
     for i, b in enumerate(blocks):
         if b["is_heading"]:
-            lvl = b.get("heading_level") or 1
+            raw_lvl = b.get("heading_level")
+            lvl = int(raw_lvl) if raw_lvl is not None else 1
             if not in_target and loc.lower() in b["text"].lower():
                 in_target = True
                 target_level = lvl
@@ -1684,7 +3413,7 @@ def select_relevant_displays(
             selected.append((key, inventory[key]))
             seen_selected.add(key)
         else:
-            base_key = re.sub(r"[A-Za-z]$", "", key)
+            base_key = re.sub(r"(\d)[A-Za-z](\)?)$", r"\1\2", key)
             if base_key in seen_selected:
                 continue
             if base_key in full_tables_by_key:
@@ -1710,7 +3439,7 @@ def select_relevant_displays(
         if k in dict(selected):
             continue
         if k.startswith("[Companion") or ":" in k:
-            tokens_in_k = {t.upper() for t in re.findall(r"S?\d+", k, re.IGNORECASE)}
+            tokens_in_k = {t.upper() for t in re.findall(r"[A-Za-z]{0,3}\d+", k)}
             if cited_nums & tokens_in_k:
                 selected.append((k, v))
 
@@ -1765,7 +3494,7 @@ def build_scoped_context_envelope(
     cited_supp_ids = {
         m.group(2).upper()
         for m in DISPLAY_REF_RE.finditer(target_text)
-        if m.group(2).upper().startswith("S")
+        if re.match(r"^[A-Z]+\d", m.group(2).upper())
     }
     supp_all: list[str] = list(spine.get("supplement_evidence_anchors", []))
     supp_cited = [s for s in supp_all if any(re.search(rf"\b{re.escape(cid)}\b", s.upper()) for cid in cited_supp_ids)]
@@ -1992,9 +3721,7 @@ def load_or_build_spine(
     if state_path is not None:
         if not state_path.is_file():
             raise FileNotFoundError(f"State file not found: {state_path}")
-        st_check = json.loads(state_path.read_text(encoding="utf-8"))
-        if not isinstance(st_check, dict):
-            raise ValueError(f"State file must contain a JSON object: {state_path}")
+        validate_state_object(json.loads(state_path.read_text(encoding="utf-8")), state_path)
     if paper_dir is not None:
         if not paper_dir.is_dir():
             raise FileNotFoundError(f"Paper memory directory not found: {paper_dir}")
@@ -2110,7 +3837,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(envelope_text, end="")
         return 0 if meta["within_budget"] else 1
-    except (OSError, ValueError, BadZipFile, ET.ParseError, KeyError) as exc:
+    except (OSError, ValueError, TypeError, BadZipFile, ET.ParseError, KeyError) as exc:
         print(json.dumps({"status": "ERROR", "error": str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
         return 2
 

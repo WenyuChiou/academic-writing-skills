@@ -33,11 +33,14 @@ if str(SCRIPT_DIR) not in sys.path:
 from audit_candidate_text import audit_candidate  # noqa: E402
 from audit_prose_patterns import audit_text as audit_prose_text  # noqa: E402
 from build_context_envelope import (  # noqa: E402
+    _as_str_list,
     build_scoped_context_envelope,
     load_or_build_spine,
     locate_target_blocks,
+    validate_state_object,
 )
 from verify_delegate_numbers import (  # noqa: E402
+    build_available_displays,
     extract_authoritative_spine_texts,
     read_source_file_text,
     verify_curated_salience,
@@ -584,6 +587,7 @@ def evaluate_delegate_reply(
     verification_mode: str,
     mode: str = "revise",
     extra_source_texts: list[str] | None = None,
+    available_displays: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     for p in companion_paths:
         if not p.is_file():
@@ -592,10 +596,67 @@ def evaluate_delegate_reply(
     if state_path is not None:
         if not state_path.is_file():
             raise FileNotFoundError(f"State file not found: {state_path}")
-        loaded_state = json.loads(state_path.read_text(encoding="utf-8"))
-        if not isinstance(loaded_state, dict):
-            raise ValueError(f"State file must contain a JSON object: {state_path}")
-        state_obj = loaded_state
+        loaded_state = validate_state_object(json.loads(state_path.read_text(encoding="utf-8")), state_path)
+        norm_state = dict(loaded_state)
+        if norm_state.get("style_profile") is None and "style_profile" in norm_state:
+            norm_state["style_profile"] = {}
+        if isinstance(norm_state.get("style_profile"), dict):
+            raw_sp = norm_state["style_profile"]
+            sp_copy = {k: v for k, v in raw_sp.items() if v is not None}
+            for sp_list_k in ("protected_terms", "allowed_repetitions", "discouraged_phrases", "preferred_open_compounds"):
+                if sp_list_k in sp_copy:
+                    sp_copy[sp_list_k] = _as_str_list(sp_copy.get(sp_list_k))
+            norm_state["style_profile"] = sp_copy
+        for k_col in ("semantic_locks", "terminology", "facts", "artifacts"):
+            if norm_state.get(k_col) is None and k_col in norm_state:
+                norm_state[k_col] = []
+        if isinstance(norm_state.get("semantic_locks"), list):
+            norm_locks: list[dict[str, Any]] = []
+            for l_entry in norm_state["semantic_locks"]:
+                l_copy = dict(l_entry)
+                for str_k in ("id", "kind", "canonical"):
+                    if str_k in l_copy and l_copy[str_k] is None:
+                        l_copy[str_k] = ""
+                l_copy["forbidden_variants"] = _as_str_list(l_copy.get("forbidden_variants"))
+                if "required_roles" in l_copy:
+                    l_copy["required_roles"] = _as_str_list(l_copy.get("required_roles"))
+                norm_locks.append(l_copy)
+            norm_state["semantic_locks"] = norm_locks
+        if isinstance(norm_state.get("terminology"), list):
+            norm_terms: list[dict[str, Any]] = []
+            for t_entry in norm_state["terminology"]:
+                t_copy = dict(t_entry)
+                for str_k in ("id", "concept", "preferred", "status"):
+                    if str_k in t_copy and t_copy[str_k] is None:
+                        t_copy[str_k] = ""
+                merged_p = (
+                    _as_str_list(t_copy.get("prohibited"))
+                    + _as_str_list(t_copy.get("avoid"))
+                    + _as_str_list(t_copy.get("forbidden"))
+                )
+                t_copy["prohibited"] = list(dict.fromkeys(merged_p))
+                t_copy.pop("avoid", None)
+                t_copy.pop("forbidden", None)
+                if "scope_roles" in t_copy:
+                    t_copy["scope_roles"] = _as_str_list(t_copy.get("scope_roles"))
+                norm_terms.append(t_copy)
+            norm_state["terminology"] = norm_terms
+        if isinstance(norm_state.get("facts"), list):
+            norm_facts: list[dict[str, Any]] = []
+            for f_entry in norm_state["facts"]:
+                f_copy = dict(f_entry)
+                f_copy["forbidden_strings"] = _as_str_list(f_copy.get("forbidden_strings"))
+                f_copy["expected_strings"] = _as_str_list(f_copy.get("expected_strings"))
+                if "scope_roles" in f_copy:
+                    f_copy["scope_roles"] = _as_str_list(f_copy.get("scope_roles"))
+                norm_facts.append(f_copy)
+            norm_state["facts"] = norm_facts
+        if isinstance(norm_state.get("artifacts"), list):
+            norm_state["artifacts"] = [
+                {k: v for k, v in a_entry.items() if v is not None}
+                for a_entry in norm_state["artifacts"]
+            ]
+        state_obj = norm_state
 
     schema_errors = validate_delegate_reply_schema(reply_obj)
     if schema_errors:
@@ -628,6 +689,17 @@ def evaluate_delegate_reply(
         if not source_texts and envelope_text:
             cut_m = re.search(r"\n8\.\s+IMMEDIATE NEIGHBORING CONTEXT", envelope_text)
             source_texts.append(envelope_text[:cut_m.start()] if cut_m else envelope_text)
+        eff_displays = (
+            available_displays
+            if available_displays is not None
+            else build_available_displays(
+                spine=spine,
+                envelope_meta=envelope_meta,
+                source_paths=companion_paths,
+                extra_source_texts=extra_source_texts,
+                envelope_text=envelope_text,
+            )
+        )
         num_report = verify_curated_salience(
             after_text=revised_prose,
             source_texts=source_texts,
@@ -635,6 +707,7 @@ def evaluate_delegate_reply(
             declared_omitted_to_display=omitted_list,
             downstream_dependencies=envelope_meta.get("downstream_dependencies", []),
             cross_section_sync_alerts=sync_alerts,
+            available_displays=eff_displays,
         )
 
     if state_obj is not None:
@@ -649,7 +722,7 @@ def evaluate_delegate_reply(
         f["code"]
         for f in prose_findings
         if f["code"] in blocking_set
-        or f["code"].startswith("TEXT")
+        or f["code"].startswith(("TERM", "LOCK", "FACT", "TEXT", "STATE", "STYLE"))
         or (f["code"].startswith("CAND") and f["code"] != "CAND001")
     ]
     overall_ok = num_report["status"].startswith("PASS") and not blocking_prose_codes
@@ -913,10 +986,17 @@ def main(argv: list[str] | None = None) -> int:
         if prose_text and not eval_report["schema_errors"]:
             preview_lines = [prose_text.strip(), ""]
             if omitted_items:
+                unverified_pairs = {
+                    (str(f.get("value_or_entity", "")), str(f.get("display_ref", "")))
+                    for f in ((eval_report.get("numeric_verification") or {}).get("findings") or [])
+                    if f.get("code") == "UNVERIFIED_OMISSION_DESTINATION"
+                }
                 preview_lines.append("## Display-Omission Reconciliation Ledger")
                 for om in omitted_items:
                     if isinstance(om, dict):
-                        preview_lines.append(f"- `{om.get('value_or_entity')}` -> {om.get('display_ref')} ({om.get('rationale_tier')})")
+                        pair = (str(om.get("value_or_entity", "")).strip(), str(om.get("display_ref", "")).strip())
+                        tag = " [UNVERIFIED_OMISSION_DESTINATION]" if pair in unverified_pairs else ""
+                        preview_lines.append(f"- `{om.get('value_or_entity')}` -> {om.get('display_ref')} ({om.get('rationale_tier')}){tag}")
                 preview_lines.append("")
             if sync_items or (eval_report.get("numeric_verification") or {}).get("class_b_downstream_sync_checklist"):
                 preview_lines.append("## Downstream Section Sync Checklist (Class A/B)")
@@ -975,7 +1055,7 @@ def main(argv: list[str] | None = None) -> int:
         err_payload = {"status": exc.code, "error": str(exc)}
         print(json.dumps(err_payload, ensure_ascii=False, indent=2), file=sys.stderr)
         return exc.exit_code
-    except (OSError, ValueError, BadZipFile, ET.ParseError, KeyError) as exc:
+    except (OSError, ValueError, TypeError, BadZipFile, ET.ParseError, KeyError) as exc:
         print(json.dumps({"status": "ERROR", "error": str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
         return 2
 

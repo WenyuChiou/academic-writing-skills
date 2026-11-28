@@ -27,30 +27,53 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from build_context_envelope import annotate_manuscript_blocks, load_manuscript_blocks  # noqa: E402
+from build_context_envelope import (  # noqa: E402
+    DISPLAY_CAPTION_START_RE,
+    DISPLAY_ID_TOKEN,
+    DISPLAY_REF_RE,
+    _normalize_display_id_prefix,
+    _normalize_display_key,
+    annotate_manuscript_blocks,
+    extract_from_markdown,
+    load_manuscript_blocks,
+    strip_citation_and_calendar_years,
+    strip_ieee_citation_brackets,
+)
 
 STRUCTURAL_LOCATOR_RE = re.compile(
-    r"\b(?:Figures?|Figs?\.|Tables?|Sections?|Secs?\.|Subsections?|Chapters?|Equations?|Eqs?\.|Panels?|Appendix)"
-    r"\s*(?:\(S?\d+(?:\.\d+)*[A-Za-z]?\)|S?\d+(?:\.\d+)*[A-Za-z]?)"
-    r"|\b(?:RQ|SQ|H|Hypothesis|Proposition|Study|Wave|Step|Pass|Stage|Tier|Model)\s*\d+[A-Za-z]?\b"
+    r"\b(?:Figures?|Figs?\.|Tables?|Tabs?\.|Sections?|Secs?\.|Subsections?|Chapters?|Equations?|Eqs?\.|Panels?|Appendix)"
+    r"\s*(?:\((?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?\)|(?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?)"
+    r"|\b(?:RQ|SQ|(?-i:H)|Hypothesis|Proposition|Study|Wave|Step|Pass|Stage|Tier|Model|Experiment|Exp\.?|Group|Cohort|Condition|Scenario|Cluster|Arm)\s*\d+[A-Za-z]?\b(?!\.\d|,\d{3}\b|%)"
     r"|\b(?:90|95|99)%\s*(?:CIs?|CrIs?|confidence\s+intervals?|credible\s+intervals?)\b"
-    r"|\[\s*(?:[PT]\d{2,5}|Note\s+\d+)\s*\]"
-    r"|\[\s*\d+(?:\s*(?:,|–|-)\s*\d+)*\s*\]",
+    r"|\[\s*(?:[PT]\d{2,5}|Note\s+\d+)\s*\]",
     re.IGNORECASE,
 )
 
-YEAR_SPAN_RE = re.compile(r"\b(?:19|20)\d{2}(?:\s*[–-]\s*(?:19|20)\d{2})?\b")
-SCALE_RANGE_RE = re.compile(r"\b[01]\s*[–-]\s*[4579](?=-point|\s+scale)\b", re.IGNORECASE)
+OMISSION_DISPLAY_LOCATOR_RE = re.compile(
+    r"\b(?:Figures?|Figs?\.|Tables?|Tabs?\.|Sections?|Secs?\.|Subsections?|Chapters?|Equations?|Eqs?\.|Panels?|Appendix)"
+    r"\s*(?:\((?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?\)|(?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?)"
+    r"|\b(?:90|95|99)%\s*(?:CIs?|CrIs?|confidence\s+intervals?|credible\s+intervals?)\b"
+    r"|\[\s*(?:[PT]\d{2,5}|Note\s+\d+)\s*\]",
+    re.IGNORECASE,
+)
+
+COMPOUND_ANALYTICAL_ENTITY_RE = re.compile(
+    r"\b(?:(?i:RQ|SQ|Hypothesis|Proposition|Study|Wave|Step|Pass|Stage|Tier|Model|Experiment|Exp\.?|Group|Cohort|Condition|Scenario|Cluster|Arm)\s*\d+[A-Za-z]?"
+    r"|H\s*\d+[A-Za-z]?)\b(?!\.\d|,\d{3}\b|%)"
+)
+
+SCALE_RANGE_RE = re.compile(r"\b[01]\s*[–\u2012-]\s*[4579](?=-point|\s+scale)\b", re.IGNORECASE)
 MODEL_SIZE_TOKEN_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9.]*(?:-[A-Za-z0-9.]+)*-\d+(?:\.\d+)?[BMKbmk]\b")
 UNARY_ENDASH_RE = re.compile(r"(?:^|(?<=[\s(\[{<:=,;|/]))\u2013(?=\$?(?:\d|\.\d))")
+FORBIDDEN_STATE_NOTE_RE = re.compile(r"\s*\((?:forbid|prohibit):\s*.*\)\s*$", re.IGNORECASE | re.MULTILINE)
 BLOCK_PREFIX_RE = re.compile(
     r"^(?:\[(?:[PT]\d{2,5}(?:\|[^\]]*)?|[^\]]*\b[PT]\d{2,5}|Companion\s+[^\]]+|Note\s+\d+)\]\s*)+",
     re.IGNORECASE,
 )
 LINE_BLOCK_PREFIX_RE = re.compile(
     r"^(?:[-*+]\s+)?(?:(?:Gap|Locked\s+RQ/Goal|Supplement|Abstract(?:\s*\(core\))?|Highlight/KeyPoint"
-    r"|(?:Figure|Fig\.|Table|Equation)\s*\(?S?\d+[A-Za-z]?\)?)\s*:\s+)?"
-    r"(?:\[(?:[PT]\d{2,5}(?:\|[^\]]*)?|[^\]]*\b[PT]\d{2,5}|Companion\s+[^\]]+|Note\s+\d+|LOCK:[^\]]+|TERM:[^\]]+|[CF][^:\]]*(?::[^\]]*)?)\]\s*)+",
+    rf"|(?:Figure|Figures|Fig\.|Figs\.|Table|Tables|Tab\.|Tabs\.|Equation|Equations|Eq\.|Eqs\.)\s*\(?{DISPLAY_ID_TOKEN}\)?)\s*:\s+)?"
+    r"(?:\[(?:[PT]\d{2,5}(?:\|[^\]]*)?|[^\]]*\b[PT]\d{2,5}|Companion\s+[^\]]+|Note\s+\d+|[A-Za-z0-9_-]+:[^\]]+|[CF][^:\]]*(?::[^\]]*)?)\]\s*)+",
     re.IGNORECASE,
 )
 
@@ -65,7 +88,7 @@ NUMERIC_TOKEN_RE = re.compile(
 )
 
 ABBREV_PROTECT_RE = re.compile(
-    r"\b(?:et\s+al|e\.g|i\.e|Fig|Figs|Eq|Eqs|Sec|Secs|Tab|Dr|Prof|Mr|Ms|vs|cf|ca|approx|No|pp|p)\.",
+    r"\b(?:et\s+al|e\.g|i\.e|Fig|Figs|Eq|Eqs|Sec|Secs|Tab|Exp|Exps|Dr|Prof|Mr|Ms|vs|cf|ca|approx|No|pp|p)\.",
     re.IGNORECASE,
 )
 
@@ -73,15 +96,23 @@ _CLAUSE_VERB_ALT = (
     r"had|has|have|was|were|is|are|showed|shows|rose|fell|increased|decreased|dropped|declined"
     r"|remained|reached|achieved|yielded|shifted|changed|improved|worsened|trailed|exceeded"
     r"|averaged|stood|equaled|totaled|held|persisted|stabilized"
+    r"|gained|gains|shrank|shrinks|reduced|reduces|lowered|lowers|grew|grows|lost|loses"
+    r"|peaked|peaks|hovered|hovers|fluctuated|fluctuates|varied|varies|spanned|spans|stayed|stays|lay|lies"
 )
 
 CLAUSE_FINITE_VERB_RE = re.compile(rf"\b(?:{_CLAUSE_VERB_ALT})\b", re.IGNORECASE)
 
+_FRONTED_PREP_CLAUSE_LOOKAHEAD = (
+    rf"(?:for|in|under|among|within|across|with)\s+(?:(?:the|a|an|its|their)\s+)?"
+    rf"[A-Za-z][A-Za-z0-9_-]*(?:\s+[A-Za-z0-9_-]+){{0,4}},\s+"
+    rf"(?:(?:the|a|an|its|their)\s+)?[A-Za-z][A-Za-z0-9_-]*(?:\s+[A-Za-z0-9_-]+){{0,2}}\s+(?:{_CLAUSE_VERB_ALT})\b"
+)
+
 CONTRAST_CONJ_RE = re.compile(
     r"(?:(?:,\s*|\s+)(?:whereas|while|but|yet|although|though)\b"
     r"|,\s*and\s+(?=[A-Z])"
-    rf"|,\s+(?=(?:(?:the|a|an|its|their)\s+)?(?!(?:which|that|who|whom|whose|where|when|and|or|but|yet|while|whereas|although|though)\b)[A-Za-z][A-Za-z0-9_-]*(?:\s+[A-Za-z0-9_-]+){{0,2}}\s+(?:{_CLAUSE_VERB_ALT})\b)"
-    rf"|\s+and\s+(?=(?:(?:the|a|an|its|their)\s+)?[A-Za-z][A-Za-z0-9_-]*(?:\s+[A-Za-z0-9_-]+){{0,2}}\s+(?:{_CLAUSE_VERB_ALT})\b)"
+    rf"|,\s+(?=(?:{_FRONTED_PREP_CLAUSE_LOOKAHEAD}|(?:(?:the|a|an|its|their)\s+)?(?!(?:which|that|who|whom|whose|where|when|and|or|but|yet|while|whereas|although|though)\b)[A-Za-z][A-Za-z0-9_-]*(?:\s+[A-Za-z0-9_-]+){{0,2}}\s+(?:{_CLAUSE_VERB_ALT})\b))"
+    rf"|\s+and\s+(?=(?:{_FRONTED_PREP_CLAUSE_LOOKAHEAD}|(?:(?:the|a|an|its|their)\s+)?[A-Za-z][A-Za-z0-9_-]*(?:\s+[A-Za-z0-9_-]+){{0,2}}\s+(?:{_CLAUSE_VERB_ALT})\b))"
     r"|;\s*|\s+[—–]\s+)",
     re.IGNORECASE,
 )
@@ -94,13 +125,14 @@ FRONTED_CONTRAST_RE = re.compile(
 NEGATIVE_POLARITY_CUES = re.compile(
     r"\b(?:decreas(?:e|ed|es|ing)|drop(?:ped|s|ping)?|declin(?:e|ed|es|ing)"
     r"|reduc(?:e|ed|es|ing|tion|tions)|lower(?:ed|ing|s)?|fell|fall(?:s|ing)?"
-    r"|loss(?:es)?|deficit(?:s)?|shrink(?:s|ing)?|shrank|trail(?:ed|s|ing)?"
+    r"|loss(?:es)?|lost|los(?:e|es|ing)|deficit(?:s)?|shrink(?:s|ing)?|shrank|shrunk|trail(?:ed|s|ing)?"
     r"|worse|worsen(?:ed|s|ing)?|below|minus|(?<!non-)negative|subtract(?:ed|ing)?)\b",
     re.IGNORECASE,
 )
 
 POSITIVE_POLARITY_CUES = re.compile(
-    r"\b(?:increas(?:e|ed|es|ing)|gain(?:ed|s|ing)?|ris(?:e|es|ing)|rose"
+    r"\b(?:increas(?:e|ed|es|ing)|gain(?:ed|s|ing)?|ris(?:e|es|ing)|rose|risen"
+    r"|grew|grow(?:s|ing|n|th)?"
     r"|improv(?:e|ed|es|ing|ement)|higher|exceed(?:ed|s|ing)?|above|plus|(?<!non-)positive)\b",
     re.IGNORECASE,
 )
@@ -165,14 +197,32 @@ def _is_valid_magnitude_qualification(clause: str) -> bool:
     return True
 
 
+def _strip_ieee_citation_brackets(text: str) -> str:
+    return strip_ieee_citation_brackets(text)
+
+
 def _strip_non_data_tokens(text: str) -> str:
     normalized = text.replace("\u2212", "-")
     normalized = MODEL_SIZE_TOKEN_RE.sub(lambda m: " " * len(m.group(0)), normalized)
-    normalized = STRUCTURAL_LOCATOR_RE.sub(lambda m: " " * len(m.group(0)), normalized)
     normalized = SCALE_RANGE_RE.sub(lambda m: " " * len(m.group(0)), normalized)
-    normalized = YEAR_SPAN_RE.sub(lambda m: " " * len(m.group(0)), normalized)
+    normalized = strip_citation_and_calendar_years(normalized)
+    normalized = _strip_ieee_citation_brackets(normalized)
+    normalized = STRUCTURAL_LOCATOR_RE.sub(lambda m: " " * len(m.group(0)), normalized)
     normalized = UNARY_ENDASH_RE.sub("-", normalized)
     return normalized
+
+
+def _build_clause_split_basis(raw_text: str, cleaned_text: str) -> str:
+    """Preserve COMPOUND_ANALYTICAL_ENTITY_RE spans as equal-length alphabetic identifiers for _subclause_spans."""
+    if len(raw_text) != len(cleaned_text):
+        return cleaned_text
+    chars = list(cleaned_text)
+    for m in COMPOUND_ANALYTICAL_ENTITY_RE.finditer(raw_text):
+        s, e = m.span()
+        if all(ch == " " for ch in chars[s:e]):
+            lead = m.group(0)[0]
+            chars[s:e] = [lead] + ["x"] * (e - s - 1)
+    return "".join(chars)
 
 
 def _canonical_magnitude(raw_mag: str) -> str:
@@ -415,7 +465,7 @@ def _split_contrast_clauses(text: str) -> list[str]:
 def extract_numeric_tokens(text: str) -> list[dict[str, Any]]:
     """Extract data-bearing numeric tokens with explicit sign and local clause polarity."""
     cleaned = _strip_non_data_tokens(text)
-    spans = _subclause_spans(cleaned)
+    spans = _subclause_spans(_build_clause_split_basis(text, cleaned))
     tokens: list[dict[str, Any]] = []
     for m in NUMERIC_TOKEN_RE.finditer(cleaned):
         raw_sign = m.group(1)
@@ -923,7 +973,7 @@ def _extract_bootstrap_locks(source_texts: list[str]) -> set[str]:
 
 
 def _contains_known_entity(segment: str, entities: set[str]) -> bool:
-    return any(re.search(rf"\b{re.escape(ent)}\b", segment, re.IGNORECASE) for ent in entities)
+    return any(_entity_token_in_text(ent, segment) for ent in entities)
 
 
 def _build_attribution_units(
@@ -933,9 +983,10 @@ def _build_attribution_units(
     all_known_peer_entities: set[str],
 ) -> list[tuple[str, list[dict[str, Any]]]]:
     """Slice after_toks (retaining full-sentence polarities) into local entity-number attribution units."""
-    spans = _subclause_spans(cleaned)
+    split_basis = _build_clause_split_basis(after_text, cleaned)
+    spans = _subclause_spans(split_basis)
     working_chars = list(after_text)
-    raw_units: list[tuple[int, str, list[dict[str, Any]]]] = []
+    raw_units: list[tuple[int, str, list[dict[str, Any]], bool]] = []
     b_pairs = {"(": ")", "[": "]"}
     matched_close: dict[int, int] = {}
     g_stack: list[tuple[str, int]] = []
@@ -965,7 +1016,7 @@ def _build_attribution_units(
         )
 
         claimed_tok_ids: set[int] = set()
-        extracted_inner: list[tuple[int, str, list[dict[str, Any]]]] = []
+        extracted_inner: list[tuple[int, str, list[dict[str, Any]], bool]] = []
         for mask_start, inner_start, inner_end, mask_end in paren_spans:
             inner_str = "".join(working_chars[inner_start:inner_end])
             inner_toks = [
@@ -975,7 +1026,7 @@ def _build_attribution_units(
             if inner_toks and _contains_known_entity(inner_str, all_known_peer_entities):
                 for t in inner_toks:
                     claimed_tok_ids.add(id(t))
-                extracted_inner.append((inner_start, inner_str, inner_toks))
+                extracted_inner.append((inner_start, inner_str, inner_toks, True))
                 working_chars[mask_start:mask_end] = [" "] * (mask_end - mask_start)
             elif (
                 not inner_toks
@@ -987,14 +1038,14 @@ def _build_attribution_units(
         outer_toks = [t for t in span_toks if id(t) not in claimed_tok_ids]
         if outer_toks:
             outer_str = "".join(working_chars[s_idx:e_idx])
-            raw_units.append((s_idx, outer_str, outer_toks))
+            raw_units.append((s_idx, outer_str, outer_toks, False))
         raw_units.extend(extracted_inner)
 
-    final_units: list[tuple[str, list[dict[str, Any]]]] = []
-    for u_base, u_text, u_toks in raw_units:
+    stage1_units: list[tuple[int, str, list[dict[str, Any]], bool]] = []
+    for u_base, u_text, u_toks, is_inner in raw_units:
         match_iter = list(ATTRIBUTION_SPLIT_RE.finditer(u_text))
         if not match_iter:
-            final_units.append((u_text, u_toks))
+            stage1_units.append((u_base, u_text, u_toks, is_inner))
             continue
         depth = 0
         depths = [0] * (len(u_text) + 1)
@@ -1007,7 +1058,7 @@ def _build_attribution_units(
         depths[len(u_text)] = depth
         top_split_matches = [sm for sm in match_iter if depths[sm.start()] == 0]
         if not top_split_matches:
-            final_units.append((u_text, u_toks))
+            stage1_units.append((u_base, u_text, u_toks, is_inner))
             continue
 
         cur_local = 0
@@ -1028,15 +1079,93 @@ def _build_attribution_units(
                 and _contains_known_entity(right_seg, all_known_peer_entities)
             )
             if should_split:
-                final_units.append((left_seg, left_toks))
+                stage1_units.append((u_base + cur_local, left_seg, left_toks, is_inner))
                 cur_local = sm.end()
         tail_abs_s = u_base + cur_local
         tail_abs_e = u_base + len(u_text)
         tail_toks = [t for t in u_toks if tail_abs_s <= t["start"] < tail_abs_e]
         if tail_toks:
+            stage1_units.append((u_base + cur_local, u_text[cur_local:], tail_toks, is_inner))
+
+    peer_list_sep_re = re.compile(r",\s*(?:and\b\s*)?|\s+and\s+", re.IGNORECASE)
+    final_units: list[tuple[str, list[dict[str, Any]]]] = []
+    for u_base, u_text, u_toks, is_inner in stage1_units:
+        if len(u_toks) < 2:
+            final_units.append((u_text, u_toks))
+            continue
+        depth = 0
+        depths = [0] * (len(u_text) + 1)
+        for idx, ch in enumerate(u_text):
+            depths[idx] = depth
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}" and depth > 0:
+                depth -= 1
+        depths[len(u_text)] = depth
+        peer_seps = [sm for sm in peer_list_sep_re.finditer(u_text) if depths[sm.start()] == 0]
+        if not peer_seps:
+            final_units.append((u_text, u_toks))
+            continue
+        cur_local = 0
+        for idx_s, sm in enumerate(peer_seps):
+            if sm.start() <= cur_local:
+                continue
+            left_seg = u_text[cur_local:sm.start()]
+            left_toks = [t for t in u_toks if (u_base + cur_local) <= t["start"] < (u_base + sm.start())]
+            next_end = peer_seps[idx_s + 1].start() if idx_s + 1 < len(peer_seps) else len(u_text)
+            next_seg = u_text[sm.end():next_end]
+            next_toks = [t for t in u_toks if (u_base + sm.end()) <= t["start"] < (u_base + next_end)]
+            allow_peer_split = is_inner or bool(
+                re.match(
+                    r"^\s*(?:"
+                    r"(?:(?!(?:and|or|but)\b)[A-Za-z0-9._-]+\s*){1,5}(?:[:=(\[]|(?:at|with|of)\s+[+−\u2013-]?\$?(?:\d|\.\d))"
+                    r"|[+−\u2013-]?\$?(?:\d[\d,]*(?:\.\d+)?|\.\d+)%?(?:\s+[A-Za-z%-]+){0,2}\s+(?:for|in|among|under|within|on|across)\b"
+                    r")",
+                    next_seg,
+                    re.IGNORECASE,
+                )
+            )
+            if (
+                allow_peer_split
+                and left_toks
+                and next_toks
+                and _contains_known_entity(left_seg, all_known_peer_entities)
+                and _contains_known_entity(next_seg, all_known_peer_entities)
+            ):
+                final_units.append((left_seg, left_toks))
+                cur_local = sm.end()
+        tail_toks = [t for t in u_toks if (u_base + cur_local) <= t["start"] < (u_base + len(u_text))]
+        if tail_toks:
             final_units.append((u_text[cur_local:], tail_toks))
 
     return final_units
+
+
+OMISSION_GENERIC_WORDS = {
+    "ci", "cis", "cri", "cris", "sd", "se", "iqr", "mae", "rmse", "mean", "means",
+    "median", "medians", "interval", "intervals", "confidence", "credible", "bound",
+    "bounds", "width", "range", "value", "values", "estimate", "estimates", "score",
+    "scores", "rate", "rates", "pct", "percent", "percentage", "pp", "point", "points",
+    "shift", "shifts", "change", "changes", "diff", "difference", "differences", "delta",
+    "effect", "effects", "beta", "coef", "coefficient", "ratio", "error", "errors",
+    "gain", "gains", "gained", "loss", "losses", "lost", "lose", "loses", "losing",
+    "drop", "drops", "dropped", "increase", "increases", "increased", "decrease",
+    "decreases", "decreased", "rose", "risen", "grew", "grow", "grows", "growing",
+    "grown", "growth", "fell", "declined", "shrank", "shrunk", "worsened", "improved",
+    "reduction", "reductions", "routine", "conforming",
+    "subscale", "subscales", "subgroup", "subgroups", "item", "items", "group", "groups",
+    "secondary", "wave", "waves", "cell", "cells", "row", "rows", "column", "columns",
+    "panel", "panels", "other", "archived", "display", "table", "tables", "figure",
+    "figures", "supplement", "supplementary", "appendix", "vs", "versus", "and", "or",
+    "for", "in", "on", "at", "by", "of", "to", "from", "with", "under", "across",
+    "between", "within", "the", "a", "an", "all", "both", "each", "paired", "raw",
+    "exact", "full", "detailed", "level", "model", "condition", "baseline", "df",
+    "p-value", "p-values", "pvalue", "pvalues", "t-value", "t-values", "t-stat",
+    "t-stats", "t-statistic", "t-statistics", "z-score", "z-scores", "z-value",
+    "z-values", "f-value", "f-values", "f-stat", "f-stats", "f-statistic",
+    "f-statistics", "r-squared", "chi-square", "chi-squared", "chisq", "stderr",
+    "stdev", "stat", "stats", "statistic", "statistics",
+}
 
 
 def _collect_omitted_strings(declared_omitted: list[Any]) -> list[str]:
@@ -1045,7 +1174,7 @@ def _collect_omitted_strings(declared_omitted: list[Any]) -> list[str]:
         if isinstance(item, str):
             strings.append(item)
         elif isinstance(item, dict):
-            for k in ("value_or_entity", "values", "value", "entity", "omitted", "rationale_tier", "display_ref"):
+            for k in ("value_or_entity", "values", "value", "entity", "omitted"):
                 if k in item and item[k] is not None:
                     val = item[k]
                     if isinstance(val, list):
@@ -1055,6 +1184,766 @@ def _collect_omitted_strings(declared_omitted: list[Any]) -> list[str]:
     return strings
 
 
+def _merge_display_text(store: dict[str, str], key: str, val: str) -> None:
+    k = key.strip()
+    v = val.strip()
+    if not k or not v:
+        return
+    if k not in store:
+        store[k] = v
+    elif v not in store[k]:
+        if store[k] in v:
+            store[k] = v
+        else:
+            store[k] = store[k] + "\n" + v
+
+
+def _register_companion_tag_aliases(store: dict[str, str], val: str) -> None:
+    m_comp = re.match(r"^\[(?:Companion\s+([^\]]+)|([^\s\]]+)\s+T\d+)\]", val.strip())
+    if m_comp:
+        cname = (m_comp.group(1) or m_comp.group(2) or "").strip()
+        if cname:
+            _merge_display_text(store, cname, val)
+            cstem = Path(cname).stem
+            if cstem:
+                _merge_display_text(store, cstem, val)
+
+
+def _extract_displays_from_envelope_or_text(text: str, store: dict[str, str]) -> None:
+    if not text or not text.strip():
+        return
+    sec5_m = re.search(
+        r"5\.\s+VERIFIED DISPLAY & SUPPLEMENTARY EVIDENCE SLICE:\s*\n(.*?)(?=\n6\.\s+INFERENCE BOUNDARIES|\Z)",
+        text,
+        flags=re.DOTALL,
+    )
+    if sec5_m:
+        sec5_body = sec5_m.group(1)
+        cur_key: str | None = None
+        cur_lines: list[str] = []
+        for ln in sec5_body.splitlines():
+            hdr_m = re.match(r"^  - ([^:\n]{1,90}):\s*(.*)$", ln)
+            if hdr_m:
+                if cur_key is not None and cur_lines:
+                    joined_v = "\n".join(cur_lines).strip()
+                    _merge_display_text(store, cur_key, joined_v)
+                    _register_companion_tag_aliases(store, joined_v)
+                cur_key = hdr_m.group(1).strip()
+                cur_lines = [hdr_m.group(2)] if hdr_m.group(2) else []
+            elif cur_key is not None:
+                cur_lines.append(ln)
+        if cur_key is not None and cur_lines:
+            joined_v = "\n".join(cur_lines).strip()
+            _merge_display_text(store, cur_key, joined_v)
+            _register_companion_tag_aliases(store, joined_v)
+        return
+
+    cut_m = re.search(r"\n8\.\s+IMMEDIATE NEIGHBORING CONTEXT", text)
+    safe_text = text[:cut_m.start()] if cut_m else text
+    _register_companion_tag_aliases(store, safe_text)
+    tid_m = re.match(r"^\[(T(\d{2,4}))\]", safe_text.strip())
+    if tid_m:
+        _merge_display_text(store, tid_m.group(1), safe_text)
+        _merge_display_text(store, f"Table ({tid_m.group(1)})", safe_text)
+        first_body = BLOCK_PREFIX_RE.sub("", safe_text.strip().splitlines()[0]).strip()
+        if not DISPLAY_CAPTION_START_RE.match(first_body):
+            tnum = int(tid_m.group(2))
+            if f"Table {tnum}" not in store:
+                _merge_display_text(store, f"Table {tnum}", safe_text)
+
+    lines = safe_text.splitlines()
+    idx = 0
+    while idx < len(lines):
+        s_ln = lines[idx].strip()
+        if re.match(r"^\[P\d+\|[^\]]*(?:supplement|supporting\s+information|appendix)[^\]]*\]", s_ln, re.IGNORECASE):
+            _merge_display_text(store, "Supplement", s_ln)
+        cap_probe = BLOCK_PREFIX_RE.sub("", s_ln).strip()
+        cap_m = DISPLAY_CAPTION_START_RE.match(cap_probe)
+        if cap_m:
+            parts = cap_m.group(1).split(None, 1)
+            if len(parts) == 2:
+                dkey = _normalize_display_key(parts[0], parts[1])
+                chunk = [s_ln]
+                j = idx + 1
+                while j < len(lines):
+                    nxt_ln = lines[j].strip()
+                    if not nxt_ln:
+                        if j + 1 < len(lines) and ("|" in lines[j + 1] or "\t" in lines[j + 1]):
+                            j += 1
+                            continue
+                        break
+                    if DISPLAY_CAPTION_START_RE.match(BLOCK_PREFIX_RE.sub("", nxt_ln).strip()) or nxt_ln.startswith("#"):
+                        break
+                    if "|" in nxt_ln or "\t" in nxt_ln or nxt_ln.startswith("[T"):
+                        chunk.append(nxt_ln)
+                        j += 1
+                    else:
+                        break
+                _merge_display_text(store, dkey, "\n".join(chunk))
+                idx = j
+                continue
+        eq_m = re.search(r"\(([A-Z]{0,3}\d{1,3}[a-z]?)\)\s*$", cap_probe)
+        if eq_m and len(cap_probe) <= 220 and any(op in cap_probe for op in ("=", "≤", "≥", "<", ">", "≈", "≠", "≡", "∼", "∝", "∈")):
+            eq_norm = _normalize_display_id_prefix(eq_m.group(1))
+            _merge_display_text(store, f"Equation ({eq_norm})", s_ln)
+        idx += 1
+
+
+def _is_prefixed_supp_display_key(key: str) -> bool:
+    return bool(re.match(r"^(?:Table|Figure)\s+[A-Z]+\d", key))
+
+
+def build_available_displays(
+    spine: dict[str, Any] | None = None,
+    envelope_meta: dict[str, Any] | None = None,
+    source_paths: list[Path] | None = None,
+    extra_source_texts: list[str] | None = None,
+    envelope_text: str | None = None,
+    allow_single_unlabeled_table_fallback: bool = False,
+) -> dict[str, str]:
+    """Assemble verified display destinations from spine, envelope metadata, and companion/source files."""
+    displays: dict[str, str] = {}
+    if isinstance(spine, dict) and spine:
+        inv = spine.get("display_inventory", {})
+        if isinstance(inv, dict):
+            for k, v in inv.items():
+                vs = str(v)
+                _merge_display_text(displays, str(k), vs)
+                _register_companion_tag_aliases(displays, vs)
+            for k, v in inv.items():
+                m_uncap = re.fullmatch(r"Table \((T(\d+))\)", str(k))
+                if m_uncap:
+                    tid, tnum = m_uncap.group(1), int(m_uncap.group(2))
+                    _merge_display_text(displays, tid, str(v))
+                    if f"Table {tnum}" not in inv:
+                        _merge_display_text(displays, f"Table {tnum}", str(v))
+        supp_anchors = spine.get("supplement_evidence_anchors", [])
+        if isinstance(supp_anchors, list) and supp_anchors:
+            joined_supp = "\n".join(str(x) for x in supp_anchors)
+            _merge_display_text(displays, "Supplement", joined_supp)
+            for sa in supp_anchors:
+                sa_s = str(sa)
+                for dm in DISPLAY_REF_RE.finditer(sa_s):
+                    dk = _normalize_display_key(dm.group(1), dm.group(2))
+                    if _is_prefixed_supp_display_key(dk):
+                        _merge_display_text(displays, dk, sa_s)
+        ext = spine.get("external_memory", {})
+        if isinstance(ext, dict):
+            for pf in ext.get("paper_figures", []):
+                pf_s = str(pf)
+                fm = re.match(r"^\[([^\]]+)\]\s*(.*)$", pf_s, flags=re.DOTALL)
+                if fm:
+                    fid = fm.group(1).strip()
+                    _merge_display_text(displays, fid, pf_s)
+                    fnum_m = re.fullmatch(r"(?:Fig(?:ure)?[_\s-]*)?([A-Za-z]{0,3}\d+[A-Za-z]?)", fid, re.IGNORECASE)
+                    if fnum_m:
+                        _merge_display_text(displays, _normalize_display_key("Figure", fnum_m.group(1)), pf_s)
+                    tnum_m = re.fullmatch(r"(?:Tab(?:le)?[_\s-]+)([A-Za-z]{0,3}\d+[A-Za-z]?)", fid, re.IGNORECASE)
+                    if tnum_m:
+                        _merge_display_text(displays, _normalize_display_key("Table", tnum_m.group(1)), pf_s)
+
+    if isinstance(envelope_meta, dict):
+        rel_slices = envelope_meta.get("relevant_display_slices")
+        if isinstance(rel_slices, dict):
+            for k, v in rel_slices.items():
+                vs = str(v)
+                _merge_display_text(displays, str(k), vs)
+                _register_companion_tag_aliases(displays, vs)
+
+    unlabeled_tabular_texts: list[str] = []
+    for sp in (source_paths or []):
+        sp_txt = read_source_file_text(sp)
+        _merge_display_text(displays, sp.name, sp_txt)
+        _merge_display_text(displays, sp.stem, sp_txt)
+        stem_m = re.search(r"(table|tab|figure|fig)[_\s-]*((?:[a-z]{1,3}\d+|\d+)[a-z]?)", sp.stem, re.IGNORECASE)
+        if stem_m:
+            _merge_display_text(displays, _normalize_display_key(stem_m.group(1), stem_m.group(2)), sp_txt)
+        if re.search(r"(?:supp|(?<!\w)sm(?!\w)|appendix)", sp.stem, re.IGNORECASE):
+            _merge_display_text(displays, "Supplement", sp_txt)
+        found_explicit = bool(stem_m)
+        suf = sp.suffix.lower()
+        if suf in {".docx", ".tex", ".md", ".txt"}:
+            sp_blocks = load_manuscript_blocks(sp)[0] if suf in {".docx", ".tex"} else extract_from_markdown(sp_txt)[0]
+            sp_caps: dict[str, str] = {}
+            annotate_manuscript_blocks(sp_blocks, table_captions=sp_caps)
+            uncaptioned_sp_tables: list[tuple[str, str]] = []
+            for b in sp_blocks:
+                if b["is_heading"]:
+                    continue
+                if b.get("section_role") == "supplement":
+                    _merge_display_text(displays, "Supplement", b["text"])
+                    found_explicit = True
+                if b["kind"] == "table":
+                    t_dkey = b.get("display_key") or f"Table ({b['id']})"
+                    cap_t = sp_caps.get(b["id"]) or b.get("caption", "")
+                    full_t = f"{cap_t}\n{b['text']}".strip()
+                    _merge_display_text(displays, t_dkey, full_t)
+                    _merge_display_text(displays, b["id"], full_t)
+                    if t_dkey != f"Table ({b['id']})":
+                        found_explicit = True
+                    else:
+                        uncaptioned_sp_tables.append((b["id"], full_t))
+                else:
+                    cm = DISPLAY_CAPTION_START_RE.match(b["text"])
+                    if cm:
+                        pts = cm.group(1).split(None, 1)
+                        if len(pts) == 2:
+                            _merge_display_text(displays, _normalize_display_key(pts[0], pts[1]), b["text"])
+                            found_explicit = True
+            for tid, full_t in uncaptioned_sp_tables:
+                if tid[1:].isdigit():
+                    fallback_k = f"Table {int(tid[1:])}"
+                    if fallback_k not in displays and len(source_paths or []) == 1:
+                        _merge_display_text(displays, fallback_k, full_t)
+        if not found_explicit and (suf in {".csv", ".tsv"} or _parse_structured_rows([sp_txt])):
+            unlabeled_tabular_texts.append(sp_txt)
+
+    if (
+        allow_single_unlabeled_table_fallback
+        and len(source_paths or []) == 1
+        and len(unlabeled_tabular_texts) == 1
+        and not any(k.startswith("Table ") and not k.startswith("Table (") for k in displays)
+    ):
+        _merge_display_text(displays, "Table 1", unlabeled_tabular_texts[0])
+
+    for et in (extra_source_texts or []):
+        _extract_displays_from_envelope_or_text(et, displays)
+    if envelope_text and not (isinstance(spine, dict) and spine):
+        _extract_displays_from_envelope_or_text(envelope_text, displays)
+
+    return displays
+
+
+def _resolve_omission_destination(display_ref: str, available_displays: dict[str, str]) -> list[tuple[str, str]] | None:
+    ref = display_ref.strip()
+    if not ref or not available_displays:
+        return None
+
+    def _key_rank(k: str) -> tuple[int, str]:
+        if re.match(r"^(?:Table|Figure|Equation)\s+(?!\()", k):
+            return (0, k)
+        if k == "Supplement":
+            return (1, k)
+        if k.startswith("Table ("):
+            return (2, k)
+        return (3, k)
+
+    canonical_for_slice: dict[str, str] = {}
+    for k in sorted(available_displays.keys(), key=_key_rank):
+        v = available_displays[k]
+        canonical_for_slice.setdefault(v, k)
+
+    ci_map: dict[str, tuple[str, str]] = {}
+    for k in sorted(available_displays.keys(), key=_key_rank):
+        v = available_displays[k]
+        canon_k = canonical_for_slice[v]
+        ci_map.setdefault(k.lower(), (canon_k, v))
+        ci_map.setdefault(k.strip("[]").lower(), (canon_k, v))
+
+    explicit_refs = list(DISPLAY_REF_RE.finditer(ref))
+    if explicit_refs:
+        matched_items: list[tuple[str, str]] = []
+        seen_canon: set[str] = set()
+        for em in explicit_refs:
+            norm_k = _normalize_display_key(em.group(1), em.group(2))
+            up_panel_k = re.sub(
+                r"(\d)([a-z])(\)?)$",
+                lambda m: m.group(1) + m.group(2).upper() + m.group(3),
+                norm_k,
+            )
+            base_k = re.sub(r"(\d)[A-Za-z](\)?)$", r"\1\2", norm_k)
+            found_pair: tuple[str, str] | None = None
+            for cand_k in (norm_k.lower(), up_panel_k.lower(), base_k.lower()):
+                if cand_k in ci_map:
+                    found_pair = ci_map[cand_k]
+                    break
+            if found_pair is None and _is_prefixed_supp_display_key(base_k) and "supplement" in ci_map:
+                raw_id = re.sub(r"[A-Za-z]$", "", em.group(2))
+                supp_canon, supp_txt = ci_map["supplement"]
+                if re.search(rf"\b{re.escape(raw_id)}\b", supp_txt, re.IGNORECASE):
+                    found_pair = (supp_canon, supp_txt)
+            if found_pair is None:
+                return None
+            if found_pair[0] not in seen_canon:
+                seen_canon.add(found_pair[0])
+                matched_items.append(found_pair)
+        return matched_items if matched_items else None
+
+    low_ref = ref.lower()
+    if low_ref in ci_map:
+        return [ci_map[low_ref]]
+    stripped_ref = ref.strip("[]").lower()
+    if stripped_ref in ci_map:
+        return [ci_map[stripped_ref]]
+
+    short_m = re.fullmatch(r"\[?([FT])([A-Za-z]{0,3}\d+[A-Za-z]?)\]?", ref.strip(), re.IGNORECASE)
+    if short_m:
+        prefix_ch, s_num = short_m.group(1).upper(), short_m.group(2)
+        cand = _normalize_display_key("Figure" if prefix_ch == "F" else "Table", s_num).lower()
+        if cand in ci_map:
+            return [ci_map[cand]]
+
+    if re.fullmatch(
+        r"\(?\s*(?:see\s+)?(?:SM|Supplement(?:ary|al)?(?:\s+(?:Materials?|Information|Data|Tables?|Figures?|Appendix))?(?:\s*\(SM\))?"
+        r"|Supporting\s+Information|Appendix(?:\s+[A-Z0-9]+)?)\s*\)?",
+        ref,
+        re.IGNORECASE,
+    ):
+        supp_items: list[tuple[str, str]] = []
+        seen_supp_canon: set[str] = set()
+        if "supplement" in ci_map:
+            sc_k, sc_v = ci_map["supplement"]
+            seen_supp_canon.add(sc_k)
+            supp_items.append((sc_k, sc_v))
+        for k in sorted(available_displays.keys(), key=_key_rank):
+            if _is_prefixed_supp_display_key(k):
+                v = available_displays[k]
+                ck = canonical_for_slice[v]
+                if ck not in seen_supp_canon and not any(v in existing_v for _, existing_v in supp_items):
+                    seen_supp_canon.add(ck)
+                    supp_items.append((ck, v))
+        if not supp_items:
+            return None
+        if len(supp_items) == 1:
+            return supp_items
+        return [("Supplement", "\n".join(v for _, v in supp_items))]
+
+    return None
+
+
+def _extract_omission_entity_tokens(value_or_entity: str) -> list[str]:
+    without_cites = _strip_ieee_citation_brackets(value_or_entity)
+    without_loc = OMISSION_DISPLAY_LOCATOR_RE.sub(" ", without_cites)
+    model_ids = [m.group(0) for m in MODEL_SIZE_TOKEN_RE.finditer(without_loc)]
+    masked = MODEL_SIZE_TOKEN_RE.sub(" ", without_loc)
+    words: list[str] = list(model_ids)
+    for cm in COMPOUND_ANALYTICAL_ENTITY_RE.finditer(masked):
+        norm_comp = re.sub(r"\s+", " ", cm.group(0).strip())
+        if norm_comp not in words:
+            words.append(norm_comp)
+    masked = COMPOUND_ANALYTICAL_ENTITY_RE.sub(" ", masked)
+    without_nums = NUMERIC_TOKEN_RE.sub(" ", masked)
+    for m in re.finditer(r"[A-Za-z][A-Za-z0-9._-]*", without_nums):
+        tok = m.group(0).strip("._-")
+        if len(tok) < 2 or not re.search(r"[A-Za-z]{2,}", tok):
+            continue
+        if tok.lower() in OMISSION_GENERIC_WORDS:
+            continue
+        if tok not in words:
+            words.append(tok)
+    return words
+
+
+def _entity_token_in_text(ent_tok: str, dest_text: str) -> bool:
+    comp_m = re.fullmatch(r"([A-Za-z]+)\.?\s*(\d+[A-Za-z]?)", ent_tok.strip())
+    if comp_m:
+        head, num_part = comp_m.group(1), comp_m.group(2)
+        if head.lower() == "exp":
+            return bool(
+                re.search(
+                    rf"(?<!\w)(?:Exp\.?|Experiment)\s*{re.escape(num_part)}(?!\w|\.\d|,\d{{3}}\b|%)",
+                    dest_text,
+                    re.IGNORECASE,
+                )
+            )
+        if head.lower() == "experiment":
+            return bool(
+                re.search(
+                    rf"(?<!\w)(?:Experiment\s+|Exp\.?\s*){re.escape(num_part)}(?!\w|\.\d|,\d{{3}}\b|%)",
+                    dest_text,
+                    re.IGNORECASE,
+                )
+            )
+        sep = r"\s*" if head.upper() in {"RQ", "SQ", "H"} else (r"\s+" if " " in ent_tok.strip() else r"\s*")
+        flags = 0 if head == "H" else re.IGNORECASE
+        return bool(
+            re.search(rf"(?<!\w){re.escape(head)}{sep}{re.escape(num_part)}(?!\w|\.\d|,\d{{3}}\b|%)", dest_text, flags)
+        )
+    if re.search(rf"(?<!\w){re.escape(ent_tok)}(?!\w)", dest_text, re.IGNORECASE):
+        return True
+    if len(ent_tok) >= 4:
+        stem = ent_tok[:-1] if ent_tok.lower().endswith("s") else ent_tok
+        if re.search(rf"(?<!\w){re.escape(stem)}s?(?!\w)", dest_text, re.IGNORECASE):
+            return True
+    return False
+
+
+def _verify_omission_entry(
+    item: Any,
+    eff_displays: dict[str, str],
+    used_dest_mags: dict[str, Counter[str]] | None = None,
+    used_dest_row_mags: dict[tuple[str, int], Counter[str]] | None = None,
+) -> tuple[bool, list[dict[str, Any]], dict[str, Any] | None]:
+    if isinstance(item, dict):
+        if item.get("value_or_entity") is not None:
+            val_or_ent = str(item.get("value_or_entity")).strip()
+        else:
+            parts_ve: list[str] = []
+            for k in ("entity", "value", "values", "omitted"):
+                v_k = item.get(k)
+                if v_k is not None:
+                    if isinstance(v_k, list):
+                        parts_ve.extend(str(x).strip() for x in v_k if str(x).strip())
+                    elif str(v_k).strip():
+                        parts_ve.append(str(v_k).strip())
+            val_or_ent = " ".join(parts_ve).strip()
+        disp_ref = str(item.get("display_ref") or "").strip()
+    elif isinstance(item, str):
+        val_or_ent = item.strip()
+        dm = DISPLAY_REF_RE.search(item)
+        disp_ref = dm.group(0) if dm else ""
+    else:
+        return False, [], {
+            "code": "UNVERIFIED_OMISSION_DESTINATION",
+            "entry": str(item),
+            "detail": "Invalid omission entry structure.",
+        }
+
+    resolved_dests = _resolve_omission_destination(disp_ref, eff_displays)
+    if not resolved_dests:
+        return False, [], {
+            "code": "UNVERIFIED_OMISSION_DESTINATION",
+            "value_or_entity": val_or_ent,
+            "display_ref": disp_ref,
+            "detail": f"Omission destination {disp_ref!r} could not be resolved to any supplied display.",
+        }
+
+    entry_toks = extract_numeric_tokens(val_or_ent)
+    entity_toks = _extract_omission_entity_tokens(val_or_ent)
+    if not entry_toks and not entity_toks:
+        return False, [], {
+            "code": "UNVERIFIED_OMISSION_DESTINATION",
+            "value_or_entity": val_or_ent,
+            "display_ref": disp_ref,
+            "detail": "Omission entry contains neither a verifiable number nor a specific entity token.",
+        }
+
+    per_dest_toks: dict[str, list[dict[str, Any]]] = {}
+    per_dest_mag_counts: dict[str, Counter[str]] = {}
+    per_dest_all_ents: dict[str, bool] = {}
+    per_dest_rows: dict[str, list[dict[str, Any]]] = {}
+    for dk, dtxt in resolved_dests:
+        dtoks = extract_numeric_tokens(dtxt)
+        per_dest_toks[dk] = dtoks
+        per_dest_mag_counts[dk] = Counter(dt["magnitude"] for dt in dtoks)
+        has_num_match = any(et["magnitude"] in per_dest_mag_counts[dk] for et in entry_toks)
+        has_any_ent_match = any(_entity_token_in_text(ent_tok, dtxt) for ent_tok in entity_toks)
+        per_dest_all_ents[dk] = (
+            True if not entity_toks else all(_entity_token_in_text(ent_tok, dtxt) for ent_tok in entity_toks)
+        )
+        per_dest_rows[dk] = _parse_structured_rows([dtxt]) if entity_toks else []
+        if not (has_num_match or has_any_ent_match):
+            return False, [], {
+                "code": "UNVERIFIED_OMISSION_DESTINATION",
+                "value_or_entity": val_or_ent,
+                "display_ref": disp_ref,
+                "unmatched_display": dk,
+                "detail": f"Cited display {dk!r} in {disp_ref!r} matches neither any omitted value nor any entity in {val_or_ent!r}.",
+            }
+
+    dest_text = "\n".join(dtxt for _, dtxt in resolved_dests)
+    planned_alloc: dict[str, Counter[str]] = {}
+    planned_row_alloc: dict[tuple[str, int], Counter[str]] = {}
+    is_entry_mag_qualified = _is_valid_magnitude_qualification(val_or_ent)
+
+    def _slice_sign_and_row_error(dk: str, et: dict[str, Any]) -> tuple[dict[str, Any] | None, list[int] | None]:
+        dts = [d for d in per_dest_toks[dk] if d["magnitude"] == et["magnitude"]]
+        if not dts:
+            return {
+                "code": "UNVERIFIED_OMISSION_DESTINATION",
+                "value_or_entity": val_or_ent,
+                "display_ref": disp_ref,
+                "missing_values": [et["raw"]],
+                "detail": f"Destination {dk!r} does not contain omitted value {et['raw']!r}.",
+            }, None
+        et_neg = et["sign"] == "-" or (et["sign"] is None and et["polarity"] == "negative" and not is_entry_mag_qualified)
+        et_pos = et["sign"] == "+" or (et["sign"] is None and et["polarity"] == "positive" and not is_entry_mag_qualified)
+        dest_signs = {d["sign"] for d in dts}
+        dest_pols = {
+            "negative"
+            if (d["sign"] == "-" or d["polarity"] == "negative")
+            else ("positive" if (d["sign"] == "+" or d["polarity"] == "positive") else "unsigned_nonneg")
+            for d in dts
+        }
+        if et_neg and "negative" not in dest_pols and "-" not in dest_signs:
+            return {
+                "code": "UNVERIFIED_OMISSION_DESTINATION",
+                "value_or_entity": val_or_ent,
+                "display_ref": disp_ref,
+                "detail": f"Destination {disp_ref!r} contradicts negative sign/polarity on {et['raw']!r}.",
+            }, None
+        if et_pos and dest_pols == {"negative"}:
+            return {
+                "code": "UNVERIFIED_OMISSION_DESTINATION",
+                "value_or_entity": val_or_ent,
+                "display_ref": disp_ref,
+                "detail": f"Destination {disp_ref!r} has negative sign on {et['raw']!r}, contradicting positive sign/polarity.",
+            }, None
+
+        dest_rows = per_dest_rows.get(dk) or []
+        if dest_rows and entity_toks:
+            compound_ent_toks = [etok for etok in entity_toks if COMPOUND_ANALYTICAL_ENTITY_RE.fullmatch(etok)]
+            for cetok in compound_ent_toks:
+                cetok_rows = [r for r in dest_rows if _entity_token_in_text(cetok, " ".join(r["entities"]))]
+                if cetok_rows:
+                    cetok_mags = {m for r in cetok_rows for _, m in r["tokens"]}
+                    other_cetok_mags = {m for r in dest_rows if r not in cetok_rows for _, m in r["tokens"]}
+                    if et["magnitude"] not in cetok_mags and et["magnitude"] in other_cetok_mags:
+                        return {
+                            "code": "UNVERIFIED_OMISSION_DESTINATION",
+                            "value_or_entity": val_or_ent,
+                            "display_ref": disp_ref,
+                            "detail": f"In {disp_ref!r}, {et['raw']!r} belongs to a different specification/row than {cetok!r}.",
+                        }, None
+                else:
+                    head_m = re.match(r"^([A-Za-z]+)", cetok.strip())
+                    if head_m:
+                        head_str = head_m.group(1)
+                        p_flags = 0 if head_str == "H" else re.IGNORECASE
+                        head_pat = (
+                            r"(?:Exp\.?|Experiment)"
+                            if head_str.lower() in {"exp", "experiment"}
+                            else re.escape(head_str)
+                        )
+                        peer_rows = [
+                            r for r in dest_rows
+                            if re.search(rf"(?<!\w){head_pat}\s*\d", " ".join(r["entities"]), p_flags)
+                        ]
+                        if peer_rows:
+                            return {
+                                "code": "UNVERIFIED_OMISSION_DESTINATION",
+                                "value_or_entity": val_or_ent,
+                                "display_ref": disp_ref,
+                                "detail": f"In {disp_ref!r}, structured rows enumerate peer {head_str} specifications without {cetok!r}.",
+                            }, None
+
+            row_entity_vocab = [
+                etok
+                for etok in entity_toks
+                if any(_entity_token_in_text(etok, " ".join(r["entities"])) for r in dest_rows)
+            ]
+            if row_entity_vocab:
+                ent_row_indices = [
+                    r_idx
+                    for r_idx, r in enumerate(dest_rows)
+                    if all(_entity_token_in_text(etok, " ".join(r["entities"])) for etok in row_entity_vocab)
+                ]
+                if not ent_row_indices:
+                    return {
+                        "code": "UNVERIFIED_OMISSION_DESTINATION",
+                        "value_or_entity": val_or_ent,
+                        "display_ref": disp_ref,
+                        "detail": f"In {disp_ref!r}, no single row matches all entity qualifiers {row_entity_vocab} for {et['raw']!r}.",
+                    }, None
+                ent_rows = [dest_rows[r_idx] for r_idx in ent_row_indices]
+                ent_row_idx_set = set(ent_row_indices)
+                ent_row_mags = {m for r in ent_rows for _, m in r["tokens"]}
+                other_row_mags = {
+                    m for r_idx, r in enumerate(dest_rows) if r_idx not in ent_row_idx_set for _, m in r["tokens"]
+                }
+                if et["magnitude"] not in ent_row_mags and et["magnitude"] in other_row_mags:
+                    return {
+                        "code": "UNVERIFIED_OMISSION_DESTINATION",
+                        "value_or_entity": val_or_ent,
+                        "display_ref": disp_ref,
+                        "detail": f"In {disp_ref!r}, {et['raw']!r} belongs to a different row than {val_or_ent!r}.",
+                    }, None
+                if et["magnitude"] in ent_row_mags:
+                    compat_row_indices: list[int] = []
+                    for r_idx in ent_row_indices:
+                        r_obj = dest_rows[r_idx]
+                        r_toks_m = [(s, p) for s, m, p in r_obj["token_polarities"] if m == et["magnitude"]]
+                        if not r_toks_m:
+                            continue
+                        r_signs = {s for s, _ in r_toks_m}
+                        r_pols = {
+                            "negative"
+                            if (s == "-" or p == "negative")
+                            else ("positive" if (s == "+" or p == "positive") else "unsigned_nonneg")
+                            for s, p in r_toks_m
+                        }
+                        if et_neg and "negative" not in r_pols and "-" not in r_signs:
+                            continue
+                        if et_pos and r_pols == {"negative"}:
+                            continue
+                        compat_row_indices.append(r_idx)
+                    if not compat_row_indices:
+                        return {
+                            "code": "UNVERIFIED_OMISSION_DESTINATION",
+                            "value_or_entity": val_or_ent,
+                            "display_ref": disp_ref,
+                            "detail": f"In {disp_ref!r}, row for {val_or_ent!r} contradicts sign/polarity on {et['raw']!r}.",
+                        }, None
+                    return None, compat_row_indices
+        return None, None
+
+    if entry_toks:
+        if entity_toks and not any(per_dest_all_ents.values()):
+            for ent_tok in entity_toks:
+                if not _entity_token_in_text(ent_tok, dest_text):
+                    return False, [], {
+                        "code": "UNVERIFIED_OMISSION_DESTINATION",
+                        "value_or_entity": val_or_ent,
+                        "display_ref": disp_ref,
+                        "missing_entity": ent_tok,
+                        "detail": f"Destination {disp_ref!r} does not contain omitted entity {ent_tok!r}.",
+                    }
+            return False, [], {
+                "code": "UNVERIFIED_OMISSION_DESTINATION",
+                "value_or_entity": val_or_ent,
+                "display_ref": disp_ref,
+                "detail": f"No single destination in {disp_ref!r} contains all omitted entity qualifiers {entity_toks}.",
+            }
+        for et in entry_toks:
+            mag_k = et["magnitude"]
+            allocated = False
+            first_specific_err: dict[str, Any] | None = None
+            saw_mag_in_all_ent_slice = False
+            for dk, _ in resolved_dests:
+                if not per_dest_all_ents[dk]:
+                    continue
+                if mag_k not in per_dest_mag_counts[dk]:
+                    continue
+                saw_mag_in_all_ent_slice = True
+                err, cand_row_idxs = _slice_sign_and_row_error(dk, et)
+                if err is not None:
+                    if first_specific_err is None:
+                        first_specific_err = err
+                    continue
+                used_in_dk = (
+                    (used_dest_mags.get(dk, Counter())[mag_k] if used_dest_mags is not None else 0)
+                    + planned_alloc.get(dk, Counter())[mag_k]
+                )
+                avail_in_dk = per_dest_mag_counts[dk][mag_k] - used_in_dk
+                if avail_in_dk <= 0:
+                    continue
+                if cand_row_idxs is not None:
+                    chosen_row_idx: int | None = None
+                    for r_idx in cand_row_idxs:
+                        row_cap = sum(1 for _, m in per_dest_rows[dk][r_idx]["tokens"] if m == mag_k)
+                        used_row = (
+                            (used_dest_row_mags.get((dk, r_idx), Counter())[mag_k] if used_dest_row_mags is not None else 0)
+                            + planned_row_alloc.get((dk, r_idx), Counter())[mag_k]
+                        )
+                        if row_cap - used_row > 0:
+                            chosen_row_idx = r_idx
+                            break
+                    if chosen_row_idx is not None:
+                        planned_row_alloc.setdefault((dk, chosen_row_idx), Counter())[mag_k] += 1
+                        planned_alloc.setdefault(dk, Counter())[mag_k] += 1
+                        allocated = True
+                        break
+                    continue
+                planned_alloc.setdefault(dk, Counter())[mag_k] += 1
+                allocated = True
+                break
+            if not allocated:
+                if first_specific_err is not None:
+                    return False, [], first_specific_err
+                if saw_mag_in_all_ent_slice:
+                    total_cap = sum(per_dest_mag_counts[dk][mag_k] for dk, _ in resolved_dests if per_dest_all_ents[dk])
+                    total_prior = sum(
+                        (used_dest_mags.get(dk, Counter())[mag_k] if used_dest_mags is not None else 0)
+                        for dk, _ in resolved_dests
+                        if per_dest_all_ents[dk]
+                    )
+                    return False, [], {
+                        "code": "UNVERIFIED_OMISSION_DESTINATION",
+                        "value_or_entity": val_or_ent,
+                        "display_ref": disp_ref,
+                        "detail": (
+                            f"Destination {disp_ref!r} contains {total_cap} occurrence(s) of {mag_k!r}, "
+                            f"cannot verify {total_prior + Counter(t['magnitude'] for t in entry_toks)[mag_k]} omitted occurrences for matching row/display."
+                        ),
+                    }
+                return False, [], {
+                    "code": "UNVERIFIED_OMISSION_DESTINATION",
+                    "value_or_entity": val_or_ent,
+                    "display_ref": disp_ref,
+                    "missing_values": [et["raw"]],
+                    "detail": f"Destination {disp_ref!r} does not contain omitted value(s) {[et['raw']]} alongside matching entity context.",
+                }
+    else:
+        for ent_tok in entity_toks:
+            if not _entity_token_in_text(ent_tok, dest_text):
+                return False, [], {
+                    "code": "UNVERIFIED_OMISSION_DESTINATION",
+                    "value_or_entity": val_or_ent,
+                    "display_ref": disp_ref,
+                    "missing_entity": ent_tok,
+                    "detail": f"Destination {disp_ref!r} does not contain omitted entity {ent_tok!r}.",
+                }
+        if not any(per_dest_all_ents.values()):
+            return False, [], {
+                "code": "UNVERIFIED_OMISSION_DESTINATION",
+                "value_or_entity": val_or_ent,
+                "display_ref": disp_ref,
+                "detail": f"No single destination in {disp_ref!r} contains all omitted entity qualifiers {entity_toks}.",
+            }
+        matched_single_dest = False
+        for dk, _ in resolved_dests:
+            if not per_dest_all_ents[dk]:
+                continue
+            dest_rows = per_dest_rows.get(dk) or []
+            if dest_rows:
+                compound_ent_toks = [etok for etok in entity_toks if COMPOUND_ANALYTICAL_ENTITY_RE.fullmatch(etok)]
+                row_entity_vocab = [
+                    etok
+                    for etok in entity_toks
+                    if any(_entity_token_in_text(etok, " ".join(r["entities"])) for r in dest_rows)
+                ]
+                if row_entity_vocab:
+                    cand_rows_1d = [
+                        r
+                        for r in dest_rows
+                        if all(_entity_token_in_text(etok, " ".join(r["entities"])) for etok in row_entity_vocab)
+                    ]
+                    if not cand_rows_1d:
+                        continue
+                else:
+                    cand_rows_1d = list(dest_rows)
+                peer_conflict = False
+                for cetok in compound_ent_toks:
+                    if any(_entity_token_in_text(cetok, " ".join(r["entities"])) for r in dest_rows):
+                        continue
+                    head_m = re.match(r"^([A-Za-z]+)", cetok.strip())
+                    if head_m:
+                        head_str = head_m.group(1)
+                        p_flags = 0 if head_str == "H" else re.IGNORECASE
+                        head_pat = (
+                            r"(?:Exp\.?|Experiment)"
+                            if head_str.lower() in {"exp", "experiment"}
+                            else re.escape(head_str)
+                        )
+                        peer_rows = [
+                            r for r in dest_rows
+                            if re.search(rf"(?<!\w){head_pat}\s*\d", " ".join(r["entities"]), p_flags)
+                        ]
+                        if peer_rows:
+                            peer_conflict = True
+                            break
+                if peer_conflict:
+                    continue
+            matched_single_dest = True
+            break
+        if not matched_single_dest:
+            return False, [], {
+                "code": "UNVERIFIED_OMISSION_DESTINATION",
+                "value_or_entity": val_or_ent,
+                "display_ref": disp_ref,
+                "detail": f"In {disp_ref!r}, no single row/display matches all omitted entity qualifiers {entity_toks}.",
+            }
+
+    if used_dest_mags is not None and planned_alloc:
+        for dk, cnts in planned_alloc.items():
+            used_dest_mags.setdefault(dk, Counter()).update(cnts)
+    if used_dest_row_mags is not None and planned_row_alloc:
+        for rk_pair, cnts in planned_row_alloc.items():
+            used_dest_row_mags.setdefault(rk_pair, Counter()).update(cnts)
+
+    return True, entry_toks, None
+
+
 def verify_curated_salience(
     after_text: str,
     source_texts: list[str],
@@ -1062,6 +1951,7 @@ def verify_curated_salience(
     declared_omitted_to_display: list[Any] | None = None,
     downstream_dependencies: list[dict[str, Any]] | None = None,
     cross_section_sync_alerts: list[Any] | None = None,
+    available_displays: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Mode 2: entity+sign provenance, Mode R partitioned conservation, and Class B orphan detection."""
     declared_omitted_to_display = declared_omitted_to_display or []
@@ -1082,12 +1972,13 @@ def verify_curated_salience(
     findings: list[dict[str, Any]] = []
 
     # Build authoritative pool of allowed magnitudes & signs (upstream/display sources take precedence over draft `before_text`)
+    sanitized_sources = [FORBIDDEN_STATE_NOTE_RE.sub("", src) for src in source_texts]
     auth_source_toks: list[dict[str, Any]] = []
-    for src in source_texts:
+    for src in sanitized_sources:
         auth_source_toks.extend(extract_numeric_tokens(src))
     before_toks = extract_numeric_tokens(before_text) if before_text else []
 
-    bootstrap_only_ints = _extract_bootstrap_locks(source_texts)
+    bootstrap_only_ints = _extract_bootstrap_locks(sanitized_sources)
     allowed_magnitudes = {t["magnitude"] for t in auth_source_toks} | {t["magnitude"] for t in before_toks}
     signs_by_mag: dict[str, set[str | None]] = {}
     eff_polarities_by_mag: dict[str, set[str]] = {}
@@ -1128,8 +2019,8 @@ def verify_curated_salience(
             )
 
     # Check A3: Entity + Sign provenance against structured source rows and unambiguous global signs
-    structured_rows = _parse_structured_rows(source_texts)
-    has_doc_subtraction_flip = bool(SUBTRACTION_FLIP_CUES.search(" ".join(source_texts) + " " + after_text))
+    structured_rows = _parse_structured_rows(sanitized_sources)
+    has_doc_subtraction_flip = bool(SUBTRACTION_FLIP_CUES.search(" ".join(sanitized_sources) + " " + after_text))
 
     def _has_local_subtraction_flip(ctx: str, tok_sign: str | None, tok_polarity: str) -> bool:
         if tok_sign == "-" or tok_polarity == "neutral":
@@ -1191,7 +2082,7 @@ def verify_curated_salience(
         all_known_peer_entities: set[str] = set()
         for row in structured_rows:
             for ent in row["entities"]:
-                if len(ent) >= 3:
+                if len(ent) >= 3 or COMPOUND_ANALYTICAL_ENTITY_RE.fullmatch(ent.strip()):
                     all_known_peer_entities.add(ent)
             for sgn, mag, pol in row.get(
                 "token_polarities",
@@ -1215,7 +2106,7 @@ def verify_curated_salience(
                     continue
                 matched_rows = [
                     r for r in cand_rows
-                    if any(re.search(rf"\b{re.escape(ent)}\b", unit_text, re.IGNORECASE) for ent in r["entities"])
+                    if any(_entity_token_in_text(ent, unit_text) for ent in r["entities"])
                 ]
                 if matched_rows:
                     req_signs = {r["sign"] for r in matched_rows}
@@ -1268,9 +2159,11 @@ def verify_curated_salience(
                     owner_ents = cand_rows[0]["entities"]
                     mentioned_peers = [
                         pe for pe in all_known_peer_entities
-                        if pe not in owner_ents and re.search(rf"\b{re.escape(pe)}\b", unit_text, re.IGNORECASE)
+                        if pe not in owner_ents
+                        and not any(_entity_token_in_text(pe, oe) for oe in owner_ents)
+                        and _entity_token_in_text(pe, unit_text)
                     ]
-                    owner_mentioned = any(re.search(rf"\b{re.escape(oe)}\b", unit_text, re.IGNORECASE) for oe in owner_ents)
+                    owner_mentioned = any(_entity_token_in_text(oe, unit_text) for oe in owner_ents)
                     if mentioned_peers and not owner_mentioned:
                         findings.append(
                             {
@@ -1294,15 +2187,38 @@ def verify_curated_salience(
         deduped_findings.append(f)
     findings = deduped_findings
 
-    # Check B: Mode R Partitioned Conservation (before <= after + declared_omitted_to_display)
+    # Check B: Destination verification for declared_omitted_to_display + Mode R Partitioned Conservation
+    if available_displays is not None:
+        eff_displays = available_displays
+    else:
+        eff_displays = {}
+        for src in sanitized_sources:
+            _extract_displays_from_envelope_or_text(src, eff_displays)
+        if not eff_displays and sanitized_sources and _parse_structured_rows(sanitized_sources):
+            eff_displays["Table 1"] = "\n".join(sanitized_sources)
+
+    verified_omitted_toks: list[dict[str, Any]] = []
+    used_dest_mags: dict[str, Counter[str]] = {}
+    used_dest_row_mags: dict[tuple[str, int], Counter[str]] = {}
+    for om_item in declared_omitted_to_display:
+        ok_om, item_toks, om_err = _verify_omission_entry(
+            om_item,
+            eff_displays,
+            used_dest_mags=used_dest_mags,
+            used_dest_row_mags=used_dest_row_mags,
+        )
+        if ok_om:
+            verified_omitted_toks.extend(item_toks)
+        elif om_err is not None:
+            findings.append(om_err)
+
     undeclared_drops: list[str] = []
     omitted_strings = _collect_omitted_strings(declared_omitted_to_display)
-    omitted_toks = extract_numeric_tokens(" ; ".join(omitted_strings))
 
     if before_text is not None:
         before_mags = Counter(t["magnitude"] for t in before_toks)
         after_mags = Counter(t["magnitude"] for t in after_toks)
-        omitted_mags = Counter(t["magnitude"] for t in omitted_toks)
+        omitted_mags = Counter(t["magnitude"] for t in verified_omitted_toks)
         # Exclude any known erroneous bootstrap-confused number from mandatory retention if omitted
         unaccounted = before_mags - (after_mags + omitted_mags)
         for mag, count in sorted(unaccounted.items()):
@@ -1320,9 +2236,10 @@ def verify_curated_salience(
             )
 
     # Check C: Downstream cross-section orphan detection (Class B sync gate)
-    omitted_blob = " ".join(omitted_strings).lower()
-    before_low = (before_text or "").lower()
-    alerts_blob = json.dumps(cross_section_sync_alerts, ensure_ascii=False).lower()
+    omitted_raw_blob = " ".join(omitted_strings)
+    omitted_blob = omitted_raw_blob.lower()
+    alerts_raw_blob = json.dumps(cross_section_sync_alerts, ensure_ascii=False)
+    alerts_blob = alerts_raw_blob.lower()
 
     downstream_sync_required: list[dict[str, Any]] = []
     for dep in downstream_dependencies:
@@ -1330,30 +2247,33 @@ def verify_curated_salience(
         if not item:
             continue
         kind = dep.get("kind", "item")
-        item_mag = _canonical_magnitude(item.lstrip("+−-\u2013"))
+        item_mag = _canonical_magnitude(item.lstrip("+−-\u2013\u2012"))
         after_has_item = (
             any(t["magnitude"] == item_mag for t in after_toks)
             if kind == "numeric_value"
-            else bool(re.search(rf"\b{re.escape(item)}\b", after_text, re.IGNORECASE))
+            else _entity_token_in_text(item, after_text)
         )
         before_has_item = bool(
             before_text is not None
             and (
                 any(t["magnitude"] == item_mag for t in before_toks)
                 if kind == "numeric_value"
-                else item.lower() in before_low
+                else _entity_token_in_text(item, before_text)
             )
         )
         was_pruned_or_declared = (
-            item.lower() in omitted_blob
-            or item_mag.lower() in omitted_blob
-            or (before_has_item and not after_has_item)
-        )
+            (item.lower() in omitted_blob or item_mag.lower() in omitted_blob)
+            if kind == "numeric_value"
+            else _entity_token_in_text(item, omitted_raw_blob)
+        ) or (before_has_item and not after_has_item)
         if was_pruned_or_declared and not after_has_item:
             locs = dep.get("downstream_locations", [])
             ack = (
-                item.lower() in alerts_blob
-                or item_mag.lower() in alerts_blob
+                (
+                    (item.lower() in alerts_blob or item_mag.lower() in alerts_blob)
+                    if kind == "numeric_value"
+                    else _entity_token_in_text(item, alerts_raw_blob)
+                )
                 or any(
                     bool(loc.get("block_id")) and str(loc["block_id"]).lower() in alerts_blob
                     for loc in locs
@@ -1392,7 +2312,7 @@ def verify_curated_salience(
         "status": status,
         "mode": "curated_salience",
         "after_token_count": len(after_toks),
-        "declared_omitted_token_count": len(omitted_toks),
+        "declared_omitted_token_count": len(verified_omitted_toks),
         "undeclared_drops": undeclared_drops,
         "class_b_downstream_sync_checklist": downstream_sync_required,
         "findings": findings,
@@ -1413,7 +2333,9 @@ def extract_authoritative_spine_texts(spine: dict[str, Any]) -> list[str]:
     texts.extend(str(x) for x in spine.get("inference_boundaries_and_nonclaims", []))
     ext = spine.get("external_memory", {})
     if isinstance(ext, dict):
-        for k in ("state_locks", "paper_claims", "paper_figures"):
+        for x in ext.get("state_locks", []):
+            texts.append(FORBIDDEN_STATE_NOTE_RE.sub("", str(x)))
+        for k in ("paper_claims", "paper_figures"):
             texts.extend(str(x) for x in ext.get(k, []))
     return texts
 
@@ -1434,9 +2356,15 @@ def read_source_file_text(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace")
 
 
-def _load_source_bundle(source_paths: list[Path], spine_path: Path | None) -> tuple[list[str], list[dict[str, Any]]]:
+def _load_source_bundle_with_displays(
+    source_paths: list[Path],
+    spine_path: Path | None,
+) -> tuple[list[str], list[dict[str, Any]], dict[str, str]]:
     texts: list[str] = []
     deps: list[dict[str, Any]] = []
+    spine_obj: dict[str, Any] = {}
+    meta_obj: dict[str, Any] = {}
+    env_fallback: str | None = None
     for sp in source_paths:
         texts.append(read_source_file_text(sp))
     if spine_path is not None:
@@ -1445,22 +2373,37 @@ def _load_source_bundle(source_paths: list[Path], spine_path: Path | None) -> tu
         raw = json.loads(spine_path.read_text(encoding="utf-8"))
         if not isinstance(raw, dict):
             raise ValueError(f"Spine file must contain a JSON object: {spine_path}")
-        spine = raw.get("spine", raw if "display_inventory" in raw else {})
-        meta = raw.get("meta", {})
-        if isinstance(meta, dict):
-            if isinstance(meta.get("downstream_dependencies"), list):
-                deps.extend(meta["downstream_dependencies"])
-            rel_slices = meta.get("relevant_display_slices")
+        cand_spine = raw.get("spine", raw if "display_inventory" in raw else {})
+        cand_meta = raw.get("meta", {})
+        if isinstance(cand_meta, dict):
+            meta_obj = cand_meta
+            if isinstance(cand_meta.get("downstream_dependencies"), list):
+                deps.extend(cand_meta["downstream_dependencies"])
+            rel_slices = cand_meta.get("relevant_display_slices")
             if isinstance(rel_slices, dict):
                 texts.extend(str(v) for v in rel_slices.values())
-        if isinstance(spine, dict):
-            if isinstance(spine.get("downstream_empirical_dependencies"), list):
-                deps.extend(spine["downstream_empirical_dependencies"])
-            texts.extend(extract_authoritative_spine_texts(spine))
-        if not spine and isinstance(raw.get("envelope"), str):
+        if isinstance(cand_spine, dict) and cand_spine:
+            spine_obj = cand_spine
+            if isinstance(cand_spine.get("downstream_empirical_dependencies"), list):
+                deps.extend(cand_spine["downstream_empirical_dependencies"])
+            texts.extend(extract_authoritative_spine_texts(cand_spine))
+        if not spine_obj and isinstance(raw.get("envelope"), str):
             env_str = raw["envelope"]
+            env_fallback = env_str
             cut_m = re.search(r"\n8\.\s+IMMEDIATE NEIGHBORING CONTEXT", env_str)
             texts.append(env_str[:cut_m.start()] if cut_m else env_str)
+    displays = build_available_displays(
+        spine=spine_obj,
+        envelope_meta=meta_obj,
+        source_paths=source_paths,
+        envelope_text=env_fallback,
+        allow_single_unlabeled_table_fallback=(spine_path is None),
+    )
+    return texts, deps, displays
+
+
+def _load_source_bundle(source_paths: list[Path], spine_path: Path | None) -> tuple[list[str], list[dict[str, Any]]]:
+    texts, deps, _ = _load_source_bundle_with_displays(source_paths, spine_path)
     return texts, deps
 
 
@@ -1530,7 +2473,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("--before is required for --mode strict_preservation")
             report = verify_strict_preservation(before_text, after_text)
         else:
-            source_texts, deps = _load_source_bundle(args.source, args.spine)
+            source_texts, deps, avail_displays = _load_source_bundle_with_displays(args.source, args.spine)
             report = verify_curated_salience(
                 after_text=after_text,
                 source_texts=source_texts,
@@ -1538,6 +2481,7 @@ def main(argv: list[str] | None = None) -> int:
                 declared_omitted_to_display=declared_omitted,
                 downstream_dependencies=deps,
                 cross_section_sync_alerts=sync_alerts,
+                available_displays=avail_displays,
             )
 
         if args.as_json:
@@ -1547,7 +2491,7 @@ def main(argv: list[str] | None = None) -> int:
             for item in report["findings"]:
                 print(f"  - {item['code']}: {json.dumps(item, ensure_ascii=False)}")
         return 0 if report["status"].startswith("PASS") else 1
-    except (OSError, ValueError, json.JSONDecodeError, BadZipFile, ET.ParseError, KeyError) as exc:
+    except (OSError, ValueError, TypeError, json.JSONDecodeError, BadZipFile, ET.ParseError, KeyError) as exc:
         print(json.dumps({"status": "ERROR", "error": str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
         return 2
 

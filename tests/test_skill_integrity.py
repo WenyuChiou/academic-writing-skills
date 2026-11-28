@@ -1063,12 +1063,43 @@ def test_v17_scoped_envelope_delegate_runner_and_salience_gates(tmp_path):
         encoding="utf-8",
     )
     e2e_cmd_template = f'"{sys.executable}" "{mock_agent}" "{{prompt_file}}" "{{output_file}}"'
-    e2e_res = subprocess.run(
+    # Without a supplied Table 1 display, omitting +8.1% to Table 1 must fail destination verification
+    unverified_dest_res = subprocess.run(
         [
             sys.executable,
             str(runner),
             "--manuscript",
             str(md_doc),
+            "--target",
+            "3.2",
+            "--backend",
+            "command",
+            "--cmd-template",
+            e2e_cmd_template,
+            "--workdir",
+            str(tmp_path / "wd_missing_tbl"),
+            "--json",
+        ],
+        cwd=tmp_path,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert unverified_dest_res.returncode == 1
+    assert "UNVERIFIED_OMISSION_DESTINATION" in unverified_dest_res.stdout
+
+    md_doc_with_tbl = tmp_path / "synthetic_paper_with_tbl.md"
+    md_doc_with_tbl.write_text(
+        md_doc.read_text(encoding="utf-8")
+        + "\n## Tables\n\nTable 1. Subgroup shifts.\n\n| Subgroup | Shift |\n|---|---|\n| Elevations | -4.2% |\n| Insurance | +8.1% |\n",
+        encoding="utf-8",
+    )
+    e2e_res = subprocess.run(
+        [
+            sys.executable,
+            str(runner),
+            "--manuscript",
+            str(md_doc_with_tbl),
             "--target",
             "3.2",
             "--backend",
