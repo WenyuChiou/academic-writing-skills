@@ -5374,7 +5374,25 @@ def main() -> int:
             and len(redos_toks[0]) == 1 and redos_toks[0][0]["magnitude"] == "15.2%"
             and redos_toks[1] == []
             and len(redos_toks[2]) == 1 and redos_toks[2][0]["magnitude"] == "15.2%"
-            and len(redos_toks[3]) == 1 and redos_toks[3][0]["magnitude"] == "15.2%",
+            and len(redos_toks[3]) == 1 and redos_toks[3][0]["magnitude"] == "15.2%"
+            and verify_curated_salience(
+                "The estimate was 0.4 (99% CI [0.1, 0.8]).",
+                ["The estimate was 0.4 (99% bootstrap confidence interval [0.1, 0.8])."],
+            )["status"] == "PASS"
+            and verify_strict_preservation(
+                "The estimate was 0.4 (99% bootstrap confidence interval [0.1, 0.8]).",
+                "The estimate was 0.4 (99% CI [0.1, 0.8]).",
+            )["status"] == "PASS"
+            and verify_strict_preservation("15% mortality and confidence intervals.", "25% mortality and confidence intervals.")["status"] == "FAIL"
+            and verify_strict_preservation("In Section 2.0, the estimate was 0.4.", "The estimate was 0.4.")["status"] == "PASS"
+            and verify_curated_salience(
+                "Treatment improved survival by 42%.",
+                extract_authoritative_spine_texts({"external_memory": {"paper_claims": ["[C1:gap] Treatment improved survival by 42%."]}}),
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                "Baseline was 10%.",
+                extract_authoritative_spine_texts({"external_memory": {"paper_claims": ["[C1:gap] Treatment improved survival by 42%.", "[C2:supported] Baseline was 10%."]}}),
+            )["status"] == "PASS",
             f"COORD_DISPLAY_LOCATOR_BODY ReDoS or extraction guard failed: elapsed={redos_elapsed:.4f}s, toks={redos_toks}",
         )
 

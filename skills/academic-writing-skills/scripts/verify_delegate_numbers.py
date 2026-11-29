@@ -29,6 +29,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from build_context_envelope import (  # noqa: E402
+    _CI_QUALIFIER_WORDS,
     ATTACHED_MEASUREMENT_UNIT_BODY,
     ATTACHED_MEASUREMENT_UNIT_LOOKAHEAD,
     COORD_DISPLAY_LOCATOR_BODY,
@@ -47,7 +48,7 @@ from build_context_envelope import (  # noqa: E402
 STRUCTURAL_LOCATOR_RE = re.compile(
     COORD_DISPLAY_LOCATOR_BODY
     + r"|\b(?:RQ|SQ|(?-i:H)|Hypothesis|Proposition|Study|Wave|Step|Pass|Stage|Tier|Model|Experiment|Exp\.?|Group|Cohort|Condition|Scenario|Cluster|Arm)\s*\d+[A-Za-z]?\b(?!\.\d|,\d{3}\b|%)"
-    + r"|\b\d{2}(?:\.\d+)?%\s*(?:CIs?|CrIs?|HDIs?|PIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b"
+    + rf"|\b\d{{2}}(?:\.\d+)?%\s*{_CI_QUALIFIER_WORDS}(?:CIs?|CrIs?|HDIs?|PIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b"
     + r"|\[\s*(?:[PT]\d{2,5}(?:\|[^\]]*)?|Note\s+\d+)\s*\]"
     + r"|(?:^|(?<=\n))[1-9]\.\s+(?:GLOBAL SECTION ARCHITECTURE|LOCKED RESEARCH FRAMING|UPSTREAM METHODS|PROJECT STATE|VERIFIED DISPLAY|INFERENCE BOUNDARIES|ABSTRACT,\s+HIGHLIGHTS)"
     + r"|\(\d+\s+more\s+rows\s+omitted\s+for\s+packet\s+budget",
@@ -56,13 +57,13 @@ STRUCTURAL_LOCATOR_RE = re.compile(
 
 OMISSION_DISPLAY_LOCATOR_RE = re.compile(
     COORD_DISPLAY_LOCATOR_BODY
-    + r"|\b\d{2}(?:\.\d+)?%\s*(?:CIs?|CrIs?|HDIs?|PIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b"
+    + rf"|\b\d{{2}}(?:\.\d+)?%\s*{_CI_QUALIFIER_WORDS}(?:CIs?|CrIs?|HDIs?|PIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b"
     + r"|\[\s*(?:[PT]\d{2,5}|Note\s+\d+)\s*\]",
     re.IGNORECASE,
 )
 
 CI_LEVEL_RE = re.compile(
-    r"\b(\d{2}(?:\.\d+)?)%\s*(?:CIs?|CrIs?|HDIs?|PIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b",
+    rf"\b(\d{{2}}(?:\.\d+)?)%\s*{_CI_QUALIFIER_WORDS}(?:CIs?|CrIs?|HDIs?|PIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b",
     re.IGNORECASE,
 )
 
@@ -84,6 +85,10 @@ MATH_SUBSCRIPT_RE = re.compile(
 UNARY_ENDASH_RE = re.compile(r"(?:^|(?<=[\s(\[{<:=,;|/]))\u2013(?=\$?(?:\d|\.\d))")
 FORBIDDEN_STATE_NOTE_RE = re.compile(r"\s*\((?:forbid|prohibit):\s*.*\)\s*$", re.IGNORECASE | re.MULTILINE)
 STATE_SCOPE_TAG_RE = re.compile(r"\s*\[scope:\s*[^\]]*\]", re.IGNORECASE)
+UNSUPPORTED_MEMORY_CLAIM_RE = re.compile(
+    r"^\s*(?:[-*+]\s+)?\[[^:\]]+:(?:gap|unsupported|unverified|open|pending|todo|draft|refuted|rejected|contradicted|hypothes(?:is|ized)|speculative)\][^\n]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
 BLOCK_PREFIX_RE = re.compile(
     r"^(?:\[(?:[PT]\d{2,5}(?:\|[^\]]*)?|[^\]]*\b[PT]\d{2,5}|Companion\s+[^\]]+|Note\s+\d+)\]\s*)+",
     re.IGNORECASE,
@@ -2551,7 +2556,10 @@ def verify_curated_salience(
 
     # Build authoritative pool of allowed magnitudes & signs (upstream/display sources take precedence over draft `before_text`)
     sanitized_sources = [
-        STATE_SCOPE_TAG_RE.sub("", FORBIDDEN_STATE_NOTE_RE.sub("", _extract_envelope_authoritative_slice(src)))
+        UNSUPPORTED_MEMORY_CLAIM_RE.sub(
+            "",
+            STATE_SCOPE_TAG_RE.sub("", FORBIDDEN_STATE_NOTE_RE.sub("", _extract_envelope_authoritative_slice(src))),
+        )
         for src in source_texts
     ]
     auth_source_toks: list[dict[str, Any]] = []
@@ -3026,7 +3034,7 @@ def extract_authoritative_spine_texts(spine: dict[str, Any]) -> list[str]:
         for x in ext.get("state_locks", []):
             texts.append(STATE_SCOPE_TAG_RE.sub("", FORBIDDEN_STATE_NOTE_RE.sub("", str(x))))
         for k in ("paper_claims", "paper_figures"):
-            texts.extend(str(x) for x in ext.get(k, []))
+            texts.extend(str(x) for x in ext.get(k, []) if not UNSUPPORTED_MEMORY_CLAIM_RE.search(str(x)))
     return texts
 
 

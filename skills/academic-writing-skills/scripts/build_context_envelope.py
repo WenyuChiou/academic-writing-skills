@@ -263,7 +263,7 @@ INFORMATIVE_NUMBER_RE = re.compile(
     rf"|\b[Nn]\s*=\s*{_INT_GROUP_BODY}"
     r"|\b[1-9]\d{0,2}(?:,\d{3})+(?!\d)"
     r"|\b\d{2,}(?=\s+(?:out\s+)?of\s+(?:(?:the|all|our|their|these|those)\s+)?\d)"
-    r"|\b\d{2,}(?=(?:\s+[A-Za-z-]+){0,2}\s*,?\s*(?:with\s+)?\(?\s*(?:\d{2}(?:\.\d+)?%\s*)?(?:CIs?|CrIs?|HDIs?|PIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b)"
+    r"|\b\d{2,}(?=(?:\s+[A-Za-z-]+){0,2}\s*,?\s*(?:with\s+)?\(?\s*(?:(?:\d{2}(?:\.\d+)?%\s*)?(?:[A-Za-z-]+\s+){0,2})?(?:CIs?|CrIs?|HDIs?|PIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b)"
     r"|\b\d{2,}(?=\s+(?:[A-Za-z-]+\s+){0,2}" + EMPIRICAL_COUNT_NOUN_BODY + r"))"
     rf"(?:{ATTACHED_MEASUREMENT_UNIT_LOOKAHEAD}|(?![A-Za-z0-9]|\.\d))",
     re.IGNORECASE,
@@ -3169,7 +3169,7 @@ _COORD_PREF_TAIL = (
 )
 _COORD_UNAMBIG_PANEL_ID = rf"[1-9]\d*{_COORD_UNAMBIG_PANEL_LETTER}" + _COORD_ID_END_GUARD + _COORD_UNIT_ONLY_GUARD
 _COORD_ANY_PANEL_ID = r"[1-9]\d*[A-Za-z]" + _COORD_ID_END_GUARD + _COORD_UNIT_ONLY_GUARD
-_COORD_DOT_ID = r"[1-9]\d*\.[1-9]\d*(?:\.[1-9]\d*)*[A-Za-z]?" + _COORD_ID_END_GUARD + _COORD_UNIT_ONLY_GUARD
+_COORD_DOT_ID = r"[1-9]\d*\.\d+(?:\.\d+)*[A-Za-z]?" + _COORD_ID_END_GUARD + _COORD_UNIT_ONLY_GUARD
 _COORD_INT_HEAD = r"\d+" + _COORD_ID_END_GUARD
 _COORD_INT_TAIL = r"[1-9]\d*" + _COORD_ID_END_GUARD + _COORD_BARE_INT_POST_BOUNDARY
 _COORD_SAFE_ALT_ID = rf"(?:{_COORD_PAREN_ID}|{_COORD_PREF_TAIL})"
@@ -3251,8 +3251,12 @@ DEP_LOCATOR_RE = re.compile(
     re.IGNORECASE,
 )
 DEP_MODEL_SIZE_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9.]*(?:-[A-Za-z0-9.]+)*-\d+(?:\.\d+)?[BMKbmk]\b")
+_CI_QUALIFIER_WORDS = (
+    r"(?:bias-corrected\s+and\s+accelerated\s+"
+    r"|(?!(?:and|or|but|yet|nor|with|without|for|in|of|to|from|by|at|on|under|over|across|among|within|between|was|were|is|are|had|has|have)\b)[A-Za-z][A-Za-z-]*\s+){0,3}"
+)
 _CI_LEVEL_PCT_RE = re.compile(
-    r"\b\d{2}(?:\.\d+)?%(?=\s*(?:CIs?|CrIs?|HDIs?|PIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b)",
+    rf"\b\d{{2}}(?:\.\d+)?%(?=\s*{_CI_QUALIFIER_WORDS}(?:CIs?|CrIs?|HDIs?|PIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b)",
     re.IGNORECASE,
 )
 _DEP_NUM_BODY = (
