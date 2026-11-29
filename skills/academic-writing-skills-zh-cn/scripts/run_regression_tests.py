@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -5267,6 +5268,114 @@ def main() -> int:
             )["status"] == "PASS"
             and dict(_vdn_mod._count_retained_bootstrap_mags("Using bootstrap CIs, Control included 5,000 participants.", {"5", "5000"})) == {},
             "P1-8 falsely flagged legitimate subgroup/case N=5000 retention or backtracked on 5,000",
+        )
+
+        # [Greptile P1 #1/#2 & Codex P2 #1/#2] Headerless prose+number row 0, dotless main headings, attached units, and CI level preservation
+        gp_r4_tbl = "Control | increased by 8.1%\nTreatment | decreased by 8.1%"
+        gp_r4_cnt_tbl = "Control | 8 events\nTreatment | 9 events"
+        gp_r4_dotless_md = (
+            "1 Introduction\n\nGap.\n\n"
+            "2 Methods\n\nError = A - B across N = 500.\n\n"
+            "3 Results\n\nFirst para.\n\nSecond para.\n\n"
+            "4 Discussion\n\nSynthesis.\n"
+        )
+        gp_r4_blocks, _ = extract_from_markdown(gp_r4_dotless_md)
+        gp_r4_spine = orig_build_spine(gp_r4_blocks, "sha_gp_r4")
+        gp_r4_target_idxs = _bce_mod.locate_target_blocks(gp_r4_blocks, "3 Results")
+        gp_r4_nonhead_blocks, _ = extract_from_markdown("3 participants completed the survey.\n\nSince the 1990s losses rose.\n")
+        gp_r4_swap = verify_curated_salience("Control decreased by 8.1% (Table 1).", ["Table 1.\n" + gp_r4_tbl])
+        require(
+            len(_vdn_mod._parse_structured_rows([gp_r4_tbl])) == 2
+            and gp_r4_swap["status"] == "FAIL"
+            and any(f["code"] == "ENTITY_SIGN_REVERSAL" for f in gp_r4_swap["findings"])
+            and len(_vdn_mod._parse_structured_rows([gp_r4_cnt_tbl])) == 2
+            and len(_vdn_mod._parse_structured_rows(["Subgroup | 8-Week Events\nControl | 8\nTreatment | 9"])) == 2
+            and len(_vdn_mod._parse_structured_rows(["Subgroup | 30 day Events\nControl | 8\nTreatment | 9"])) == 2
+            and verify_curated_salience(
+                "After 8 weeks, Control showed a 12.4% reduction and Treatment showed a 25.1% reduction (Table 1).",
+                ["Table 1.\nSubgroup | 8-Week Reduction\nControl | 12.4%\nTreatment | 25.1%"],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                "At Week 8, Control had 12 events and Treatment had 19 events (Table 1).",
+                ["Table 1.\nSubgroup | Week 8 Events\nControl | 12\nTreatment | 19"],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                "At 24h, Control had 5 events and Treatment had 9 events (Table 1).",
+                ["Table 1.\nSubgroup | 24h Events\nControl | 5\nTreatment | 9"],
+            )["status"] == "PASS"
+            and len(_vdn_mod._parse_structured_rows(["Subgroup | 4-wk Events\nControl | 12\nTreatment | 19"])) == 2
+            and len(_vdn_mod._parse_structured_rows(["Control | Loss (8.1%)\nTreatment | Gain (8.1%)"])) == 2
+            and len(_vdn_mod._parse_structured_rows(["Control | 15% uptake\nTreatment | 42% uptake"])) == 2
+            and len(_vdn_mod._parse_structured_rows(["Control | 10mg\nTreatment | 20mg"])) == 2
+            and [s["role"] for s in gp_r4_spine["section_map"]] == ["introduction", "methods", "results", "discussion"]
+            and bool(gp_r4_spine["methods_and_identification_locks"])
+            and len(gp_r4_target_idxs) == 3
+            and gp_r4_blocks[gp_r4_target_idxs[1]]["text"] == "First para."
+            and gp_r4_blocks[gp_r4_target_idxs[2]]["text"] == "Second para."
+            and all(not b["is_heading"] for b in gp_r4_nonhead_blocks)
+            and _vdn_mod.extract_numeric_tokens("Since the 1990s, losses rose.") == []
+            and _vdn_mod.extract_numeric_tokens("As shown in Figs. 2a-2h, Figures 1g and 1h, and Equations (1a)-(1g), rates stabilized.") == []
+            and set(_bce_mod._extract_entities_and_numbers("$10m")[0].keys()) == {"$10M"}
+            and _bce_mod._extract_entities_and_numbers("β1m")[0] == {}
+            and _bce_mod._extract_entities_and_numbers("As shown in Figs. 2a-2h and Figures 1g and 1h.")[0] == {}
+            and {"42", "10", "80"} <= set(_bce_mod._extract_entities_and_numbers("The count was 42 (89% HDI [10, 80]).")[0].keys())
+            and {"42", "10", "80"} <= set(_bce_mod._extract_entities_and_numbers("The count was 42 (80% PI [10, 80]).")[0].keys())
+            and "0" in _bce_mod._extract_entities_and_numbers("The 89% HDI excluded 0.")[0]
+            and "10" in _bce_mod._extract_entities_and_numbers("The dose was 10mg.")[0]
+            and verify_strict_preservation("As shown in Figs. 2a-2h, the rate was 15%.", "As shown in Figure 2, the rate was 15%.")["status"] == "PASS"
+            and verify_strict_preservation("As shown in Figure 1, 15.2% of patients recovered.", "As shown in Figure 1, 85.9% of patients recovered.")["status"] == "FAIL"
+            and verify_strict_preservation("In Table 1, 0.42 was the mean score.", "In Table 1, 0.99 was the mean score.")["status"] == "FAIL"
+            and verify_strict_preservation("In Figure 1, 10mg was administered.", "In Figure 1, 20mg was administered.")["status"] == "FAIL"
+            and verify_strict_preservation("In Section 3, 24h mortality was 15%.", "In Section 3, 48h mortality was 15%.")["status"] == "FAIL"
+            and verify_strict_preservation("In Figure 1, 2.4 million households relocated.", "In Figure 1, 8.7 million households relocated.")["status"] == "FAIL"
+            and verify_strict_preservation("In Table 1, 1,200 and 1,500 patients enrolled.", "In Table 1, 2,200 and 3,500 patients enrolled.")["status"] == "FAIL"
+            and verify_strict_preservation("In Table 1, 1.5 and 2.5 mg/L were tested.", "In Table 1, 3.5 and 4.5 mg/L were tested.")["status"] == "FAIL"
+            and verify_strict_preservation("In Sections 2.1-2.3, 1.4 and 2.8 were the odds ratios.", "In Sections 2.1-2.3, 3.4 and 4.8 were the odds ratios.")["status"] == "FAIL"
+            and verify_strict_preservation("In Figs. 2a-2h, 4h and 8h were compared.", "In Figs. 2a-2h, 12h and 24h were compared.")["status"] == "FAIL"
+            and verify_strict_preservation("Mean changed (Table 1, 2.4).", "Mean changed (Table 1, 8.4).")["status"] == "FAIL"
+            and verify_strict_preservation("Rates stabilized (Tables 1, 2).", "Rates stabilized (Tables 1 and 2).")["status"] == "PASS"
+            and verify_strict_preservation("In Figs. 2a-2h mortality was 15%.", "In Figure 2 mortality was 15%.")["status"] == "PASS"
+            and verify_strict_preservation("In Section 2.1 participants were randomized.", "Participants were randomized.")["status"] == "PASS"
+            and verify_strict_preservation("Table 1 – 1,200 participants were enrolled.", "Table 1 – 2,200 participants were enrolled.")["status"] == "FAIL"
+            and verify_curated_salience(
+                "The 89% HDI for Treatment included 0 (Table 1).",
+                ["Table 1 (89% HDI).\n| Subgroup | Est | Lower | Upper |\n| Control | 0.0 | -0.2 | 0.2 |\n| Treatment | 0.1 | -0.1 | 0.3 |"],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                "The 95% PI for Treatment included 0 (Table 1).",
+                ["Table 1.\n| Subgroup | Est | Lower | Upper |\n| Control | 0.0 | -0.2 | 0.2 |\n| Treatment | 0.1 | -0.1 | 0.3 |"],
+            )["status"] == "PASS"
+            and verify_strict_preservation("Mortality decreased significantly (89% HDI: 12% to 18%).", "Mortality declined significantly (89% HDI: -18% to -12%).")["status"] == "PASS"
+            and verify_strict_preservation("Mortality decreased significantly (HDI: 12% to 18%).", "Mortality declined significantly (HDI: -18% to -12%).")["status"] == "PASS"
+            and verify_strict_preservation("Mortality decreased significantly (PIs: 12% to 18%).", "Mortality declined significantly (PIs: -18% to -12%).")["status"] == "PASS"
+            and verify_strict_preservation("The dose was 10mg.", "The dose was 20mg.")["status"] == "FAIL"
+            and verify_strict_preservation("The dose was 10mg.", "The dose was 10 mg.")["status"] == "PASS"
+            and verify_curated_salience("The dose was 20mg.", ["The dose was 10mg."], before_text="The dose was 10mg.")["status"] == "FAIL"
+            and verify_strict_preservation(
+                "The estimate was 0.4 (95% CI [0.1, 0.8]).",
+                "The estimate was 0.4 (99% CI [0.1, 0.8]).",
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                "The estimate was 0.4 (99% CI [0.1, 0.8]).",
+                ["The estimate was 0.4 (95% CI [0.1, 0.8])."],
+                before_text="The estimate was 0.4 (95% CI [0.1, 0.8]).",
+            )["status"] == "FAIL",
+            f"Greptile R4 / Codex R4 checks failed: swap={gp_r4_swap}, roles={gp_r4_spine['section_map']}",
+        )
+        redos_t0 = time.perf_counter()
+        redos_s1 = "Tables " + ", ".join(f"S{2*i+1}-S{2*i+2}" for i in range(30)) + " reported 15.2%."
+        redos_s2 = "(Tables " + ", ".join(f"S{2*i+1}-S{2*i+2}" for i in range(30)) + "; see Supplement)"
+        redos_s3 = "Equations " + ", ".join(f"(S{2*i+1})-(S{2*i+2})" for i in range(30)) + " reported 15.2%."
+        redos_s4 = "Figs. " + ", ".join(f"2{chr(97 + (i % 6))}" for i in range(30)) + " reported 15.2%."
+        redos_toks = [_vdn_mod.extract_numeric_tokens(s) for s in (redos_s1, redos_s2, redos_s3, redos_s4)]
+        redos_elapsed = time.perf_counter() - redos_t0
+        require(
+            redos_elapsed < 0.05
+            and len(redos_toks[0]) == 1 and redos_toks[0][0]["magnitude"] == "15.2%"
+            and redos_toks[1] == []
+            and len(redos_toks[2]) == 1 and redos_toks[2][0]["magnitude"] == "15.2%"
+            and len(redos_toks[3]) == 1 and redos_toks[3][0]["magnitude"] == "15.2%",
+            f"COORD_DISPLAY_LOCATOR_BODY ReDoS or extraction guard failed: elapsed={redos_elapsed:.4f}s, toks={redos_toks}",
         )
 
         tests.append("Round-4..6 strict-mode polarity, destination-verified omissions, state/OMML/numPr/LaTeX-ref, and empirical-year regressions")

@@ -29,6 +29,9 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from build_context_envelope import (  # noqa: E402
+    ATTACHED_MEASUREMENT_UNIT_BODY,
+    ATTACHED_MEASUREMENT_UNIT_LOOKAHEAD,
+    COORD_DISPLAY_LOCATOR_BODY,
     DISPLAY_CAPTION_START_RE,
     DISPLAY_ID_TOKEN,
     DISPLAY_REF_RE,
@@ -42,21 +45,24 @@ from build_context_envelope import (  # noqa: E402
 )
 
 STRUCTURAL_LOCATOR_RE = re.compile(
-    r"\b(?:Figures?|Figs?\.|Tables?|Tabs?\.|Sections?|Secs?\.|Subsections?|Chapters?|Equations?|Eqs?\.|Panels?|Appendix)"
-    r"\s*(?:\((?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?\)|(?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?)"
-    r"|\b(?:RQ|SQ|(?-i:H)|Hypothesis|Proposition|Study|Wave|Step|Pass|Stage|Tier|Model|Experiment|Exp\.?|Group|Cohort|Condition|Scenario|Cluster|Arm)\s*\d+[A-Za-z]?\b(?!\.\d|,\d{3}\b|%)"
-    r"|\b(?:90|95|99)%\s*(?:CIs?|CrIs?|confidence\s+intervals?|credible\s+intervals?)\b"
-    r"|\[\s*(?:[PT]\d{2,5}(?:\|[^\]]*)?|Note\s+\d+)\s*\]"
-    r"|(?:^|(?<=\n))[1-9]\.\s+(?:GLOBAL SECTION ARCHITECTURE|LOCKED RESEARCH FRAMING|UPSTREAM METHODS|PROJECT STATE|VERIFIED DISPLAY|INFERENCE BOUNDARIES|ABSTRACT,\s+HIGHLIGHTS)"
-    r"|\(\d+\s+more\s+rows\s+omitted\s+for\s+packet\s+budget",
+    COORD_DISPLAY_LOCATOR_BODY
+    + r"|\b(?:RQ|SQ|(?-i:H)|Hypothesis|Proposition|Study|Wave|Step|Pass|Stage|Tier|Model|Experiment|Exp\.?|Group|Cohort|Condition|Scenario|Cluster|Arm)\s*\d+[A-Za-z]?\b(?!\.\d|,\d{3}\b|%)"
+    + r"|\b\d{2}(?:\.\d+)?%\s*(?:CIs?|CrIs?|HDIs?|PIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b"
+    + r"|\[\s*(?:[PT]\d{2,5}(?:\|[^\]]*)?|Note\s+\d+)\s*\]"
+    + r"|(?:^|(?<=\n))[1-9]\.\s+(?:GLOBAL SECTION ARCHITECTURE|LOCKED RESEARCH FRAMING|UPSTREAM METHODS|PROJECT STATE|VERIFIED DISPLAY|INFERENCE BOUNDARIES|ABSTRACT,\s+HIGHLIGHTS)"
+    + r"|\(\d+\s+more\s+rows\s+omitted\s+for\s+packet\s+budget",
     re.IGNORECASE,
 )
 
 OMISSION_DISPLAY_LOCATOR_RE = re.compile(
-    r"\b(?:Figures?|Figs?\.|Tables?|Tabs?\.|Sections?|Secs?\.|Subsections?|Chapters?|Equations?|Eqs?\.|Panels?|Appendix)"
-    r"\s*(?:\((?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?\)|(?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?)"
-    r"|\b(?:90|95|99)%\s*(?:CIs?|CrIs?|confidence\s+intervals?|credible\s+intervals?)\b"
-    r"|\[\s*(?:[PT]\d{2,5}|Note\s+\d+)\s*\]",
+    COORD_DISPLAY_LOCATOR_BODY
+    + r"|\b\d{2}(?:\.\d+)?%\s*(?:CIs?|CrIs?|HDIs?|PIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b"
+    + r"|\[\s*(?:[PT]\d{2,5}|Note\s+\d+)\s*\]",
+    re.IGNORECASE,
+)
+
+CI_LEVEL_RE = re.compile(
+    r"\b(\d{2}(?:\.\d+)?)%\s*(?:CIs?|CrIs?|HDIs?|PIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b",
     re.IGNORECASE,
 )
 
@@ -98,7 +104,7 @@ NUMERIC_TOKEN_RE = re.compile(
     rf"\$(?:{_INT_GROUP_BODY}(?:\.\d+)?|\.\d+)[KMBkmb]?"
     rf"|(?:{_INT_GROUP_BODY}(?:\.\d+)?|\.\d+)(?:[eE][+−-]?\d+)?%?"
     r")"
-    r"(?![A-Za-z0-9]|\.\d)"
+    rf"(?:{ATTACHED_MEASUREMENT_UNIT_LOOKAHEAD}|(?![A-Za-z0-9]|\.\d))",
 )
 
 ABBREV_PROTECT_RE = re.compile(
@@ -223,7 +229,7 @@ PLAIN_ZERO_INEQUALITY_PREFIX_RE = re.compile(
     r"|exceed(?:s|ed|ing)?|cross(?:ed|es|ing)?|exclud(?:e|es|ed|ing)|span(?:s|ned|ning)?|straddl(?:e|es|ed|ing)"
     r"|overlap(?:s|ped|ping)?|(?:did|does|do)\s+not\s+(?:include|contain|overlap|cross)"
     r"|not\s+(?:including|containing|overlapping|crossing)"
-    r"|(?:intervals?|CIs?|CrIs?|bounds?)(?:\s+(?:for|of|in)\s+(?:(?:the|a|an|our|their|its)\s+)?[A-Za-z0-9_'\u2019-]+(?:\s+[A-Za-z0-9_'\u2019-]+){0,2})?(?:\s+(?:still|also|narrowly|barely|just|briefly|marginally))?\s+(?:includ(?:e|es|ed|ing)|contain(?:s|ed|ing)|touch(?:ed|es|ing))"
+    r"|(?:intervals?|CIs?|CrIs?|HDIs?|PIs?|bounds?)(?:\s+(?:for|of|in)\s+(?:(?:the|a|an|our|their|its)\s+)?[A-Za-z0-9_'\u2019-]+(?:\s+[A-Za-z0-9_'\u2019-]+){0,2})?(?:\s+(?:still|also|narrowly|barely|just|briefly|marginally))?\s+(?:includ(?:e|es|ed|ing)|contain(?:s|ed|ing)|touch(?:ed|es|ing))"
     r"|centered\s+(?:at|on|around)|anchored\s+at|benchmark\s+of|null\s+(?:value\s+)?of"
     r"|away\s+from|different\s+from|distinct\s+from)"
     r"|(?<![-=!<>])(?:<=|>=|[<>≤≥]|!=|≠))\s*$",
@@ -585,7 +591,7 @@ PAREN_ISOLATION_MARKER_RE = re.compile(
     r"(?i:\b(?:baseline|benchmark|control|reference|versus|compared\s+(?:with|to)|relative\s+to|from|SD|SE|IQR)\b"
     r"|\bvs\.(?=\s|$|[(\[{+\-−$\d.,;)])|\bvs\b)"
     r"|\b(?:[Ff]or|[Ii]n)\s+[A-Z][A-Za-z0-9_-]{2,}"
-    r"|(?:^|[,;]\s*)(?!(?:CI|CIs|CrI|CrIs)\b)[A-Z][A-Za-z0-9_-]{2,}\s*[:=]"
+    r"|(?:^|[,;]\s*)(?!(?:CI|CIs|CrI|CrIs|HDI|HDIs|PI|PIs)\b)[A-Z][A-Za-z0-9_-]{2,}\s*[:=]"
 )
 
 PAREN_SUBJ_VERB_RE = re.compile(
@@ -1168,6 +1174,13 @@ def verify_strict_preservation(
         f"{t['sign'] or ''}{t['magnitude']}"
         for t in sorted(a_pool, key=lambda tok: (tok["sign"] or "", tok["magnitude"]))
     ]
+    b_ci_counts = Counter(f"{_canonical_magnitude(m.group(1))}%" for m in CI_LEVEL_RE.finditer(before_text))
+    a_ci_counts = Counter(f"{_canonical_magnitude(m.group(1))}%" for m in CI_LEVEL_RE.finditer(after_text))
+    if set(b_ci_counts) != set(a_ci_counts) or (len(b_ci_counts) >= 2 and b_ci_counts != a_ci_counts):
+        ci_missing = sorted((b_ci_counts - a_ci_counts).elements()) or sorted(set(b_ci_counts) - set(a_ci_counts))
+        ci_added = sorted((a_ci_counts - b_ci_counts).elements()) or sorted(set(a_ci_counts) - set(b_ci_counts))
+        missing.extend(ci_missing)
+        added.extend(ci_added)
     meta_leaks = [m.group(0) for m in META_LEAKAGE_RE.finditer(after_text)]
 
     findings: list[dict[str, Any]] = []
@@ -1236,29 +1249,53 @@ def _extract_envelope_downstream_deps(env_str: str) -> list[dict[str, Any]]:
     return deps
 
 
-def _cell_starts_with_standalone_measurement(cell_text: str) -> bool:
+def _is_numeric_header_cell(cell_text: str, cell_nums: list[dict[str, Any]]) -> bool:
+    """Require positive header-qualifier evidence before treating a digit-bearing cell as a table header."""
     s = BLOCK_PREFIX_RE.sub("", cell_text).strip().strip("\"'").strip()
-    if not s:
+    if not s or CLAUSE_FINITE_VERB_RE.search(s):
+        return False
+    outside_parens = re.sub(r"\([^)]*\)", " ", s).strip()
+    outside_nums = extract_numeric_tokens(outside_parens)
+    if not outside_nums:
+        return (
+            bool(re.search(r"[A-Za-z]{2,}", outside_parens))
+            and "=" not in outside_parens
+            and not NEGATIVE_POLARITY_CUES.search(s)
+            and not POSITIVE_POLARITY_CUES.search(s)
+        )
+    if "=" in outside_parens or any(
+        t["sign"] is not None or "." in t["magnitude"] or t["magnitude"].startswith("$")
+        for t in outside_nums
+    ):
         return False
     if re.match(
-        r"^(?:[Nn]|[A-Za-z]{1,4}|Est(?:imate)?|Mean|Median|Diff|Shift|Count|Rate|Risk|Score)\s*[:=]\s*[+−-]?\$?(?:\d|\.\d)",
-        s,
+        rf"^(?:(?:Pre|Post|Follow-up|Top|Bottom)\s+)?\d+(?:st|nd|rd|th)?(?:\s*[-–]\s*|\s+)?"
+        rf"(?:(?:day|week|wk|month|mo|year|yr|hr|hour|min|minute|sec|second|item|point|fold|wave|stage|tier|phase|step|dose)s?"
+        rf"|{ATTACHED_MEASUREMENT_UNIT_BODY})"
+        r"(?:\s*[-–]\s*|\s+)[A-Za-z]",
+        outside_parens,
         re.IGNORECASE,
     ):
         return True
-    if not re.match(r"^[+−-]?\$?(?:\d|\.\d)", s):
-        return False
-    if re.match(r"^\d+-[A-Za-z]+|^\d+(?:st|nd|rd|th)(?:-[A-Za-z]+|\s+[A-Za-z]+)", s, re.IGNORECASE):
-        return False
-    if re.match(r"^\d+\s+(?:day|week|month|year|hr|hour)s?\s+[A-Za-z]+", s, re.IGNORECASE):
-        return False
+    if (
+        not NEGATIVE_POLARITY_CUES.search(s)
+        and not POSITIVE_POLARITY_CUES.search(s)
+        and re.match(
+            r"^(?:\d+(?:st|nd|rd|th)\s+[A-Za-z]|(?:Top|Bottom)\s+\d+%\s+[A-Za-z]"
+            r"|\d+%\s+(?:Quantiles?|Percentiles?|Limits?|Bounds?|Ranges?|Cutoffs?|Thresholds?|Bands?|IQRs?)\b)",
+            outside_parens,
+            re.IGNORECASE,
+        )
+    ):
+        return True
     if re.match(
-        r"^(?:90|95|99)%\s*(?:CIs?|CrIs?|PIs?|HDIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?|quantiles?|percentiles?|bounds?|limits?)\b",
-        s,
+        r"^(?:Time|Visit|Period|Phase|Year|Month|Week|Day|Lag|Lead|Quarter|Round|Cycle|Session|Block|Factor|Component|Dimension|Latent|Spec|Specification|Column|Col|Tier|Wave|Stage|Step)\s+\d+"
+        r"(?:(?:\s*[-–:]\s*|\s+)[A-Za-z][A-Za-z0-9/-]*){0,5}$",
+        outside_parens,
         re.IGNORECASE,
     ):
-        return False
-    return True
+        return True
+    return False
 
 
 def _analyze_tabular_sources(
@@ -1392,7 +1429,11 @@ def _analyze_tabular_sources(
                     idx_r == 0
                     and is_multi_row
                     and all(bool(re.search(r"[A-Za-z]", c)) for c in non_empty_cells)
-                    and not any(_cell_starts_with_standalone_measurement(c) for c in non_empty_cells[1:])
+                    and all(
+                        _is_numeric_header_cell(c, c_nums)
+                        for c, c_nums in zip(non_empty_cells, cell_num_lists)
+                        if c_nums
+                    )
                 )
             )
             if is_header:
@@ -2545,8 +2586,26 @@ def verify_curated_salience(
 
     after_toks = extract_numeric_tokens(after_text)
 
-    # Check A1: 100% numeric provenance
-    unverified = sorted({t["raw"] for t in after_toks if t["magnitude"] not in allowed_magnitudes})
+    # Check A1: 100% numeric provenance (including stated CI/CrI/HDI/PI coverage levels)
+    allowed_ci_levels = {
+        f"{_canonical_magnitude(m.group(1))}%"
+        for src in [*sanitized_sources, before_text or ""]
+        for m in CI_LEVEL_RE.finditer(src)
+    }
+    after_ci_levels = {f"{_canonical_magnitude(m.group(1))}%" for m in CI_LEVEL_RE.finditer(after_text)}
+    unverified_ci: list[str] = []
+    if after_ci_levels:
+        if allowed_ci_levels:
+            unverified_ci = sorted(after_ci_levels - allowed_ci_levels)
+        elif re.search(
+            r"\b(?:lo|hi|ll|ul|lcl|ucl|lower|upper|bounds?|intervals?|limits?|cis?|cris?|hdis?|pis?)\b",
+            " ".join(sanitized_sources),
+            re.IGNORECASE,
+        ):
+            unverified_ci = sorted(after_ci_levels - {"95%"})
+        else:
+            unverified_ci = sorted(after_ci_levels)
+    unverified = sorted({t["raw"] for t in after_toks if t["magnitude"] not in allowed_magnitudes} | set(unverified_ci))
     if unverified:
         findings.append({"code": "UNVERIFIED_NUMBER_IN_PROSE", "tokens": unverified})
 

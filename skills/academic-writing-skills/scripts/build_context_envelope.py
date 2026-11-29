@@ -76,30 +76,70 @@ _FINITE_HEADING_BLOCKER_RE = re.compile(
 )
 
 
-def _matches_plain_heading_line(text: str) -> bool:
-    s = text.strip()
-    if not s or len(s) > 105:
-        return False
-    if s.startswith("#"):
-        return HEADING_RE.match(s) is not None
-    if s.rstrip().endswith((".", ";", "?", "!")) or _FINITE_HEADING_BLOCKER_RE.search(s):
-        return False
-    return HEADING_RE.match(s) is not None
-
+_REFERENCE_CITATION_MARKER_RE = re.compile(
+    r"\(\s*[12]\d{3}[a-z]?(?:\s*[,;]\s*[12]\d{3}[a-z]?)*\s*\)"
+    r"|https?://|\bdoi\s*:|\barxiv\s*:\s*\d|\bpmid\s*:\s*\d|\bet\s+al\."
+    r"|\b(?:vol|no|iss|pp)\.\s*\d"
+    r"|;\s*\d+\s*(?:\([^()]+\))?\s*:\s*\d"
+    r"|,\s*\d+\s*,\s*(?:[ep]?\d{1,6}(?:\s*[–-]\s*\d{1,6})?|e[12]\d{3}[A-Za-z]{2,}\d+)\b",
+    re.IGNORECASE,
+)
 
 _EXPLICIT_NUMBERED_MAIN_HEADING_RE = re.compile(
     r"^(?!(?:19|20)\d{2}\b)\d+(?:\.\d+)*\.?\s+"
-    r"(?:Abstract|Highlights?|Key\s+Points?|Introduction|Background|Study\s+Area\b|Data\b|Materials?\b"
-    r"|Methods?\b|Methodology\b|Results?\b|Findings?\b|Discussion\b|Limitations?\b|Conclusions?\b)",
+    r"(?:Abstract|Highlights?|Key\s+Points?|Introduction|Background|Motivation"
+    r"|Literature\s+Review|Related\s+Work|(?:Theoretical|Conceptual|Analytical)\s+Framework"
+    r"|Research\s+Design|Study\s+Area\b|Data\b|Materials?\b|Methods?\b|Methodology\b"
+    r"|(?:Experimental|Empirical|Simulation)\s+(?:Setup|Design|Strategy|Framework|Evaluation|Results?|Analysis)\b"
+    r"|Model(?:\s+(?:Formulation|Design|Specification|Setup|Architecture|Diagnostics?))?\b"
+    r"|(?:Main\s+|Empirical\s+|Primary\s+)?(?:Results?|Findings?)\b"
+    r"|(?:General\s+)?Discussion\b|(?:Policy\s+|Practical\s+|Theoretical\s+)?Implications?\b"
+    r"|(?:Study\s+|Methodological\s+)?Limitations?\b"
+    r"|(?:Summary\s+and\s+)?(?:Conclusions?|Concluding\s+Remarks?)\b|Summary\b)",
     re.IGNORECASE,
+)
+
+_DOTLESS_TITLE_CONNECTOR = (
+    r"(?:of|in|on|at|to|for|from|with|by|under|over|across|between|among|within|into|via|and|or|the|a|an|vs\.?|versus)"
+)
+_DOTLESS_TITLE_WORD = r"(?-i:[A-Z])[A-Za-z0-9'\u2019/-]*"
+_DOTLESS_NUMBERED_TITLE_HEADING_RE = re.compile(
+    rf"^(?:[1-9]|1[0-5])\s+{_DOTLESS_TITLE_WORD}(?:\s+(?:{_DOTLESS_TITLE_CONNECTOR}|{_DOTLESS_TITLE_WORD})){{1,9}}\s*:?$"
 )
 
 
 def _is_explicit_numbered_main_heading(text: str) -> bool:
     s = text.lstrip("#").strip()
-    if not s or s.endswith((".", ";", "?", "!")) or _FINITE_HEADING_BLOCKER_RE.search(s):
+    if (
+        not s
+        or s.endswith((".", ";", "?", "!"))
+        or _FINITE_HEADING_BLOCKER_RE.search(s)
+        or _REFERENCE_CITATION_MARKER_RE.search(s)
+        or re.search(r",\s*(?:19|20)\d{2}\b", s)
+    ):
         return False
-    return _EXPLICIT_NUMBERED_MAIN_HEADING_RE.match(s) is not None
+    if _EXPLICIT_NUMBERED_MAIN_HEADING_RE.match(s) is not None:
+        return True
+    if _DOTLESS_NUMBERED_TITLE_HEADING_RE.match(s) is not None and not re.match(
+        r"^\d+\s+" + EMPIRICAL_COUNT_NOUN_BODY, s, re.IGNORECASE
+    ):
+        return True
+    return False
+
+
+def _matches_plain_heading_line(text: str) -> bool:
+    s = text.strip()
+    if not s or len(s) > 105:
+        return False
+    if s.startswith("#"):
+        return HEADING_RE.match(s) is not None or _is_explicit_numbered_main_heading(s)
+    if (
+        s.rstrip().endswith((".", ";", "?", "!"))
+        or _FINITE_HEADING_BLOCKER_RE.search(s)
+        or _REFERENCE_CITATION_MARKER_RE.search(s)
+    ):
+        return False
+    return HEADING_RE.match(s) is not None or _is_explicit_numbered_main_heading(s)
 
 RQ_RE = re.compile(
     r"(?:^|\b)(?:RQ|SQ|H|Hypothesis|Research\s+Question|Scientific\s+Question|Proposition)\s*\d*[a-z]?[\.:)\s]"
@@ -203,19 +243,29 @@ EMPIRICAL_COUNT_NOUN_BODY = (
 
 _INT_GROUP_BODY = r"(?:[1-9]\d{0,2}(?:,\d{3})+(?!\d)|\d+)"
 
+ATTACHED_MEASUREMENT_UNIT_BODY = (
+    r"(?-i:mg|kg|mcg|ug|μg|ng|pg|g|mL|ml|dL|dl|uL|μL|nL|L|mmol|μmol|umol|nmol|pmol|mol"
+    r"|mM|uM|μM|nM|pM|km|cm|mm|um|μm|nm|pm|ms|us|μs|ns|ps|hr|hrs|min|mins|sec|secs"
+    r"|(?<!(?:18|19|20)\d0)s|h|m|Hz|kHz|MHz|GHz|THz|mV|kV|V|mA|uA|μA|mW|kW|MW|GW|W"
+    r"|kJ|MJ|J|kcal|cal|Pa|hPa|kPa|MPa|GPa|mmHg|mbar|psi|dB|ppm|ppb|ppt"
+    r"|GB|MB|KB|TB|GiB|MiB|KiB|bps|kbps|Mbps|Gbps)"
+)
+ATTACHED_MEASUREMENT_UNIT_LOOKAHEAD = rf"(?={ATTACHED_MEASUREMENT_UNIT_BODY}(?![A-Za-z0-9_]))"
+
 INFORMATIVE_NUMBER_RE = re.compile(
     r"(?<![A-Za-z\u0370-\u03ff\u0300-\u036f0-9.%)\]])"
     rf"(?:[-+−]?\$(?:{_INT_GROUP_BODY}(?:\.\d+)?|\.\d+)[KMBkmb]?"
     rf"|[-+−]?(?:{_INT_GROUP_BODY}\.\d+|\.\d+)(?:[eE][+−-]?\d+)?%?"
     rf"|[-+−]?{_INT_GROUP_BODY}(?:[eE][+−-]?\d+)%?"
     rf"|[-+−]{_INT_GROUP_BODY}%?"
+    rf"|[-+−]?{_INT_GROUP_BODY}{ATTACHED_MEASUREMENT_UNIT_LOOKAHEAD}"
     r"|\b\d+%"
     rf"|\b[Nn]\s*=\s*{_INT_GROUP_BODY}"
     r"|\b[1-9]\d{0,2}(?:,\d{3})+(?!\d)"
     r"|\b\d{2,}(?=\s+(?:out\s+)?of\s+(?:(?:the|all|our|their|these|those)\s+)?\d)"
-    r"|\b\d{2,}(?=(?:\s+[A-Za-z-]+){0,2}\s*,?\s*(?:with\s+)?\(?\s*(?:(?:90|95|99)%\s*)?(?:CIs?|CrIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?)\b)"
+    r"|\b\d{2,}(?=(?:\s+[A-Za-z-]+){0,2}\s*,?\s*(?:with\s+)?\(?\s*(?:\d{2}(?:\.\d+)?%\s*)?(?:CIs?|CrIs?|HDIs?|PIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b)"
     r"|\b\d{2,}(?=\s+(?:[A-Za-z-]+\s+){0,2}" + EMPIRICAL_COUNT_NOUN_BODY + r"))"
-    r"(?![A-Za-z0-9]|\.\d)",
+    rf"(?:{ATTACHED_MEASUREMENT_UNIT_LOOKAHEAD}|(?![A-Za-z0-9]|\.\d))",
     re.IGNORECASE,
 )
 
@@ -2305,15 +2355,6 @@ _LETTER_TOP_HEADING_RE = re.compile(
     re.IGNORECASE,
 )
 
-_REFERENCE_CITATION_MARKER_RE = re.compile(
-    r"\(\s*[12]\d{3}[a-z]?(?:\s*[,;]\s*[12]\d{3}[a-z]?)*\s*\)"
-    r"|https?://|\bdoi\s*:|\barxiv\s*:\s*\d|\bpmid\s*:\s*\d|\bet\s+al\."
-    r"|\b(?:vol|no|iss|pp)\.\s*\d"
-    r"|;\s*\d+\s*(?:\([^()]+\))?\s*:\s*\d"
-    r"|,\s*\d+\s*,\s*(?:[ep]?\d{1,6}(?:\s*[–-]\s*\d{1,6})?|e[12]\d{3}[A-Za-z]{2,}\d+)\b",
-    re.IGNORECASE,
-)
-
 
 def _is_s_prefixed_supplement_heading(heading: str) -> bool:
     h_clean = re.sub(r"^#{1,6}\s+", "", heading.strip()).strip()
@@ -3013,7 +3054,7 @@ def strip_citation_and_calendar_years(text: str) -> str:
 
 IEEE_CITE_BRACKET_RE = re.compile(r"\[\s*\d+(?:\s*(?:,|[–\u2012\u2212-])\s*\d+)*\s*\]")
 _PRE_BRACKET_STAT_LABEL_RE = re.compile(
-    r"(?:\b(?:CIs?|CrIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?)|[=:])\s*$",
+    r"(?:\b(?:CIs?|CrIs?|HDIs?|PIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)|[=:])\s*$",
     re.IGNORECASE,
 )
 _PRE_BRACKET_LOCATOR_NUM_RE = re.compile(
@@ -3088,16 +3129,130 @@ def _canonical_dep_number(raw_tok: str) -> tuple[str, str] | None:
     return canon, cleaned
 
 
+_COORD_LOC_NOUN_PL = (
+    r"(?:Figures|Figs\.|Tables|Tabs\.|Sections|Secs\.|Subsections|Chapters|Equations|Eqs\.|Panels|Appendices)"
+)
+_COORD_LOC_NOUN_SG = (
+    r"(?:Figure|Fig\.|Table|Tab\.|Section|Sec\.|Subsection|Chapter|Equation|Eq\.|Panel|Appendix)"
+)
+_COORD_LOC_NOUN_ANY = rf"(?:{_COORD_LOC_NOUN_PL}|{_COORD_LOC_NOUN_SG})"
+
+_COORD_ID_END_GUARD = r"(?![A-Za-z0-9_%]|\.\d|,\d{3}\b|\s*%)"
+_COORD_MULTI_CHAR_UNIT_BODY = (
+    r"(?-i:mg|kg|mcg|ug|μg|ng|pg|mL|ml|dL|dl|uL|μL|nL|mmol|μmol|umol|nmol|pmol|mol"
+    r"|mM|uM|μM|nM|pM|km|cm|mm|um|μm|nm|pm|ms|us|μs|ns|ps|hr|hrs|min|mins|sec|secs"
+    r"|Hz|kHz|MHz|GHz|THz|mV|kV|mA|uA|μA|mW|kW|MW|GW|kJ|MJ|kcal|cal"
+    r"|Pa|hPa|kPa|MPa|GPa|mmHg|mbar|psi|dB|ppm|ppb|ppt"
+    r"|GB|MB|KB|TB|GiB|MiB|KiB|bps|kbps|Mbps|Gbps)"
+)
+_COORD_UNIT_ONLY_GUARD = (
+    rf"(?!\s+(?:(?:million|billion|trillion|thousand|fold|percent|percentage|pts?)\b"
+    rf"|{_COORD_MULTI_CHAR_UNIT_BODY}\b"
+    rf"|(?-i:[gLshmVWJ])/[A-Za-z0-9]+\b))"
+)
+_COORD_BARE_INT_POST_BOUNDARY = (
+    r"(?=\s*(?:[,.;:)\]]|$|[–\u2012-]|\b(?:and|or|to|through|were|was|are|is"
+    r"|show|shows|showed|shown|report|reports|reported|indicate|indicates|indicated"
+    r"|summarize|summarizes|summarized|compare|compares|compared|illustrate|illustrates|illustrated"
+    r"|display|displays|displayed|present|presents|presented|provide|provides|provided"
+    r"|confirm|confirms|confirmed|reveal|reveals|revealed|depict|depicts|depicted|describe|describes|described)\b))"
+)
+_COORD_COMMA_SEP = r"\s*,(?!\d{3}\b)\s*"
+_COORD_RANGE_OP = r"(?:[–\u2012-]|\s+[–\u2012-]\s+)"
+_COORD_UNAMBIG_PANEL_LETTER = r"(?!(?-i:[gLshmVWJ])\b)[A-Za-z]"
+
+_COORD_PAREN_ID = r"\((?:(?-i:[A-Z]{4,})|[A-Za-z]{1,3}|)\d+(?:\.\d+)*[A-Za-z]?\)"
+_COORD_PREF_HEAD = r"(?:(?-i:[A-Z]{4,})|[A-Za-z]{1,3})\d+(?:\.\d+)*[A-Za-z]?" + _COORD_ID_END_GUARD
+_COORD_PREF_TAIL = (
+    r"(?!(?i:RQ|SQ|Exp)\d|(?-i:H)\d)(?:(?-i:[A-Z]{4,})|[A-Za-z]{1,3})\d+(?:\.\d+)*[A-Za-z]?"
+    + _COORD_ID_END_GUARD
+)
+_COORD_UNAMBIG_PANEL_ID = rf"[1-9]\d*{_COORD_UNAMBIG_PANEL_LETTER}" + _COORD_ID_END_GUARD + _COORD_UNIT_ONLY_GUARD
+_COORD_ANY_PANEL_ID = r"[1-9]\d*[A-Za-z]" + _COORD_ID_END_GUARD + _COORD_UNIT_ONLY_GUARD
+_COORD_DOT_ID = r"[1-9]\d*\.[1-9]\d*(?:\.[1-9]\d*)*[A-Za-z]?" + _COORD_ID_END_GUARD + _COORD_UNIT_ONLY_GUARD
+_COORD_INT_HEAD = r"\d+" + _COORD_ID_END_GUARD
+_COORD_INT_TAIL = r"[1-9]\d*" + _COORD_ID_END_GUARD + _COORD_BARE_INT_POST_BOUNDARY
+_COORD_SAFE_ALT_ID = rf"(?:{_COORD_PAREN_ID}|{_COORD_PREF_TAIL})"
+
+
+def _coord_pl_tail(
+    rng_item: str,
+    pair_item: str,
+    comma_item: str,
+    allow_paren_close: bool = True,
+) -> str:
+    rng = rf"(?:{_COORD_RANGE_OP}{rng_item})"
+    pair_seg = rf"{pair_item}{rng}?"
+    c_seg = rf"{comma_item}{rng}?"
+    no_rng_branches = [
+        rf"(?:{_COORD_COMMA_SEP}{c_seg})+\s*,?\s+(?:and|or)\s+{c_seg}",
+        rf"\s+(?:and|or|to|through)\s+{pair_seg}",
+    ]
+    after_rng_branches = [
+        rf"(?:(?:{_COORD_COMMA_SEP}{c_seg}){{2,}}\s*,?\s+|{_COORD_COMMA_SEP}{c_seg}\s*,\s+)(?:and|or)\s+{c_seg}",
+        rf"\s+(?:and|or)\s+{pair_seg}",
+    ]
+    if allow_paren_close:
+        no_rng_branches.append(rf"(?:{_COORD_COMMA_SEP}{c_seg})+(?=\s*[\)\]])")
+        after_rng_branches.append(rf"(?:{_COORD_COMMA_SEP}{c_seg})+(?=\s*[\)\]])")
+    return rf"(?:{rng}(?:{'|'.join(after_rng_branches)})?|(?:{'|'.join(no_rng_branches)}))?"
+
+
+def _coord_sg_tail(
+    rng_pat: str,
+    pair_item: str,
+    comma_item: str | None = None,
+    allow_paren_close: bool = False,
+) -> str:
+    pair_seg = rf"{pair_item}(?:{rng_pat})?"
+    after_rng = rf"(?:\s+(?:and|or)\s+{pair_seg})?"
+    no_rng_branches = [rf"\s+(?:and|or|to|through)\s+{pair_seg}"]
+    if comma_item is not None:
+        c_seg = rf"{comma_item}(?:{rng_pat})?"
+        no_rng_branches.insert(0, rf"(?:{_COORD_COMMA_SEP}{c_seg})+\s*,?\s+(?:and|or)\s+{c_seg}")
+        if allow_paren_close:
+            no_rng_branches.append(rf"(?:{_COORD_COMMA_SEP}{c_seg})+(?=\s*[\)\]])")
+    return rf"(?:{rng_pat}{after_rng}|(?:{'|'.join(no_rng_branches)}))?"
+
+
+_PL_PANEL_COMMA_ITEM = (
+    rf"(?:(?P=_pbase_pl)[A-Za-z]|(?!(?P=_pbase_pl)(?![0-9]))[1-9]\d*{_COORD_UNAMBIG_PANEL_LETTER})"
+    rf"{_COORD_ID_END_GUARD}{_COORD_UNIT_ONLY_GUARD}"
+)
+_SG_PANEL_TAIL_ITEM = (
+    rf"(?:(?P=_pbase_sg)[A-Za-z]|(?!(?P=_pbase_sg)(?![0-9]))[1-9]\d*{_COORD_UNAMBIG_PANEL_LETTER})"
+    rf"{_COORD_ID_END_GUARD}{_COORD_UNIT_ONLY_GUARD}"
+)
+_SG_PANEL_SAME_BASE = rf"(?P=_pbase_sg)[A-Za-z]{_COORD_ID_END_GUARD}{_COORD_UNIT_ONLY_GUARD}"
+_SG_INT_RNG = rf"(?:[–\u2012-]{_COORD_INT_HEAD}|\s+[–\u2012-]\s+{_COORD_INT_TAIL})"
+
+COORD_DISPLAY_LOCATOR_BODY = (
+    rf"\b{_COORD_LOC_NOUN_ANY}\s*{_COORD_PAREN_ID}{_coord_pl_tail(_COORD_PAREN_ID, _COORD_PAREN_ID, _COORD_PAREN_ID)}"
+    rf"|\b{_COORD_LOC_NOUN_PL}\s*(?:"
+    rf"{_COORD_PREF_HEAD}{_coord_pl_tail(_COORD_PREF_TAIL, _COORD_PREF_TAIL, _COORD_PREF_TAIL)}"
+    rf"|(?P<_pbase_pl>[1-9]\d*)[A-Za-z]{_COORD_ID_END_GUARD}{_COORD_UNIT_ONLY_GUARD}"
+    rf"{_coord_pl_tail(_COORD_ANY_PANEL_ID, rf'(?:{_COORD_ANY_PANEL_ID}|{_COORD_SAFE_ALT_ID})', rf'(?:{_PL_PANEL_COMMA_ITEM}|{_COORD_SAFE_ALT_ID})')}"
+    rf"|{_COORD_DOT_ID}{_coord_pl_tail(_COORD_DOT_ID, rf'(?:{_COORD_DOT_ID}|{_COORD_SAFE_ALT_ID})', rf'(?:{_COORD_DOT_ID}|{_COORD_SAFE_ALT_ID})')}"
+    rf"|{_COORD_INT_HEAD}{_coord_pl_tail(_COORD_INT_HEAD, rf'(?:{_COORD_INT_TAIL}|{_COORD_SAFE_ALT_ID}|{_COORD_UNAMBIG_PANEL_ID})', rf'(?:{_COORD_INT_TAIL}|{_COORD_SAFE_ALT_ID})')}"
+    rf")"
+    rf"|\b{_COORD_LOC_NOUN_SG}\s*(?:"
+    rf"{_COORD_PREF_HEAD}{_coord_sg_tail(rf'{_COORD_RANGE_OP}{_COORD_PREF_TAIL}', _COORD_PREF_TAIL)}"
+    rf"|(?P<_pbase_sg>[1-9]\d*)[A-Za-z]{_COORD_ID_END_GUARD}{_COORD_UNIT_ONLY_GUARD}"
+    rf"{_coord_sg_tail(rf'{_COORD_RANGE_OP}{_SG_PANEL_TAIL_ITEM}', rf'(?:{_SG_PANEL_TAIL_ITEM}|{_COORD_SAFE_ALT_ID})', _SG_PANEL_SAME_BASE, allow_paren_close=True)}"
+    rf"|{_COORD_DOT_ID}{_coord_sg_tail(rf'{_COORD_RANGE_OP}{_COORD_DOT_ID}', rf'(?:{_COORD_DOT_ID}|{_COORD_SAFE_ALT_ID})')}"
+    rf"|{_COORD_INT_HEAD}{_coord_sg_tail(_SG_INT_RNG, rf'(?:{_COORD_INT_TAIL}|{_COORD_SAFE_ALT_ID}|{_COORD_UNAMBIG_PANEL_ID})')}"
+    rf")"
+)
+
 DEP_LOCATOR_RE = re.compile(
-    r"\b(?:Figures?|Figs?\.|Tables?|Tabs?\.|Sections?|Secs?\.|Subsections?|Chapters?|Equations?|Eqs?\.|Panels?|Appendix)"
-    r"\s*(?:\((?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?\)|(?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?)"
-    r"|\b(?:RQ|SQ|(?-i:H)|Hypothesis|Proposition|Study|Wave|Step|Pass|Stage|Tier|Model|Experiment|Exp\.?|Group|Cohort|Condition|Scenario|Cluster|Arm)\s*\d+[A-Za-z]?\b(?!\.\d|,\d{3}\b|%)"
-    r"|\[\s*(?:[PT]\d{2,5}|Note\s+\d+)\s*\]",
+    COORD_DISPLAY_LOCATOR_BODY
+    + r"|\b(?:RQ|SQ|(?-i:H)|Hypothesis|Proposition|Study|Wave|Step|Pass|Stage|Tier|Model|Experiment|Exp\.?|Group|Cohort|Condition|Scenario|Cluster|Arm)\s*\d+[A-Za-z]?\b(?!\.\d|,\d{3}\b|%)"
+    + r"|\[\s*(?:[PT]\d{2,5}|Note\s+\d+)\s*\]",
     re.IGNORECASE,
 )
 DEP_MODEL_SIZE_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9.]*(?:-[A-Za-z0-9.]+)*-\d+(?:\.\d+)?[BMKbmk]\b")
 _CI_LEVEL_PCT_RE = re.compile(
-    r"\b(?:90|95|99)%(?=\s*(?:CIs?|CrIs?|confidence\s+intervals?|credible\s+intervals?)\b)",
+    r"\b\d{2}(?:\.\d+)?%(?=\s*(?:CIs?|CrIs?|HDIs?|PIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b)",
     re.IGNORECASE,
 )
 _DEP_NUM_BODY = (
@@ -3106,13 +3261,16 @@ _DEP_NUM_BODY = (
     r"|[1-9]\d{0,2}(?:\.\d+)?(?!,\d{3}\b)"
     r"|\.\d+)"
 )
+_DEP_ATTACHED_UNIT_RE = re.compile(
+    rf"(?<![A-Za-z\u0370-\u03ff\u0300-\u036f0-9.$%)\]])([+−-]?{_DEP_NUM_BODY}){ATTACHED_MEASUREMENT_UNIT_LOOKAHEAD}"
+)
 _DEP_COUNT_INT_BODY = r"(?:[1-9]\d{0,2}(?:,\d{3})+(?!\d)|[1-9]\d{3,}|[1-9]\d{1,2}(?!,\d{3}\b))"
 _DEP_ANY_COUNT_INT_BODY = r"(?:[1-9]\d{0,2}(?:,\d{3})+(?!\d)|[1-9]\d{3,}|(?:0|[1-9]\d{0,2})(?!\.\d|,\d{3}\b|%))"
 _DEP_EXPLICIT_INTERVAL_RE = re.compile(
-    r"\b(?:CIs?|CrIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?)"
+    r"\b(?:CIs?|CrIs?|HDIs?|PIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)"
     r"\s*(?:[:=]\s*)?(?:(?:was|were|is|are|lay|ranged|ranging|spanned|spanning)\s+(?=(?:from|between)\b))?"
     r"[\[\(]?\s*(?:(?:from|in|between)\s+)?[\[\(]?\s*([+-]?" + _DEP_NUM_BODY + r")\s*(?:[–\u2012-]|,\s*|\s+to\s+|\s+and\s+)\s*([+-]?" + _DEP_NUM_BODY + r")"
-    r"|\b(" + _DEP_NUM_BODY + r")\s*[–\u2012-]\s*(" + _DEP_NUM_BODY + r")\s*(?:ranges?|intervals?|bounds?|CIs?|CrIs?|IQRs?|confidence\s+intervals?|credible\s+intervals?)\b",
+    r"|\b(" + _DEP_NUM_BODY + r")\s*[–\u2012-]\s*(" + _DEP_NUM_BODY + r")\s*(?:ranges?|intervals?|bounds?|CIs?|CrIs?|HDIs?|PIs?|IQRs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b",
     re.IGNORECASE,
 )
 _DEP_SURVIVING_BRACKET_SPAN_RE = re.compile(
@@ -3132,7 +3290,7 @@ _DEP_PAREN_NOUN_COUNT_RE = re.compile(
     re.IGNORECASE,
 )
 _EXPLICIT_CI_LABEL_RE = re.compile(
-    r"\b(?:CIs?|CrIs?|IQRs?|confidence\s+intervals?|credible\s+intervals?)\b",
+    r"\b(?:CIs?|CrIs?|HDIs?|PIs?|IQRs?|Ranges?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b",
     re.IGNORECASE,
 )
 _UNIT_INTERVAL_DEF_PREFIX_RE = re.compile(
@@ -3143,10 +3301,10 @@ _UNIT_INTERVAL_DEF_PREFIX_RE = re.compile(
 )
 _DEP_SINGLE_DIGIT_BOUND_OR_COUNT_RE = re.compile(
     r"\b(?:(?:lower|upper)\s+bounds?|bounds?|endpoints?|limits?|thresholds?|minimum|maximum|estimates?|values?)"
-    r"(?:\s+of\s+(?:(?:the|a|an|our|their|its|this|that)\s+)?(?:(?:\d+(?:\.\d+)?%\s+)?(?:confidence|credible)\s+intervals?|CIs?|CrIs?|intervals?|distributions?|estimates?))?"
+    r"(?:\s+of\s+(?:(?:the|a|an|our|their|its|this|that)\s+)?(?:(?:\d+(?:\.\d+)?%\s+)?(?:confidence|credible|prediction)\s+intervals?|CIs?|CrIs?|HDIs?|PIs?|intervals?|distributions?|estimates?))?"
     r"(?:\s+(?:for|in)\s+(?:(?:the|a|an|our|their|its)\s+)?[A-Za-z0-9_'\u2019-]+(?:\s+[A-Za-z0-9_'\u2019-]+){0,2})?"
     r"(?:\s+(?:of|at|was|is|were|are|reached|equaled|remained|near|around)\b|\s*[=:])\s*(?<![A-Za-z0-9.,$%])([+-]?\d)\b(?![.,/]\d|%)"
-    r"|\b(?:intervals?|CIs?|CrIs?|bounds?)"
+    r"|\b(?:intervals?|CIs?|CrIs?|HDIs?|PIs?|bounds?)"
     r"(?:\s+(?:for|of|in)\s+(?:(?:the|a|an|our|their|its)\s+)?[A-Za-z0-9_'\u2019-]+(?:\s+[A-Za-z0-9_'\u2019-]+){0,2})?"
     r"(?:\s*(?:\([^()]{1,40}\)|\[[^\[\]]{1,40}\]))?"
     r"(?:\s+(?:still|also|narrowly|barely|just|briefly|marginally|never))?"
@@ -3195,6 +3353,8 @@ def _extract_entities_and_numbers(text: str) -> tuple[dict[str, str], set[str]]:
 
     for m in INFORMATIVE_NUMBER_RE.finditer(scrubbed):
         _record_tok(m.group(0))
+    for um in _DEP_ATTACHED_UNIT_RE.finditer(scrubbed):
+        _record_tok(um.group(1), allow_single_digit=True)
     for im in _DEP_EXPLICIT_INTERVAL_RE.finditer(scrubbed):
         lo_g = im.group(1) if im.group(1) is not None else im.group(3)
         hi_g = im.group(2) if im.group(1) is not None else im.group(4)
