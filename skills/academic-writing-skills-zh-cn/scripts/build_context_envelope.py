@@ -253,17 +253,25 @@ ATTACHED_MEASUREMENT_UNIT_BODY = (
 ATTACHED_MEASUREMENT_UNIT_LOOKAHEAD = rf"(?={ATTACHED_MEASUREMENT_UNIT_BODY}(?![A-Za-z0-9_]))"
 
 _CI_QUALIFIER_WORDS = (
-    r"(?:(?:bias[-–]corrected\s+and\s+accelerated"
-    r"|bootstrap(?:ped)?|non[-–]?parametric|semi[-–]?parametric|parametric"
+    r"(?:(?:bias[-–\u2011]corrected\s+and\s+accelerated"
+    r"|bootstrap(?:ped)?|non[-–\u2011]?parametric|semi[-–\u2011]?parametric|parametric"
+    r"|pooled|meta[-–\u2011]analytic|random[-–\u2011]effects|fixed[-–\u2011]effects|mixed[-–\u2011]effects"
+    r"|stratified|weighted|unweighted|inverse[-–\u2011]variance|mantel[-–\u2011]haenszel|hartung[-–\u2011]knapp"
+    r"|small[-–\u2011]sample|finite[-–\u2011]sample|large[-–\u2011]sample|delta[-–\u2011]method|equi[-–\u2011]tailed"
     r"|asymptotic|exact|simultaneous|joint|pointwise|marginal|conditional"
-    r"|two[-–](?:sided|tailed)|one[-–](?:sided|tailed)|equal[-–]tailed|symmetric"
-    r"|profile(?:[-–]likelihood)?|likelihood[-–]ratio|fiducial|empirical|percentile|studentized"
-    r"|normal(?:[-–]theory)?|log[-–]normal|logit|probit|robust|cluster(?:ed|[-–]robust)?"
-    r"|heteroskedasticity[-–]robust|block(?:[-–]bootstrap)?|wild(?:[-–]bootstrap)?"
+    r"|two[-–\u2011](?:sided|tailed)|one[-–\u2011](?:sided|tailed)|equal[-–\u2011]tailed|symmetric"
+    r"|profile(?:[-–\u2011]likelihood)?|likelihood[-–\u2011]ratio|fiducial|empirical|percentile|studentized"
+    r"|normal(?:[-–\u2011]theory)?|log[-–\u2011]normal|logit|probit|robust|cluster(?:ed|[-–\u2011]robust)?"
+    r"|heteroskedasticity[-–\u2011]robust|block(?:[-–\u2011]bootstrap)?|wild(?:[-–\u2011]bootstrap)?"
     r"|jackknife|permutation|posterior|bayesian|frequentist|central"
-    r"|highest[-–](?:posterior[-–])?density|family[-–]?wise|multiplicity[-–]adjusted"
-    r"|adjusted|unadjusted|bonferroni(?:[-–]corrected)?|holm|scheff[eé]|tukey|[sš]id[aá]k|dunnett"
-    r"|wald(?:[-–]type)?|wilson|agresti[-–]coull|clopper[-–]pearson|jeffreys|newcombe|cornfield|fieller|bca)\s+){0,3}"
+    r"|highest[-–\u2011](?:posterior[-–\u2011])?density|family[-–\u2011]?wise|multiplicity[-–\u2011]adjusted"
+    r"|adjusted|unadjusted|bonferroni(?:[-–\u2011]corrected)?|holm|scheff[eé]|tukey|[sš]id[aá]k|dunnett"
+    r"|wald(?:[-–\u2011]type)?|wilson|agresti[-–\u2011]coull|clopper[-–\u2011]pearson|jeffreys|newcombe|cornfield|fieller|bca)\s+){0,3}"
+)
+_INFO_INTERVAL_MOD_WORDS = (
+    r"(?:(?:bias[-–\u2011]corrected\s+and\s+accelerated"
+    r"|(?!(?:and|or|but|yet|nor|while|whereas|when|although|though|if|unless|because|since|where)\b)"
+    r"[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f][A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u0300-\u036f'\u2019\u2011\u2013-]*)\s+){0,3}"
 )
 
 INFORMATIVE_NUMBER_RE = re.compile(
@@ -277,7 +285,7 @@ INFORMATIVE_NUMBER_RE = re.compile(
     rf"|\b[Nn]\s*=\s*{_INT_GROUP_BODY}"
     r"|\b[1-9]\d{0,2}(?:,\d{3})+(?!\d)"
     r"|\b\d{2,}(?=\s+(?:out\s+)?of\s+(?:(?:the|all|our|their|these|those)\s+)?\d)"
-    rf"|\b\d{{2,}}(?=(?:\s+[A-Za-z-]+){{0,2}}\s*,?\s*(?:with\s+)?\(?\s*(?:\d{{2}}(?:\.\d+)?%\s*)?{_CI_QUALIFIER_WORDS}(?:CIs?|CrIs?|HDIs?|PIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b)"
+    rf"|\b\d{{2,}}(?=(?:\s+[A-Za-z\u2011\u2013-]+){{0,2}}\s*,?\s*(?:with\s+)?\(?\s*(?:\d{{2}}(?:\.\d+)?%\s*)?{_INFO_INTERVAL_MOD_WORDS}(?:CIs?|CrIs?|HDIs?|PIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b)"
     r"|\b\d{2,}(?=\s+(?:[A-Za-z-]+\s+){0,2}" + EMPIRICAL_COUNT_NOUN_BODY + r"))"
     rf"(?:{ATTACHED_MEASUREMENT_UNIT_LOOKAHEAD}|(?![A-Za-z0-9]|\.\d))",
     re.IGNORECASE,
