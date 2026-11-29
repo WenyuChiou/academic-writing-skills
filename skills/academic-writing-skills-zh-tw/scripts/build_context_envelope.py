@@ -31,13 +31,19 @@ SKIP_XML_LOCAL_TAGS = {"del", "moveFrom", "instrText", "delText", "rt", "Fallbac
 
 HEADING_RE = re.compile(
     r"^(?:#{1,6}\s+.+"
-    r"|(?:\d+(?:\.\d+)*\.?\s+[A-Z][^\n]{1,100})"
+    r"|(?:"
+    r"(?:(?:Section|Subsection|Chapter|Part)\s+\d+(?:\.\d+)*\.?(?:\s*[:—–-]\s*|\s+)"
+    r"|(?!(?:19|20)\d{2}\.)\d+\.\s+"
+    r"|\d+(?:\.\d+)+\.?\s+"
+    r"|(?-i:(?:I{1,3}|IV|V|VI{1,3}|IX|X|XI{1,3}|XIV|XV))\.\s+)"
+    r"(?-i:[A-Z])[^\n]{1,100})"
     r"|(?:Abstract|Highlights?|Key\s+Points?|Introduction|Background|Study\s+Area(?:\s+and\s+Data)?"
     r"|Data(?:\s+and\s+Measures?)?|Materials?\s+and\s+Methods?|Methods?|Methodology"
     r"|Results?(?:\s+and\s+Discussion)?|Findings?|Discussion(?:\s+and\s+Limitations?)?"
     r"|Limitations?(?:\s+and\s+Future\s+(?:Work|Research))?|Conclusions?(?:\s+and\s+Implications?)?"
     r"|Tables?|Figures?|Figure\s+Captions?"
-    r"|Appendix(?:\s+[A-Z0-9]+)?|Supplement(?:ary|al)?\s+(?:Materials?|Information)|Supporting\s+Information)\s*:?)$",
+    r"|Appendix(?:\s+[A-Z0-9]+(?:\.\d+)*)?(?:\s*[:.—–-]\s*(?-i:[A-Z])[^\n]{1,90})?"
+    r"|(?:Online\s+|Electronic\s+)?(?:Supplement(?:ary|al)?\s+(?:Materials?|Information|Data|Tables?|Figures?|Texts?|Notes?|Methods?|Results?|Discussions?|Sections?|Appendices|Appendix)|Supporting\s+Information))\s*:?)$",
     re.IGNORECASE,
 )
 
@@ -56,10 +62,44 @@ EXCLUDED_BACK_MATTER_RE = re.compile(
 RESUMABLE_BACK_SECTION_RE = re.compile(
     r"^(?:#{1,6}\s+)?(?:\d+(?:\.\d+)*\.?\s+)?"
     r"(?:Tables?|Figures?|Figure\s+Captions?"
-    r"|Appendix(?:\s+[A-Z0-9]+)?.*|Supplement(?:ary|al)?\s+(?:Materials?|Information|Tables?|Figures?).*"
-    r"|Supporting\s+Information.*)\s*:?$",
+    r"|Appendix\b(?:\s+[A-Z0-9]+)?.*|Appendices\b.*"
+    r"|(?:Online\s+|Electronic\s+)?(?:Supplement(?:ary|al)?\s+(?:Materials?|Information|Data|Tables?|Figures?|Texts?|Notes?|Methods?|Results?|Discussions?|Sections?|Appendices|Appendix)\b.*"
+    r"|Supporting\s+Information\b.*))\s*:?$",
     re.IGNORECASE,
 )
+
+_FINITE_HEADING_BLOCKER_RE = re.compile(
+    r"\b(?:is|are|was|were|have|has|had|do|does|did|confirm|confirms|confirmed|show|shows|showed"
+    r"|indicate|indicates|reveal|reveals|denote|denotes|represent|represents|provide|provides"
+    r"|contain|contains|summarize|summarizes)\b",
+    re.IGNORECASE,
+)
+
+
+def _matches_plain_heading_line(text: str) -> bool:
+    s = text.strip()
+    if not s or len(s) > 105:
+        return False
+    if s.startswith("#"):
+        return HEADING_RE.match(s) is not None
+    if s.rstrip().endswith((".", ";", "?", "!")) or _FINITE_HEADING_BLOCKER_RE.search(s):
+        return False
+    return HEADING_RE.match(s) is not None
+
+
+_EXPLICIT_NUMBERED_MAIN_HEADING_RE = re.compile(
+    r"^(?!(?:19|20)\d{2}\b)\d+(?:\.\d+)*\.?\s+"
+    r"(?:Abstract|Highlights?|Key\s+Points?|Introduction|Background|Study\s+Area\b|Data\b|Materials?\b"
+    r"|Methods?\b|Methodology\b|Results?\b|Findings?\b|Discussion\b|Limitations?\b|Conclusions?\b)",
+    re.IGNORECASE,
+)
+
+
+def _is_explicit_numbered_main_heading(text: str) -> bool:
+    s = text.lstrip("#").strip()
+    if not s or s.endswith((".", ";", "?", "!")) or _FINITE_HEADING_BLOCKER_RE.search(s):
+        return False
+    return _EXPLICIT_NUMBERED_MAIN_HEADING_RE.match(s) is not None
 
 RQ_RE = re.compile(
     r"(?:^|\b)(?:RQ|SQ|H|Hypothesis|Research\s+Question|Scientific\s+Question|Proposition)\s*\d*[a-z]?[\.:)\s]"
@@ -531,7 +571,11 @@ def _infer_heading_level_from_text(text: str, default: int = 1) -> int:
     stripped = text.strip()
     if stripped.startswith("#"):
         return min(6, len(stripped) - len(stripped.lstrip("#")))
-    m = re.match(r"^(\d+(?:\.\d+)*)\.?\s+", stripped)
+    m = re.match(
+        r"^(?:(?:Online|Electronic)\s+)?(?:(?:Supplement(?:ary|al)?|Supporting)\s+)?(?:(?:Section|Subsection|Chapter|Part|Text|Note)\s+)?S?(\d+(?:\.\d+)*)(?:\.?\s+|\s*[:—–-]\s*|$)",
+        stripped,
+        re.IGNORECASE,
+    )
     if m:
         return min(6, m.group(1).count(".") + 1)
     return default
@@ -794,6 +838,10 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
     idx = 0
     in_excluded_back_matter = False
     in_highlights_or_abstract = False
+    seen_main_section = False
+    in_supplement_section = False
+    supp_section_level: int | None = None
+    docx_role_stack: list[tuple[int, str]] = []
     num_counters: dict[str, dict[int, int]] = {}
     seen_start_overrides: set[tuple[str, int]] = set()
 
@@ -1017,6 +1065,9 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
                 ):
                     in_excluded_back_matter = True
                     in_highlights_or_abstract = False
+                    in_supplement_section = False
+                    supp_section_level = None
+                    docx_role_stack.clear()
                 stats["skipped_reference_blocks"] += 1
                 continue
 
@@ -1032,6 +1083,8 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
                     and len(text) > 45
                     and not HEADING_RE.match(text)
                     and not HEADING_RE.match(candidate_heading_text)
+                    and not _is_explicit_numbered_main_heading(text)
+                    and not _is_explicit_numbered_main_heading(candidate_heading_text)
                     and not _is_non_title_top_heading(text)
                     and not _is_non_title_top_heading(candidate_heading_text)
                 ):
@@ -1044,8 +1097,20 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
                 is_heading = True
                 m_lvl = re.search(r"(\d+)", sname_low)
                 heading_level = int(m_lvl.group(1)) if m_lvl else 2
-            elif len(text) <= 105 and (
-                HEADING_RE.match(text) or EXCLUDED_BACK_MATTER_RE.match(text) or _is_non_title_top_heading(text)
+            elif (
+                len(text) <= 105
+                and (_matches_plain_heading_line(text) or EXCLUDED_BACK_MATTER_RE.match(text))
+            ) or (
+                (in_excluded_back_matter or in_supplement_section or not seen_main_section)
+                and not is_bullet_num
+                and len(text) <= 85
+                and not text.rstrip().endswith((".", ";", "?", "!", ":"))
+                and _is_s_prefixed_supplement_heading(text)
+                and re.match(
+                    r"^(?i:(?:Online|Electronic)\s+)?(?i:(?:Supplement(?:ary|al)?|Supporting)\s+)?(?i:(?:Section|Subsection|Chapter|Part|Text|Note)\s+)?S\d+(?:\.\d+)*(?:(?:\s*[\.:—–-]\s*|\s+)[A-Z][^\n]*)?$",
+                    text.strip(),
+                )
+                and not _FINITE_HEADING_BLOCKER_RE.search(text)
             ):
                 is_heading = True
                 heading_level = _infer_heading_level_from_text(text, 1)
@@ -1063,17 +1128,22 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
                 is_heading = True
                 heading_level = min(6, eff_ilvl + 1)
 
+            resumed_after_back_matter = False
             if is_heading:
                 clean_h = text.lstrip("#").strip()
                 clean_prefixed_h = candidate_heading_text.lstrip("#").strip()
                 if EXCLUDED_BACK_MATTER_RE.match(clean_h) or EXCLUDED_BACK_MATTER_RE.match(clean_prefixed_h):
                     in_excluded_back_matter = True
                     in_highlights_or_abstract = False
+                    in_supplement_section = False
+                    supp_section_level = None
+                    docx_role_stack.clear()
                     stats["skipped_reference_blocks"] += 1
                     continue
                 if in_excluded_back_matter:
                     if _is_resumable_back_heading(clean_h) or _is_resumable_back_heading(clean_prefixed_h):
                         in_excluded_back_matter = False
+                        resumed_after_back_matter = True
                     else:
                         stats["skipped_reference_blocks"] += 1
                         continue
@@ -1096,18 +1166,54 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
                 elif p_out_lvl is None and not st_info.get("outline_explicit") and sname_low != "title":
                     heading_level = min(6, max(heading_level, eff_ilvl + 1))
 
-            blocks.append(
-                {
-                    "id": f"P{idx:03d}",
-                    "index": idx,
-                    "kind": "heading" if is_heading else "paragraph",
-                    "style": style_name,
-                    "style_id": style_id,
-                    "is_heading": is_heading,
-                    "heading_level": heading_level if is_heading else None,
-                    "text": text,
-                }
-            )
+            if is_heading and heading_level == 0:
+                docx_role_stack.clear()
+            elif is_heading and heading_level >= 1:
+                if resumed_after_back_matter:
+                    docx_role_stack.clear()
+                while docx_role_stack and docx_role_stack[-1][0] >= heading_level:
+                    docx_role_stack.pop()
+                docx_parent_role = next(
+                    (r for _, r in reversed(docx_role_stack) if r not in {"other", "front_matter"}),
+                    "other",
+                )
+                h_role_probe = classify_section_role(text, docx_parent_role)
+                if h_role_probe == "supplement":
+                    in_supplement_section = True
+                    supp_section_level = (
+                        heading_level if supp_section_level is None else min(supp_section_level, heading_level)
+                    )
+                    docx_role_stack.append((heading_level, h_role_probe))
+                elif in_supplement_section and supp_section_level is not None and heading_level > supp_section_level:
+                    docx_role_stack.append((heading_level, "supplement"))
+                else:
+                    in_supplement_section = False
+                    supp_section_level = None
+                    is_possible_block0_title = (
+                        idx == 0
+                        and heading_level == 1
+                        and not HEADING_RE.match(text)
+                        and not _is_explicit_numbered_main_heading(text)
+                        and not _is_non_title_top_heading(text)
+                        and not re.match(r"^(?:\d+|[IVXLCDM]+)\b", text.strip())
+                    )
+                    if not is_possible_block0_title:
+                        seen_main_section = True
+                        docx_role_stack.append((heading_level, h_role_probe))
+
+            p_blk: dict[str, Any] = {
+                "id": f"P{idx:03d}",
+                "index": idx,
+                "kind": "heading" if is_heading else "paragraph",
+                "style": style_name,
+                "style_id": style_id,
+                "is_heading": is_heading,
+                "heading_level": heading_level if is_heading else None,
+                "text": text,
+            }
+            if resumed_after_back_matter:
+                p_blk["resumed_after_back_matter"] = True
+            blocks.append(p_blk)
             idx += 1
 
         elif local == "tbl":
@@ -1993,6 +2099,7 @@ def extract_from_markdown(
             and lvl == 1
             and len(clean_h) > 45
             and not HEADING_RE.match(clean_h)
+            and not _is_explicit_numbered_main_heading(clean_h)
             and not _is_non_title_top_heading(clean_h)
         ):
             blocks.append(
@@ -2013,24 +2120,27 @@ def extract_from_markdown(
             in_excluded_back_matter = True
             stats["skipped_reference_blocks"] += 1
             return
+        resumed_after_back_matter = False
         if in_excluded_back_matter:
             if _is_resumable_back_heading(clean_h):
                 in_excluded_back_matter = False
+                resumed_after_back_matter = True
             else:
                 stats["skipped_reference_blocks"] += 1
                 return
-        blocks.append(
-            {
-                "id": f"P{idx:03d}",
-                "index": idx,
-                "kind": "heading",
-                "style": f"Heading {lvl}",
-                "style_id": f"Heading{lvl}",
-                "is_heading": True,
-                "heading_level": lvl,
-                "text": clean_h,
-            }
-        )
+        h_blk: dict[str, Any] = {
+            "id": f"P{idx:03d}",
+            "index": idx,
+            "kind": "heading",
+            "style": f"Heading {lvl}",
+            "style_id": f"Heading{lvl}",
+            "is_heading": True,
+            "heading_level": lvl,
+            "text": clean_h,
+        }
+        if resumed_after_back_matter:
+            h_blk["resumed_after_back_matter"] = True
+        blocks.append(h_blk)
         idx += 1
 
     for chunk_kind, chunk in raw_chunks:
@@ -2135,7 +2245,7 @@ def extract_from_markdown(
             continue
 
         single = re.sub(r"\s+", " ", " ".join(lines)).strip()
-        if len(single) <= 105 and (HEADING_RE.match(single) or EXCLUDED_BACK_MATTER_RE.match(single)):
+        if len(single) <= 105 and (_matches_plain_heading_line(single) or EXCLUDED_BACK_MATTER_RE.match(single)):
             emit_heading(single)
             continue
 
@@ -2183,30 +2293,63 @@ def load_manuscript_blocks(path: Path) -> tuple[list[dict[str, Any]], str, dict[
     return blocks, digest, stats
 
 
+_LETTER_TOP_HEADING_RE = re.compile(
+    r"^(?:(?:\d+(?:\.\d+)*|[IVXLCDM]+)\.?\s+)?"
+    r"(?:"
+    r"Responses?\s+to\s+(?:(?:the\s+)?(?:handling\s+|associate\s+|academic\s+|managing\s+|chief\s+)?editors?(?:\s+and\s+(?:the\s+)?(?:reviewers?|referees?))?|(?:the\s+)?(?:reviewers?|referees?|comments?))\b"
+    r"|(?:Reviewer|Referee)\s+Responses?\b"
+    r"|(?:Authors?(?:['\u2019]s?)?|Point-by-Point|Point\s+by\s+Point)\s+(?:Responses?|Reply|Replies|Rebuttal)\b"
+    r"|Rebuttal(?:\s+(?:Letter|Memo|Document|to\s+(?:(?:the\s+)?(?:Editors?\s+and\s+)?(?:the\s+)?(?:Reviewers?|Referees?)))\b|\s*:?$)"
+    r"|Cover(?:ing)?\s+Letter\b"
+    r")",
+    re.IGNORECASE,
+)
+
+_REFERENCE_CITATION_MARKER_RE = re.compile(
+    r"\(\s*[12]\d{3}[a-z]?(?:\s*[,;]\s*[12]\d{3}[a-z]?)*\s*\)"
+    r"|https?://|\bdoi\s*:|\barxiv\s*:\s*\d|\bpmid\s*:\s*\d|\bet\s+al\."
+    r"|\b(?:vol|no|iss|pp)\.\s*\d"
+    r"|;\s*\d+\s*(?:\([^()]+\))?\s*:\s*\d"
+    r"|,\s*\d+\s*,\s*(?:[ep]?\d{1,6}(?:\s*[–-]\s*\d{1,6})?|e[12]\d{3}[A-Za-z]{2,}\d+)\b",
+    re.IGNORECASE,
+)
+
+
 def _is_s_prefixed_supplement_heading(heading: str) -> bool:
-    h_clean = re.sub(r"^#{1,6}\s+", "", heading.lower().strip()).strip()
-    h_s_stripped = re.sub(
-        r"^(?:(?:section|subsection|chapter|part|text|note)\s+)?[^\w]*",
-        "",
+    h_clean = re.sub(r"^#{1,6}\s+", "", heading.strip()).strip()
+    if not h_clean or h_clean[0] in "[{\"'":
+        return False
+    m_s = re.match(
+        r"^(?:(?:online|electronic)\s+)?(?:(?:supplement(?:ary|al)?|supporting)\s+)?(?:(?:section|subsection|chapter|part|text|note)\s+)?(?:\(\s*s\d+(?:\.\d+)*\s*\)|s\d+(?:\.\d+)*\b)(.*)$",
         h_clean,
         flags=re.IGNORECASE,
     )
-    return bool(re.match(r"^s\d+(?:\.\d+)*\b", h_s_stripped))
+    if m_s is None:
+        return False
+    rest = m_s.group(1).strip()
+    if not rest:
+        return True
+    rest_body = re.sub(r"^[\.:—–-]+\s*", "", rest).strip()
+    if not rest_body:
+        return True
+    if re.match(r"^(?:and|or|vs\.?|versus|to|through)\b", rest_body, flags=re.IGNORECASE):
+        return False
+    return not _FINITE_HEADING_BLOCKER_RE.search(rest_body)
 
 
 def _is_non_title_top_heading(heading: str) -> bool:
     clean_h = re.sub(r"^#{1,6}\s+", "", heading.strip()).strip()
-    if not clean_h:
+    if not clean_h or clean_h.endswith((".", ";", "?", "!")):
         return False
-    if _is_s_prefixed_supplement_heading(clean_h) or RESUMABLE_BACK_SECTION_RE.match(clean_h) is not None:
+    if (
+        _is_s_prefixed_supplement_heading(clean_h) or RESUMABLE_BACK_SECTION_RE.match(clean_h) is not None
+    ) and not _FINITE_HEADING_BLOCKER_RE.search(clean_h):
         return True
     role = classify_section_role(clean_h)
-    if role in {"response_letter", "cover_letter"} and not re.match(
-        r"^(?:a|an|the)\s+rebuttal\s+of\b", clean_h, re.IGNORECASE
-    ):
-        return True
-    if role == "supplement" and re.match(
-        r"^(?:supplement(?:ary|al)?\b|supporting\s+information\b|appendix\b)", clean_h, re.IGNORECASE
+    if (
+        role in {"response_letter", "cover_letter"}
+        and _LETTER_TOP_HEADING_RE.match(clean_h) is not None
+        and not _FINITE_HEADING_BLOCKER_RE.search(clean_h)
     ):
         return True
     return False
@@ -2214,13 +2357,20 @@ def _is_non_title_top_heading(heading: str) -> bool:
 
 def _is_resumable_back_heading(heading: str) -> bool:
     clean_h = re.sub(r"^#{1,6}\s+", "", heading.strip()).strip()
-    return RESUMABLE_BACK_SECTION_RE.match(clean_h) is not None or _is_non_title_top_heading(clean_h)
+    if not clean_h or clean_h.endswith((".", ";", "?", "!")):
+        return False
+    if _REFERENCE_CITATION_MARKER_RE.search(clean_h) or re.match(r"^[1-9]\d+\.\s+", clean_h):
+        return False
+    if RESUMABLE_BACK_SECTION_RE.match(clean_h) is not None and not _FINITE_HEADING_BLOCKER_RE.search(clean_h):
+        return True
+    return _is_non_title_top_heading(clean_h)
 
 
 def classify_section_role(heading: str, parent_role: str = "other") -> str:
+    raw_h_clean = re.sub(r"^#{1,6}\s+", "", heading.strip()).strip()
     h = heading.lower().strip()
     h_clean = re.sub(r"^#{1,6}\s+", "", h).strip()
-    is_s_prefixed_supp = _is_s_prefixed_supplement_heading(h_clean)
+    is_s_prefixed_supp = _is_s_prefixed_supplement_heading(raw_h_clean)
     h_unnum = re.sub(
         r"^(?:(?:section|subsection|chapter|part)\s+)?"
         r"(?:[a-z]\d+(?:\.\d+)*\.?|[a-z](?:\.\d+)+\.?|[ivxlcdm]+\.|[a-z]\.|\d+(?:\.\d+)*\.?|\([a-z0-9]+\))\s+",
@@ -2229,10 +2379,25 @@ def classify_section_role(heading: str, parent_role: str = "other") -> str:
         flags=re.IGNORECASE,
     ).strip()
     is_pure_displays = bool(re.match(r"^(?:tables?|figures?|figure\s+captions?)\s*:?$", h_unnum))
+    has_decimal_sec_num = bool(re.match(r"^\d+(?:\.\d+)*\.?\s+", raw_h_clean))
 
     if parent_role != "other":
         if parent_role in {"response_letter", "cover_letter"}:
             return parent_role
+        if (
+            not is_pure_displays
+            and not has_decimal_sec_num
+            and not _FINITE_HEADING_BLOCKER_RE.search(raw_h_clean)
+            and (
+                is_s_prefixed_supp
+                or re.match(r"^(?:appendix|appendices)\b", raw_h_clean, re.IGNORECASE) is not None
+                or (
+                    parent_role in {"discussion", "limitations", "conclusion"}
+                    and RESUMABLE_BACK_SECTION_RE.match(raw_h_clean) is not None
+                )
+            )
+        ):
+            return "supplement"
         if parent_role == "supplement":
             return "displays" if is_pure_displays else "supplement"
         if parent_role == "methods":
@@ -2942,9 +3107,11 @@ _DEP_NUM_BODY = (
     r"|\.\d+)"
 )
 _DEP_COUNT_INT_BODY = r"(?:[1-9]\d{0,2}(?:,\d{3})+(?!\d)|[1-9]\d{3,}|[1-9]\d{1,2}(?!,\d{3}\b))"
+_DEP_ANY_COUNT_INT_BODY = r"(?:[1-9]\d{0,2}(?:,\d{3})+(?!\d)|[1-9]\d{3,}|(?:0|[1-9]\d{0,2})(?!\.\d|,\d{3}\b|%))"
 _DEP_EXPLICIT_INTERVAL_RE = re.compile(
     r"\b(?:CIs?|CrIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?)"
-    r"\s*(?:[:=]|from|in|between|\[|\()?\s*([+-]?" + _DEP_NUM_BODY + r")\s*(?:[–\u2012-]|,\s*|\s+to\s+)\s*([+-]?" + _DEP_NUM_BODY + r")"
+    r"\s*(?:[:=]\s*)?(?:(?:was|were|is|are|lay|ranged|ranging|spanned|spanning)\s+(?=(?:from|between)\b))?"
+    r"[\[\(]?\s*(?:(?:from|in|between)\s+)?[\[\(]?\s*([+-]?" + _DEP_NUM_BODY + r")\s*(?:[–\u2012-]|,\s*|\s+to\s+|\s+and\s+)\s*([+-]?" + _DEP_NUM_BODY + r")"
     r"|\b(" + _DEP_NUM_BODY + r")\s*[–\u2012-]\s*(" + _DEP_NUM_BODY + r")\s*(?:ranges?|intervals?|bounds?|CIs?|CrIs?|IQRs?|confidence\s+intervals?|credible\s+intervals?)\b",
     re.IGNORECASE,
 )
@@ -2957,13 +3124,50 @@ _DEP_PARTITIVE_RE = re.compile(
     re.IGNORECASE,
 )
 _DEP_POST_NOUN_COUNT_RE = re.compile(
-    r"\b" + EMPIRICAL_COUNT_NOUN_BODY + r"\s*[\(\[]\s*(?:[Nn]\s*=\s*)?(" + _DEP_COUNT_INT_BODY + r")\s*[\)\]]",
+    r"\b" + EMPIRICAL_COUNT_NOUN_BODY + r"\s*[\(\[]\s*(?:[Nn]\s*=\s*)?(" + _DEP_ANY_COUNT_INT_BODY + r")\s*[\)\]]",
     re.IGNORECASE,
 )
 _DEP_PAREN_NOUN_COUNT_RE = re.compile(
-    r"\b" + EMPIRICAL_COUNT_NOUN_BODY + r"\s*[:=]?\s*(" + _DEP_COUNT_INT_BODY + r")\b",
+    r"\b" + EMPIRICAL_COUNT_NOUN_BODY + r"(?:\s*[:=]\s*(" + _DEP_ANY_COUNT_INT_BODY + r")|\s+(" + _DEP_COUNT_INT_BODY + r"))\b",
     re.IGNORECASE,
 )
+_EXPLICIT_CI_LABEL_RE = re.compile(
+    r"\b(?:CIs?|CrIs?|IQRs?|confidence\s+intervals?|credible\s+intervals?)\b",
+    re.IGNORECASE,
+)
+_UNIT_INTERVAL_DEF_PREFIX_RE = re.compile(
+    r"(?:\b(?:normaliz\w*|rescal\w*|standardiz\w*|map(?:ped|ping)?|bounded)\s+(?:to|into|onto|on|in|within)\b"
+    r"(?:\s+(?:the|a|an)\b)?(?:\s+unit\b)?(?:\s+(?:intervals?|ranges?|scale|bounds?)\b)?"
+    r"|\bunit\s+intervals?\b)\s*$",
+    re.IGNORECASE,
+)
+_DEP_SINGLE_DIGIT_BOUND_OR_COUNT_RE = re.compile(
+    r"\b(?:(?:lower|upper)\s+bounds?|bounds?|endpoints?|limits?|thresholds?|minimum|maximum|estimates?|values?)"
+    r"(?:\s+of\s+(?:(?:the|a|an|our|their|its|this|that)\s+)?(?:(?:\d+(?:\.\d+)?%\s+)?(?:confidence|credible)\s+intervals?|CIs?|CrIs?|intervals?|distributions?|estimates?))?"
+    r"(?:\s+(?:for|in)\s+(?:(?:the|a|an|our|their|its)\s+)?[A-Za-z0-9_'\u2019-]+(?:\s+[A-Za-z0-9_'\u2019-]+){0,2})?"
+    r"(?:\s+(?:of|at|was|is|were|are|reached|equaled|remained|near|around)\b|\s*[=:])\s*(?<![A-Za-z0-9.,$%])([+-]?\d)\b(?![.,/]\d|%)"
+    r"|\b(?:intervals?|CIs?|CrIs?|bounds?)"
+    r"(?:\s+(?:for|of|in)\s+(?:(?:the|a|an|our|their|its)\s+)?[A-Za-z0-9_'\u2019-]+(?:\s+[A-Za-z0-9_'\u2019-]+){0,2})?"
+    r"(?:\s*(?:\([^()]{1,40}\)|\[[^\[\]]{1,40}\]))?"
+    r"(?:\s+(?:still|also|narrowly|barely|just|briefly|marginally|never))?"
+    r"(?:\s+(?:includ(?:e|ed|es|ing)|exclud(?:e|ed|es|ing)|cross(?:ed|es|ing)?|touch(?:ed|es|ing)?|contain(?:ed|s|ing)?|straddl(?:e|ed|es|ing)|spann(?:ed|ing)|spans|overlap(?:s|ped|ping)?"
+    r"|(?:did|does|do)\s+not\s+(?:include|exclude|contain|cross|overlap)"
+    r"|not\s+(?:including|excluding|containing|crossing|overlapping)"
+    r"|(?:remained|lay|was|were|is|are|stayed|fell|stood)\s+(?:strictly\s+)?(?:above|below|over|under))\b"
+    r"|\s*(?:<=|>=|[<>≤≥]))\s*(?<![A-Za-z0-9.,$%])(0)\b(?![.,/]\d|%)"
+    r"|(?<![A-Za-z0-9.,$%])([+-]?\d)\s+(?:events?|exceptions?|outliers?|failures?|cases?|deaths?|dropouts?|crossovers?)\b",
+    re.IGNORECASE,
+)
+
+
+def _dep_zero_family(canon: str) -> str | None:
+    if re.fullmatch(r"0(?:\.0+)?", canon):
+        return "plain"
+    if re.fullmatch(r"0(?:\.0+)?%", canon):
+        return "pct"
+    if re.fullmatch(r"\$0(?:\.0+)?", canon):
+        return "usd"
+    return None
 
 
 def _extract_entities_and_numbers(text: str) -> tuple[dict[str, str], set[str]]:
@@ -2977,12 +3181,13 @@ def _extract_entities_and_numbers(text: str) -> tuple[dict[str, str], set[str]]:
     scrubbed = UNARY_ENDASH_RE.sub("-", scrubbed)
     nums_by_canon: dict[str, str] = {}
 
-    def _record_tok(raw_tok: str) -> None:
+    def _record_tok(raw_tok: str, allow_single_digit: bool = False) -> None:
+        is_n_eq = bool(re.match(r"^[Nn]\s*=", raw_tok.strip()))
         parsed = _canonical_dep_number(raw_tok)
         if parsed is None:
             return
         canon, surface = parsed
-        if re.fullmatch(r"\d", canon) and surface[:1] not in "+-":
+        if not (allow_single_digit or is_n_eq) and re.fullmatch(r"\d", canon) and surface[:1] not in "+-":
             return
         # Prefer explicitly signed surface representation if present
         if canon not in nums_by_canon or (surface[:1] in "+-" and nums_by_canon[canon][:1] not in "+-"):
@@ -2991,21 +3196,56 @@ def _extract_entities_and_numbers(text: str) -> tuple[dict[str, str], set[str]]:
     for m in INFORMATIVE_NUMBER_RE.finditer(scrubbed):
         _record_tok(m.group(0))
     for im in _DEP_EXPLICIT_INTERVAL_RE.finditer(scrubbed):
+        lo_g = im.group(1) if im.group(1) is not None else im.group(3)
+        hi_g = im.group(2) if im.group(1) is not None else im.group(4)
+        lo_pos = im.start(1) if im.group(1) is not None else im.start(3)
+        im_pre = scrubbed[max(0, im.start() - 65):im.start()]
+        lo_pre = scrubbed[max(0, lo_pos - 65):lo_pos]
+        has_intervening_punct = bool(re.search(r"[:=,;!?]", scrubbed[im.start():lo_pos]))
+        if im.group(1) is not None and not has_intervening_punct:
+            lo_pre = re.sub(r"(?:(?:from|in|between)\s+)?[\[\(]?\s*$", "", lo_pre, flags=re.IGNORECASE)
+        if (
+            (lo_g, hi_g) == ("0", "1")
+            and not has_intervening_punct
+            and not _EXPLICIT_CI_LABEL_RE.search(im.group(0))
+            and not _EXPLICIT_CI_LABEL_RE.search(scrubbed[max(0, im.start() - 25):im.start()])
+            and (
+                _UNIT_INTERVAL_DEF_PREFIX_RE.search(lo_pre)
+                or _UNIT_INTERVAL_DEF_PREFIX_RE.search(im_pre)
+            )
+        ):
+            continue
         for g in im.groups():
             if g:
-                _record_tok(g)
+                _record_tok(g, allow_single_digit=True)
     for bm in _DEP_SURVIVING_BRACKET_SPAN_RE.finditer(scrubbed):
-        for g in bm.groups():
+        br_pos = scrubbed.find("[", bm.start(), bm.end())
+        br_pre = scrubbed[max(0, br_pos - 65):br_pos] if br_pos != -1 else ""
+        if (
+            bm.group(1) is None
+            and br_pos != -1
+            and re.fullmatch(r"\[\s*0\s*(?:,|[–\u2012-])\s*1\s*\]", scrubbed[br_pos:bm.end()])
+            and not _EXPLICIT_CI_LABEL_RE.search(br_pre[-35:])
+            and _UNIT_INTERVAL_DEF_PREFIX_RE.search(br_pre)
+        ):
+            continue
+        for g in (bm.group(1), bm.group(2), bm.group(3)):
             if g:
-                _record_tok(g)
+                _record_tok(g, allow_single_digit=True)
+    for sdm in _DEP_SINGLE_DIGIT_BOUND_OR_COUNT_RE.finditer(scrubbed):
+        sd_tok = next((g for g in sdm.groups() if g is not None), None)
+        if sd_tok:
+            _record_tok(sd_tok, allow_single_digit=True)
     for prm in _DEP_PARTITIVE_RE.finditer(scrubbed):
         _record_tok(prm.group(1))
         _record_tok(prm.group(2))
     for pm in _DEP_POST_NOUN_COUNT_RE.finditer(scrubbed):
-        _record_tok(pm.group(1))
+        _record_tok(pm.group(1), allow_single_digit=True)
     for enc_m in re.finditer(r"\([^()]{3,180}\)|\[[^\[\]]{3,180}\]", scrubbed):
         for nm in _DEP_PAREN_NOUN_COUNT_RE.finditer(enc_m.group(0)):
-            _record_tok(nm.group(1))
+            nm_tok = nm.group(1) or nm.group(2)
+            if nm_tok:
+                _record_tok(nm_tok, allow_single_digit=nm.group(1) is not None)
     # Named subscales, models, groups, scenarios (capitalized tokens or hyphenated model/group IDs)
     entities: set[str] = set()
     for m in re.finditer(r"\b([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+|[A-Z][a-z]{3,18}s?|[A-Z]{2,8})\b", text):
@@ -3051,7 +3291,12 @@ def compute_downstream_dependencies(
 
         b_text = b["text"]
         b_nums, b_entities = _extract_entities_and_numbers(b_text)
-        shared_num_keys = sorted(set(target_nums.keys()) & set(b_nums.keys()))
+        b_zero_fams = {zf for bk in b_nums if (zf := _dep_zero_family(bk)) is not None}
+        shared_num_keys = sorted(
+            tk
+            for tk in target_nums
+            if tk in b_nums or ((tzf := _dep_zero_family(tk)) is not None and tzf in b_zero_fams)
+        )
         shared_ents = sorted(target_entities & b_entities)
 
         for canon_key in shared_num_keys:
@@ -3131,6 +3376,7 @@ def annotate_manuscript_blocks(
             and other_lvls
             and all(ol >= 2 for ol in other_lvls)
             and not HEADING_RE.match(first_clean)
+            and not _is_explicit_numbered_main_heading(first_clean)
             and not EXCLUDED_BACK_MATTER_RE.match(first_clean)
             and not first_is_non_title_role
         ):
@@ -3161,6 +3407,8 @@ def annotate_manuscript_blocks(
                 current_role = "supplement"
                 role_stack.append((lvl, current_role))
             else:
+                if b.get("resumed_after_back_matter"):
+                    role_stack.clear()
                 while role_stack and role_stack[-1][0] >= lvl:
                     role_stack.pop()
                 nearest_parent_role = next(
@@ -4141,7 +4389,7 @@ def main(argv: list[str] | None = None) -> int:
             args.output.write_text(envelope_text, encoding="utf-8")
         if args.as_json:
             status_str = "PASS" if meta["within_budget"] else "PACKET_BUDGET_EXCEEDED"
-            print(json.dumps({"status": status_str, "meta": meta, "envelope": envelope_text}, ensure_ascii=False, indent=2))
+            print(json.dumps({"status": status_str, "meta": meta, "spine": spine, "envelope": envelope_text}, ensure_ascii=False, indent=2))
         else:
             print(envelope_text, end="")
         return 0 if meta["within_budget"] else 1

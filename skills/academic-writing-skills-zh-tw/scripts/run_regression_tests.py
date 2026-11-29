@@ -4585,6 +4585,690 @@ def main() -> int:
             f"rev={di_rev_zero_om_ok}, unack={di_zero_orphan_unack}, ack={di_zero_orphan_ack}, swap={di_zero_swap_exempt_ok}",
         )
 
+        # Greptile P1 (x3) + Codex P2 (x2) surgical regressions:
+        # [GP-1] Unstyled .docx body sentences starting with "Supplementary ..." stay paragraphs and preserve Results/Discussion roles
+        gp1_docx = root / "gp1_supp_body_sentence.docx"
+        with zipfile.ZipFile(gp1_docx, "w") as zf_gp1:
+            zf_gp1.writestr(
+                "word/styles.xml",
+                f'<w:styles xmlns:w="{W}">'
+                '<w:style w:type="paragraph" w:styleId="H1"><w:name w:val="Heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>'
+                '<w:style w:type="paragraph" w:styleId="H2"><w:name w:val="Heading 2"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>'
+                "</w:styles>",
+            )
+            zf_gp1.writestr(
+                "word/document.xml",
+                f'<w:document xmlns:w="{W}"><w:body>'
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>Empirical Evaluation of Household Flood Adaptation Across River Basins</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>1. Introduction</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>Supplementary analyses confirm this pattern.</w:t></w:r></w:p>"
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>2. Methods</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>Appendix A provides full derivations.</w:t></w:r></w:p>"
+                "<w:p><w:r><w:t>S1 and S2 denote the two scenarios:</w:t></w:r></w:p>"
+                "<w:p><w:r><w:t>(S1) Baseline household specification</w:t></w:r></w:p>"
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>3. Results</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>The estimate was 0.4 (Table 1).</w:t></w:r></w:p>"
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>4. Discussion</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>Policy implications follow from these results.</w:t></w:r></w:p>"
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>References</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>Smith (2020). Survey design.</w:t></w:r></w:p>"
+                "<w:p><w:r><w:t>S2. Additional Results</w:t></w:r></w:p>"
+                "<w:p><w:r><w:t>Table S1 reports -1.9%.</w:t></w:r></w:p>"
+                "</w:body></w:document>",
+            )
+        gp1_resp_docx = root / "gp1_resp_letter.docx"
+        with zipfile.ZipFile(gp1_resp_docx, "w") as zf_gp1r:
+            zf_gp1r.writestr(
+                "word/styles.xml",
+                f'<w:styles xmlns:w="{W}">'
+                '<w:style w:type="paragraph" w:styleId="H1"><w:name w:val="Heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>'
+                '<w:style w:type="paragraph" w:styleId="H2"><w:name w:val="Heading 2"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>'
+                "</w:styles>",
+            )
+            zf_gp1r.writestr(
+                "word/document.xml",
+                f'<w:document xmlns:w="{W}"><w:body>'
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>Point-by-Point Response to Reviewers for Manuscript WRR-2026-0142</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="H2"/></w:pPr><w:r><w:t>Reviewer 1: Comments on Results</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>We clarified Table 1 shifts of -3.8%.</w:t></w:r></w:p>"
+                "</w:body></w:document>",
+            )
+        gp1_blocks, gp1_spine = load_or_build_spine(gp1_docx)
+        gp1_supp_blk = next(b for b in gp1_blocks if "Supplementary analyses confirm" in b["text"])
+        gp1_s1_denote_blk = next(b for b in gp1_blocks if "S1 and S2 denote" in b["text"])
+        gp1_s1_paren_blk = next(b for b in gp1_blocks if "(S1) Baseline" in b["text"])
+        gp1_roles = {s["heading"]: s["role"] for s in gp1_spine["section_map"]}
+        gp1_r_blocks, gp1_r_spine = load_or_build_spine(gp1_resp_docx)
+        _, gp1_r_meta = build_scoped_context_envelope(gp1_r_blocks, gp1_r_spine, target_locator="Reviewer 1")
+        require(
+            gp1_supp_blk["kind"] == "paragraph"
+            and gp1_supp_blk["is_heading"] is False
+            and gp1_s1_denote_blk["is_heading"] is False
+            and gp1_s1_paren_blk["is_heading"] is False
+            and gp1_roles.get("3. Results") == "results"
+            and gp1_roles.get("4. Discussion") == "discussion"
+            and gp1_roles.get("S2. Additional Results") == "supplement"
+            and gp1_r_meta["target_role"] == "response_letter"
+            and _bce_mod._is_non_title_top_heading("Supplementary analyses confirm this pattern.") is False
+            and _bce_mod._is_non_title_top_heading("# Supplementary analyses confirm this pattern") is False
+            and _bce_mod._is_non_title_top_heading("Appendixes and Supplementary Data are archived on Zenodo") is False
+            and _bce_mod._is_non_title_top_heading("Supplementary Information is available online") is False
+            and _bce_mod._is_non_title_top_heading("S1 and S2 denote the two scenarios:") is False
+            and _bce_mod._is_non_title_top_heading("# Point-by-Point Response to Reviewers for Manuscript WRR-2026-0142") is True,
+            f"GP-1 body sentence hijacked section roles: blk={gp1_supp_blk}, roles={gp1_roles}, resp={gp1_r_meta}",
+        )
+
+        # [GP-2] Single-digit interval bounds ('0' in '[0, 0.8]' + 'lower bound of 0' in Discussion) trigger Class B sync
+        gp2_ms = root / "gp2_zero_bound_dep.md"
+        gp2_ms.write_text(
+            "# Study\n\n## 1. Introduction\n\nRQ1: Does treatment shift uptake?\n\n"
+            "## 4. Results\n\n### 4.1 Primary Contrast\n\n"
+            "The estimate was 0.4 (95% CI [0, 0.8]; Table 1).\n\n"
+            "## 5. Discussion\n\n"
+            "Because the interval reached a lower bound of 0, the effect remained borderline.\n\n"
+            "## Tables\n\nTable 1. Contrast.\n\n| Group | Est | Lower | Upper |\n|---|---|---|---|\n| Treatment | 0.4 | 0 | 0.8 |\n",
+            encoding="utf-8",
+        )
+        gp2_blocks, gp2_spine = load_or_build_spine(gp2_ms)
+        _, gp2_meta = build_scoped_context_envelope(gp2_blocks, gp2_spine, target_locator="4.1", mode="revise")
+        gp2_dep_items = {d["item"] for d in gp2_meta["downstream_dependencies"]}
+        gp2_tbl = "Table 1. Contrast.\n| Group | Est | Lower | Upper |\n| Treatment | 0.4 | 0 | 0.8 |"
+        gp2_unack = verify_curated_salience(
+            after_text="The estimate was 0.4 (Table 1).",
+            source_texts=[gp2_tbl],
+            before_text="The estimate was 0.4 (95% CI [0, 0.8]; Table 1).",
+            declared_omitted_to_display=[
+                {"value_or_entity": "Treatment 95% CI [0, 0.8]", "display_ref": "Table 1", "rationale_tier": "non_shifting_interval"},
+            ],
+            downstream_dependencies=gp2_meta["downstream_dependencies"],
+            cross_section_sync_alerts=[],
+        )
+        gp2_ack = verify_curated_salience(
+            after_text="The estimate was 0.4 (Table 1).",
+            source_texts=[gp2_tbl],
+            before_text="The estimate was 0.4 (95% CI [0, 0.8]; Table 1).",
+            declared_omitted_to_display=[
+                {"value_or_entity": "Treatment 95% CI [0, 0.8]", "display_ref": "Table 1", "rationale_tier": "non_shifting_interval"},
+            ],
+            downstream_dependencies=gp2_meta["downstream_dependencies"],
+            cross_section_sync_alerts=[
+                {"affected_section": "Discussion", "severity_class": "Class B", "issue": "Update lower bound of 0 in Discussion"},
+            ],
+        )
+        require(
+            "0" in gp2_dep_items
+            and gp2_unack["status"] == "FAIL"
+            and any(f["code"] == "UNACKNOWLEDGED_DOWNSTREAM_ORPHAN" and f["pruned_item"] == "0" for f in gp2_unack["findings"])
+            and gp2_ack["status"] == "PASS_WITH_CLASS_B_SYNC_CHECKLIST"
+            and _bce_mod._extract_entities_and_numbers("Scores were normalized to [0\u20131].")[0] == {}
+            and _bce_mod._extract_entities_and_numbers("Scores were normalized to [0-1].")[0] == {}
+            and _bce_mod._extract_entities_and_numbers("Scores were normalized to a 0\u20131 interval.")[0] == {}
+            and {"0.4", "0", "1"} <= set(_bce_mod._extract_entities_and_numbers("After normalized covariates, the estimate was 0.4 [0, 1].")[0].keys())
+            and "0" in _bce_mod._extract_entities_and_numbers("Because the 95% CI included 0, the effect remained borderline.")[0],
+            f"GP-2 single-digit interval bound downstream orphan check failed: items={gp2_dep_items}, unack={gp2_unack}, ack={gp2_ack}",
+        )
+
+        # [GP-3 & CX-1] Zero estimates & unsigned single-digit counts do NOT bypass CROSS_ENTITY_NUMBER_SWAP
+        gp3_zero_tbl = "Table 1.\n| Subgroup | Est | Lower | Upper |\n| Control | 0.0 | -0.2 | 0.2 |\n| Treatment | 0.4 | 0.1 | 0.7 |"
+        gp3_count_tbl = "Table 1.\n| Subgroup | Events |\n| Control | 8 |\n| Treatment | 9 |"
+        for gp3_bad_zero_txt in (
+            "Treatment had an estimate of 0.0 (Table 1).",
+            "Treatment had an estimate (across all sensitivity specifications) of 0.0 (Table 1).",
+            "Treatment was 0.0 (Table 1).",
+            "Treatment = 0.0 (Table 1).",
+            "Treatment reached 0 (Table 1).",
+        ):
+            gp3_z_res = verify_curated_salience(after_text=gp3_bad_zero_txt, source_texts=[gp3_zero_tbl])
+            require(
+                gp3_z_res["status"] == "FAIL"
+                and any(f["code"] == "CROSS_ENTITY_NUMBER_SWAP" for f in gp3_z_res["findings"]),
+                f"GP-3 failed to flag plain-zero CROSS_ENTITY_NUMBER_SWAP on {gp3_bad_zero_txt!r}: {gp3_z_res}",
+            )
+        for gp3_ok_zero_txt in (
+            "Treatment's 95% CI [0.1, 0.7] remained above (across all sensitivity specifications) 0.0 (Table 1).",
+            "Treatment's 95% CI [0.1, 0.7] did not include 0.0 (Table 1).",
+        ):
+            gp3_z_ok = verify_curated_salience(after_text=gp3_ok_zero_txt, source_texts=[gp3_zero_tbl])
+            require(
+                gp3_z_ok["status"] == "PASS",
+                f"GP-3 falsely flagged inequality plain-zero {gp3_ok_zero_txt!r}: {gp3_z_ok}",
+            )
+        gp3_count_swap = verify_curated_salience(
+            after_text="Control had 9 events, whereas Treatment had 8 events (Table 1).",
+            source_texts=[gp3_count_tbl],
+        )
+        gp3_count_ok = verify_curated_salience(
+            after_text="Control had 8 events, whereas Treatment had 9 events (Table 1).",
+            source_texts=[gp3_count_tbl],
+        )
+        gp3_meth_const_ok = verify_curated_salience(
+            after_text="Across 3 saved repetitions, Treatment had 9 events (Table 1).",
+            source_texts=[
+                "Methods: Confidence intervals are conditional on 3 saved repetitions.",
+                "Table 1.\n| Subgroup | Events |\n| Control | 3 |\n| Treatment | 9 |",
+            ],
+        )
+        gp3_meth_const_swap_bad = verify_curated_salience(
+            after_text="Across 3 saved repetitions, Treatment had 3 events (Table 1).",
+            source_texts=[
+                "Methods: Confidence intervals are conditional on 3 saved repetitions.",
+                "Table 1.\n| Subgroup | Events |\n| Control | 3 |\n| Treatment | 9 |",
+            ],
+        )
+        gp3_compared_bleed_bad = verify_curated_salience(
+            after_text="Treatment had 8 events compared with baseline (Table 1).",
+            source_texts=["Methods: We evaluated 8 models compared with baseline.", gp3_count_tbl],
+        )
+        gp3_tail_bleed_bad = verify_curated_salience(
+            after_text="Treatment had 8 events (Table 1).",
+            source_texts=["Methods: We ran 8 simulations before tabulating clinical events.", gp3_count_tbl],
+        )
+        gp3_caption_swap_bad = verify_curated_salience(
+            after_text="Control had 9 events, whereas Treatment had 8 events (Table 1).",
+            source_texts=[
+                "Table 1. Counts (8 events vs 9 events across groups).\n| Subgroup | Events |\n| Control | 8 |\n| Treatment | 9 |"
+            ],
+        )
+        require(
+            gp3_count_swap["status"] == "FAIL"
+            and len([f for f in gp3_count_swap["findings"] if f["code"] == "CROSS_ENTITY_NUMBER_SWAP"]) == 2
+            and gp3_count_ok["status"] == "PASS"
+            and gp3_meth_const_ok["status"] == "PASS"
+            and gp3_meth_const_swap_bad["status"] == "FAIL"
+            and any(f["code"] == "CROSS_ENTITY_NUMBER_SWAP" for f in gp3_meth_const_swap_bad["findings"])
+            and gp3_compared_bleed_bad["status"] == "FAIL"
+            and any(f["code"] == "CROSS_ENTITY_NUMBER_SWAP" for f in gp3_compared_bleed_bad["findings"])
+            and gp3_tail_bleed_bad["status"] == "FAIL"
+            and any(f["code"] == "CROSS_ENTITY_NUMBER_SWAP" for f in gp3_tail_bleed_bad["findings"])
+            and gp3_caption_swap_bad["status"] == "FAIL"
+            and len([f for f in gp3_caption_swap_bad["findings"] if f["code"] == "CROSS_ENTITY_NUMBER_SWAP"]) == 2,
+            f"GP-3/CX-1 single-digit count swap checks failed: swap={gp3_count_swap}, ok={gp3_count_ok}, "
+            f"meth_ok={gp3_meth_const_ok}, meth_bad={gp3_meth_const_swap_bad}",
+        )
+
+        # [CX-2] Limit bootstrap conservation exemption to confirmed count-confusion / bootstrap-echo occurrences in before_text
+        cx2_sample_drop_bad = verify_curated_salience(
+            after_text="Treatment included 1400 participants.",
+            source_texts=["Methods: Uncertainty used 5000 bootstrap resamples.\nTable 1: Control N = 5000, Treatment N = 1400."],
+            before_text="Control included 5000 participants and Treatment included 1400 participants.",
+            declared_omitted_to_display=[],
+        )
+        cx2_gen_fix_ok = verify_curated_salience(
+            after_text="Rumination fell by -3.8%.",
+            source_texts=["Methods: Uncertainty used 2,000 bootstrap resamples.\n| Subscale | Shift |\n| Rumination | -3.8% |"],
+            before_text="Across 2,000 generative runs, Rumination fell by -3.8%.",
+            declared_omitted_to_display=[],
+        )
+        cx2_echo_fix_ok = verify_curated_salience(
+            after_text="Treatment included 1400 participants.",
+            source_texts=["Methods: Uncertainty used 5000 bootstrap resamples.\nTable 1: Treatment N = 1400."],
+            before_text="Using 5000 bootstrap resamples, Treatment included 1400 participants.",
+            declared_omitted_to_display=[],
+        )
+        cx2_mixed_drop_bad = verify_curated_salience(
+            after_text="Treatment included 1400 participants.",
+            source_texts=["Methods: Uncertainty used 5000 bootstrap resamples.\nTable 1: Control N = 5000, Treatment N = 1400."],
+            before_text="Across 5000 generative runs, Control included 5000 participants and Treatment included 1400 participants.",
+            declared_omitted_to_display=[],
+        )
+        cx2_partic_using_boot_bad = verify_curated_salience(
+            after_text="Treatment included 1400 participants.",
+            source_texts=["Methods: Uncertainty used 5000 bootstrap resamples.\nTable 1: Control N = 5000, Treatment N = 1400."],
+            before_text="We analyzed 5000 participants using bootstrap resamples, while Treatment included 1400 participants.",
+            declared_omitted_to_display=[],
+        )
+        cx2_nonparam_echo_ok = verify_curated_salience(
+            after_text="Treatment included 1400 participants.",
+            source_texts=["Methods: Uncertainty used 5000 nonparametric bootstrap resamples.\nTable 1: Treatment N = 1400."],
+            before_text="Using 5000 nonparametric bootstrap resamples, Treatment included 1400 participants.",
+            declared_omitted_to_display=[],
+        )
+        cx2_paren_b_echo_ok = verify_curated_salience(
+            after_text="Treatment included 1400 participants.",
+            source_texts=["Methods: Uncertainty used bootstrap resamples (B = 5000).\nTable 1: Treatment N = 1400."],
+            before_text="Using bootstrap resamples (B = 5000), Treatment included 1400 participants.",
+            declared_omitted_to_display=[],
+        )
+        require(
+            cx2_sample_drop_bad["status"] == "FAIL"
+            and any(f["code"] == "UNDECLARED_OMITTED_NUMBER" and f["tokens"] == ["5000"] for f in cx2_sample_drop_bad["findings"])
+            and cx2_gen_fix_ok["status"] == "PASS"
+            and cx2_echo_fix_ok["status"] == "PASS"
+            and cx2_mixed_drop_bad["status"] == "FAIL"
+            and any(f["code"] == "UNDECLARED_OMITTED_NUMBER" and f["tokens"] == ["5000"] for f in cx2_mixed_drop_bad["findings"])
+            and cx2_partic_using_boot_bad["status"] == "FAIL"
+            and any(f["code"] == "UNDECLARED_OMITTED_NUMBER" and f["tokens"] == ["5000"] for f in cx2_partic_using_boot_bad["findings"])
+            and cx2_nonparam_echo_ok["status"] == "PASS"
+            and cx2_paren_b_echo_ok["status"] == "PASS",
+            f"CX-2 bootstrap conservation exemption checks failed: sample_bad={cx2_sample_drop_bad}, "
+            f"gen_ok={cx2_gen_fix_ok}, echo_ok={cx2_echo_fix_ok}, mixed_bad={cx2_mixed_drop_bad}",
+        )
+
+        # DeepInvestigator 8xP1 + 4xP2 surgical regressions (P1-1..P1-8, P2-1..P2-4):
+        import verify_delegate_numbers as _vdn_mod
+
+        # [DI2-P1-1, P1-2, P2-1, P2-2] .docx & .md heading promotion guards, S1.1 levels, supplement resume, and References rebuttal isolation
+        di2_docx = root / "di2_docx_headings.docx"
+        with zipfile.ZipFile(di2_docx, "w") as zf_di2:
+            zf_di2.writestr(
+                "word/styles.xml",
+                f'<w:styles xmlns:w="{W}">'
+                '<w:style w:type="paragraph" w:styleId="H1"><w:name w:val="Heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>'
+                '<w:style w:type="paragraph" w:styleId="H2"><w:name w:val="Heading 2"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>'
+                "</w:styles>",
+            )
+            zf_di2.writestr(
+                "word/document.xml",
+                f'<w:document xmlns:w="{W}"><w:body>'
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>Longitudinal Assessment of Household Flood Adaptation Across River Basins</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>1. Introduction</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>3 Supplementary robustness checks confirm this pattern.</w:t></w:r></w:p>"
+                "<w:p><w:r><w:t>12 Participants completed Wave 2</w:t></w:r></w:p>"
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>2. Methods</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>S1: Baseline Flood Scenario</w:t></w:r></w:p>"
+                "<w:p><w:r><w:t>S1.1 Flood Depth Grid</w:t></w:r></w:p>"
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>3. Results</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>The estimate was 0.4 (Table 1).</w:t></w:r></w:p>"
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>4. Discussion</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>Implications hold across basins.</w:t></w:r></w:p>"
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>References</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>14. Smith, J., Dynamic Rebuttal in Policy Debates, Water Resour. Res., 57, e2021WR001</w:t></w:r></w:p>"
+                "<w:p><w:r><w:t>15. Response to Flood Critiques (2021) https://doi.org/10.1029/2021WR001</w:t></w:r></w:p>"
+                "<w:p><w:r><w:t>Leakage sentinel 999.1 after rebuttal reference.</w:t></w:r></w:p>"
+                '<w:p><w:pPr><w:pStyle w:val="H2"/></w:pPr><w:r><w:t>Supplementary Text S1</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>S1: Scenario Matrix:</w:t></w:r></w:p>"
+                "<w:p><w:r><w:t>S1.1 Extended Calibration</w:t></w:r></w:p>"
+                "<w:p><w:r><w:t>Table S1 reports -1.9%.</w:t></w:r></w:p>"
+                "</w:body></w:document>",
+            )
+        di2_blocks, di2_spine = load_or_build_spine(di2_docx)
+        di2_by_txt = {b["text"]: b for b in di2_blocks}
+        di2_roles = {s["heading"]: s["role"] for s in di2_spine["section_map"]}
+        di2_md_blocks, _ = extract_from_markdown(
+            "# Empirical Flood Study Across River Basins\n\n"
+            "1. Introduction\n\n"
+            "3 Supplementary robustness checks confirm this pattern.\n\n"
+            "12 Participants completed Wave 2\n\n"
+            "2.1 Results show strong agreement\n\n"
+            "2.1 Primary Contrast\n\n"
+            "Estimate was 0.4.\n\n"
+            "## References\n\n"
+            "14. Smith, J., Dynamic Rebuttal in Policy Debates, Water Resour. Res., 57, e2021WR001\n\n"
+            "15. Appendix of Metrics (2022) doi:10.1029/2022WR002\n\n"
+            "Ref body 888.2 should stay excluded.\n\n"
+            "## Supplementary Text S1\n\n"
+            "Supplement body -1.9%.\n\n"
+            "## Online Supplementary Methods\n\n"
+            "Online supplement details.\n"
+        )
+        di2_md_by_txt = {b["text"]: b for b in di2_md_blocks}
+        di2_md_spine = orig_build_spine(di2_md_blocks, "sha_di2_md")
+        di2_md_roles = {s["heading"]: s["role"] for s in di2_md_spine["section_map"]}
+        require(
+            di2_by_txt["S1: Baseline Flood Scenario"]["is_heading"] is False
+            and di2_by_txt["S1.1 Flood Depth Grid"]["is_heading"] is False
+            and di2_by_txt["3 Supplementary robustness checks confirm this pattern."]["is_heading"] is False
+            and di2_by_txt["12 Participants completed Wave 2"]["is_heading"] is False
+            and di2_by_txt["S1: Scenario Matrix:"]["is_heading"] is False
+            and di2_by_txt["S1.1 Extended Calibration"]["is_heading"] is True
+            and di2_by_txt["S1.1 Extended Calibration"]["heading_level"] == 2
+            and "Leakage sentinel 999.1 after rebuttal reference." not in di2_by_txt
+            and di2_roles.get("3. Results") == "results"
+            and di2_roles.get("4. Discussion") == "discussion"
+            and di2_roles.get("Supplementary Text S1") == "supplement"
+            and di2_roles.get("S1.1 Extended Calibration") == "supplement"
+            and _bce_mod._infer_heading_level_from_text("S1.1 Submodel", 1) == 2
+            and _bce_mod._infer_heading_level_from_text("Section S1.1.2 Details", 1) == 3
+            and di2_md_by_txt["1. Introduction"]["is_heading"] is True
+            and di2_md_by_txt["2.1 Primary Contrast"]["is_heading"] is True
+            and di2_md_by_txt["3 Supplementary robustness checks confirm this pattern."]["is_heading"] is False
+            and di2_md_by_txt["12 Participants completed Wave 2"]["is_heading"] is False
+            and di2_md_by_txt["2.1 Results show strong agreement"]["is_heading"] is False
+            and "Ref body 888.2 should stay excluded." not in di2_md_by_txt
+            and di2_md_roles.get("Supplementary Text S1") == "supplement"
+            and di2_md_roles.get("Online Supplementary Methods") == "supplement"
+            and _bce_mod._is_non_title_top_heading("# Rebuttal Letter") is True
+            and _bce_mod._is_non_title_top_heading("# Cover Letter") is True
+            and _bce_mod._is_non_title_top_heading("14. Smith, Dynamic Rebuttal in Policy Debates") is False
+            and _bce_mod._is_resumable_back_heading("Response to Reviewers (2021)") is False,
+            f"DI2 P1-1/P1-2/P2-1/P2-2 heading/back-matter checks failed: docx_roles={di2_roles}, md_roles={di2_md_roles}",
+        )
+
+        # [DI2-P1-3, P1-4, P2-3] Unit-interval prefix bleed fix, Discussion CI-bound phrasings, and between/N=8/count extractions
+        di2_p13_ci = _bce_mod._extract_entities_and_numbers("Standardized effect: 0.4 (95% CI [0, 1]; Table 1).")[0]
+        di2_p13_punct = _bce_mod._extract_entities_and_numbers("Bounded outcome: 0.4 ([0, 1]).")[0]
+        di2_p13_unit_ok = _bce_mod._extract_entities_and_numbers("Scores were rescaled into the unit interval [0, 1].")[0]
+        di2_p14_ms = root / "di2_p14_disc_zero.md"
+        di2_p14_ms.write_text(
+            "# Study\n\n## 1. Introduction\n\nRQ1: Does treatment shift uptake?\n\n"
+            "## 4. Results\n\n### 4.1 Primary Contrast\n\n"
+            "The estimate was 0.4 (95% CI [0, 0.8]; Table 1).\n\n"
+            "## 5. Discussion\n\n"
+            "Because the 95% confidence interval did not exclude 0 and the lower bound of the confidence interval was 0, the effect remained borderline.\n\n"
+            "## Tables\n\nTable 1. Contrast.\n\n| Group | Est | Lower | Upper |\n|---|---|---|---|\n| Treatment | 0.4 | 0 | 0.8 |\n",
+            encoding="utf-8",
+        )
+        di2_p14_blocks, di2_p14_spine = load_or_build_spine(di2_p14_ms)
+        _, di2_p14_meta = build_scoped_context_envelope(di2_p14_blocks, di2_p14_spine, target_locator="4.1", mode="revise")
+        di2_p14_items = {d["item"] for d in di2_p14_meta["downstream_dependencies"]}
+        require(
+            {"0", "1", "0.4"} <= set(di2_p13_ci.keys())
+            and {"0", "1", "0.4"} <= set(di2_p13_punct.keys())
+            and di2_p13_unit_ok == {}
+            and "0" in di2_p14_items
+            and "0" in _bce_mod._extract_entities_and_numbers("Because the 95% confidence interval did not exclude 0, inference was cautious.")[0]
+            and "0" in _bce_mod._extract_entities_and_numbers("The lower bound of the confidence interval was 0.")[0]
+            and "0" in _bce_mod._extract_entities_and_numbers("The 95% CI remained strictly above 0.")[0]
+            and {"0", "0.8"} <= set(_bce_mod._extract_entities_and_numbers("The 95% CI bounds between 0 and 0.8 were wide.")[0].keys())
+            and "8" in _bce_mod._extract_entities_and_numbers("Subgroup sample had N = 8 and n = 8.")[0]
+            and "8" in _bce_mod._extract_entities_and_numbers("Clinical events (n = 8) were rare.")[0]
+            and "8" in _bce_mod._extract_entities_and_numbers("Clinical events (8) were rare.")[0]
+            and "8" in _bce_mod._extract_entities_and_numbers("Rare outcomes (events = 8) were tracked.")[0],
+            f"DI2 P1-3/P1-4/P2-3 downstream extraction checks failed: p13_ci={di2_p13_ci}, p14={di2_p14_items}",
+        )
+
+        # [DI2-P1-5, P1-6, P1-7] Digit-bearing table headers, -ies/-es stems, peer-predication block on unstructured counts, and CSV finite-verb guard
+        di2_hdr_sep_tbl = "Table 1.\n| Subgroup | 30-day Events |\n|---|---|\n| Control | 8 |\n| Treatment | 9 |"
+        di2_hdr_spine_tbl = "[T01] Table 1.\nSubgroup | 8-Week Events\nControl | 8\nTreatment | 9"
+        di2_hdr_csv_tbl = "Subgroup,8-Week Events\nControl,8\nTreatment,9"
+        di2_ies_tbl = "Table 1.\n| Subgroup | Categories |\n| Control | 3 |\n| Treatment | 7 |"
+        di2_generic_cnt_tbl = "Table 1.\n| Subgroup | Count |\n| Control | 8 |\n| Treatment | 9 |"
+        require(
+            _vdn_mod._normalize_count_noun_stem("categories") == "category"
+            and _vdn_mod._normalize_count_noun_stem("losses") == "loss"
+            and _vdn_mod._normalize_count_noun_stem("batches") == "batch"
+            and len(_vdn_mod._parse_structured_rows([di2_hdr_sep_tbl])) == 2
+            and len(_vdn_mod._parse_structured_rows([di2_hdr_spine_tbl])) == 2
+            and len(_vdn_mod._parse_structured_rows([di2_hdr_csv_tbl])) == 2
+            and verify_curated_salience("Treatment had 8 events (Table 1).", [di2_hdr_sep_tbl])["status"] == "FAIL"
+            and verify_curated_salience("Treatment had 8 events (Table 1).", [di2_hdr_spine_tbl])["status"] == "FAIL"
+            and verify_curated_salience("Treatment had 8 events (Table 1).", ["Methods: Protocol tracked 8 events.", di2_hdr_spine_tbl])["status"] == "FAIL"
+            and verify_curated_salience("Across 3 categories, Treatment had 3 categories (Table 1).", ["Methods: Survey used 3 categories.", di2_ies_tbl])["status"] == "FAIL"
+            and verify_curated_salience("Treatment had 8 events (Table 1).", ["Methods: Protocol tracked 8 events.", di2_generic_cnt_tbl])["status"] == "FAIL"
+            and verify_curated_salience("Treatment promptly recorded 8 events (Table 1).", ["Methods: Protocol tracked 8 events.", di2_generic_cnt_tbl])["status"] == "FAIL"
+            and verify_curated_salience("With 8 events in Treatment, rates shifted (Table 1).", ["Methods: Protocol tracked 8 events.", di2_generic_cnt_tbl])["status"] == "FAIL"
+            and verify_curated_salience("Using 5 folds, Treatment had 9 events (Table 1).", ["Methods: CV used 5 folds.", "Table 1.\n| Subgroup | Count |\n| Control | 5 |\n| Treatment | 9 |"])["status"] == "PASS"
+            and verify_curated_salience("With 3 seeds, Treatment had 9 events (Table 1).", ["Methods: Runs used 3 seeds.", "Table 1.\n| Subgroup | Count |\n| Control | 3 |\n| Treatment | 9 |"])["status"] == "PASS"
+            and verify_curated_salience("Over 4 waves, Treatment had 9 events (Table 1).", ["Methods: Panel spanned 4 waves.", "Table 1.\n| Subgroup | Count |\n| Control | 4 |\n| Treatment | 9 |"])["status"] == "PASS"
+            and _vdn_mod._parse_structured_rows(["[P010] Across 3 saved repetitions, confidence intervals were computed."]) == []
+            and _vdn_mod._parse_structured_rows(["[P011] Across 3 saved repetitions, confidence intervals are wide"]) == [],
+            "DI2 P1-5/P1-6/P1-7 table-header, peer-predication, or CSV-prose checks failed",
+        )
+
+        # [DI2-P1-8, P2-4] Retained bootstrap rewording conservation & zero-family null/CI-crossing swap exemptions
+        di2_boot_reword_resamples_bad = verify_curated_salience(
+            after_text="Across 5000 resamples, Treatment included 1400 participants.",
+            source_texts=["Methods: Uncertainty used 5000 bootstrap resamples.\nTable 1: Control N = 5000, Treatment N = 1400."],
+            before_text="Using 5000 bootstrap resamples, Control included 5000 participants and Treatment included 1400 participants.",
+            declared_omitted_to_display=[],
+        )
+        di2_boot_reword_beq_bad = verify_curated_salience(
+            after_text="With B = 5000, Treatment included 1400 participants.",
+            source_texts=["Methods: Uncertainty used bootstrap (B = 5000).\nTable 1: Control N = 5000, Treatment N = 1400."],
+            before_text="Using bootstrap (B = 5000), Control included 5000 participants and Treatment included 1400 participants.",
+            declared_omitted_to_display=[],
+        )
+        di2_boot_short_paren_ok = verify_curated_salience(
+            after_text="Treatment included 1400 participants.",
+            source_texts=["Methods: Uncertainty used bootstrap (B = 5000).\nTable 1: Treatment N = 1400."],
+            before_text="Using bootstrap (B = 5000), Treatment included 1400 participants.",
+            declared_omitted_to_display=[],
+        )
+        di2_zero_ci_tbl = "Table 1.\n| Subgroup | Est | Lower | Upper |\n| Control | 0.0 | -0.3 | 0.3 |\n| Treatment | 0.3 | -0.1 | 0.7 |"
+        di2_zero_pct_tbl = "Table 1.\n| Subgroup | Shift | Lower | Upper |\n| Control | 0.0% | -1.2% | 1.2% |\n| Treatment | +4.2% | -0.3% | +8.7% |"
+        di2_zero_usd_tbl = "Table 1.\n| Subgroup | Gain |\n| Control | $0 |\n| Treatment | $45 |"
+        require(
+            di2_boot_reword_resamples_bad["status"] == "FAIL"
+            and any(f["code"] == "UNDECLARED_OMITTED_NUMBER" and f["tokens"] == ["5000"] for f in di2_boot_reword_resamples_bad["findings"])
+            and di2_boot_reword_beq_bad["status"] == "FAIL"
+            and any(f["code"] == "UNDECLARED_OMITTED_NUMBER" and f["tokens"] == ["5000"] for f in di2_boot_reword_beq_bad["findings"])
+            and di2_boot_short_paren_ok["status"] == "PASS"
+            and verify_curated_salience("Treatment's shift remained above 0% (Table 1).", [di2_zero_pct_tbl])["status"] == "PASS"
+            and verify_curated_salience("The 95% confidence interval for Treatment included 0% (Table 1).", [di2_zero_pct_tbl])["status"] == "PASS"
+            and verify_curated_salience("Treatment's 95% CI [-0.1, 0.7] included 0 (Table 1).", [di2_zero_ci_tbl])["status"] == "PASS"
+            and verify_curated_salience("Centered at 0, Treatment reached 0.4 (Table 1).", [gp3_zero_tbl])["status"] == "PASS"
+            and verify_curated_salience("Anchored at 0%, Treatment rose by +4.2% (Table 1).", [di2_zero_pct_tbl])["status"] == "PASS"
+            and verify_curated_salience("Relative to a null value of 0, Treatment reached 0.4 (Table 1).", [gp3_zero_tbl])["status"] == "PASS"
+            and verify_curated_salience("Relative to a benchmark of $0, Treatment gained $45 (Table 1).", [di2_zero_usd_tbl])["status"] == "PASS"
+            and verify_curated_salience("Treatment's lower bound was >= 0 and ≤ 0.4 (Table 1).", [gp3_zero_tbl])["status"] == "PASS"
+            and verify_curated_salience("Treatment had a shift of 0% (Table 1).", [di2_zero_pct_tbl])["status"] == "FAIL"
+            and verify_curated_salience("Treatment included 0 (Table 1).", [gp3_zero_tbl])["status"] == "FAIL",
+            f"DI2 P1-8/P2-4 checks failed: boot_res={di2_boot_reword_resamples_bad}, boot_beq={di2_boot_reword_beq_bad}",
+        )
+
+        # [DI2-Review] Subsection role non-hijacking, block-0 dotless H1, colon interval guard, headless n=/d= rows, peer 'with'/'over' frames, participial CSV prose, and unparenthesized ref isolation
+        di2_sub_md_blocks, _ = extract_from_markdown(
+            "# 1. Introduction\n\nGap.\n\n"
+            "# 2. Methods\n\n## 2.1 Primary Survey\n\nSurvey.\n\n## 2.2 Supplementary Data\n\nTax records.\n\n"
+            "# 3. Results\n\n## 3.1 Main Effect\n\n0.45.\n\n## 3.2 Supporting Evidence from Interviews\n\nField notes.\n\n"
+            "# 4. Discussion\n\nSynthesis.\n\n"
+            "# References\n\n14. Supplementary Data in Clinical Trials, Lancet, 398, 112-120, 2021\n\nLeakage 777.7.\n"
+        )
+        di2_sub_spine = orig_build_spine(di2_sub_md_blocks, "sha_di2_sub")
+        di2_sub_roles = {s["heading"]: s["role"] for s in di2_sub_spine["section_map"]}
+        di2_sub_docx = root / "di2_sub_methods_supp.docx"
+        with zipfile.ZipFile(di2_sub_docx, "w") as zf_sub:
+            zf_sub.writestr(
+                "word/styles.xml",
+                f'<w:styles xmlns:w="{W}">'
+                '<w:style w:type="paragraph" w:styleId="H1"><w:name w:val="Heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>'
+                '<w:style w:type="paragraph" w:styleId="H2"><w:name w:val="Heading 2"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>'
+                "</w:styles>",
+            )
+            zf_sub.writestr(
+                "word/document.xml",
+                f'<w:document xmlns:w="{W}"><w:body>'
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>1 Introduction and Theoretical Framework for Coupled Flood Adaptation</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>2. Methods</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="H2"/></w:pPr><w:r><w:t>2.1 Supplementary Data</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>S1 Baseline Flood Scenario</w:t></w:r></w:p>"
+                '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>3. Results</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>Estimate was 0.4.</w:t></w:r></w:p>"
+                "</w:body></w:document>",
+            )
+        di2_sub_dblocks, di2_sub_dspine = load_or_build_spine(di2_sub_docx)
+        di2_sub_dby_txt = {b["text"]: b for b in di2_sub_dblocks}
+        di2_sub_droles = {s["heading"]: s["role"] for s in di2_sub_dspine["section_map"]}
+        di2_headless_stat_tbl = "Table 1.\n| Control | n = 8 | d = 0.42 |\n| Treatment | n = 9 | d = 0.85 |"
+        di2_boot_resampling_iter_bad = verify_curated_salience(
+            after_text="Across 5000 resampling iterations, Treatment included 1400 participants.",
+            source_texts=["Methods: Uncertainty used 5000 bootstrap iterations.\nTable 1: Control N = 5000, Treatment N = 1400."],
+            before_text="Using 5000 bootstrap iterations, Control included 5000 participants and Treatment included 1400 participants.",
+            declared_omitted_to_display=[],
+        )
+        require(
+            di2_sub_roles.get("2.2 Supplementary Data") == "methods"
+            and di2_sub_roles.get("3. Results") == "results"
+            and di2_sub_roles.get("3.2 Supporting Evidence from Interviews") == "results"
+            and di2_sub_roles.get("4. Discussion") == "discussion"
+            and "Leakage 777.7." not in {b["text"] for b in di2_sub_md_blocks}
+            and di2_sub_dby_txt["1 Introduction and Theoretical Framework for Coupled Flood Adaptation"]["is_heading"] is True
+            and di2_sub_dby_txt["S1 Baseline Flood Scenario"]["is_heading"] is False
+            and di2_sub_droles.get("1 Introduction and Theoretical Framework for Coupled Flood Adaptation") == "introduction"
+            and di2_sub_droles.get("2.1 Supplementary Data") == "methods"
+            and di2_sub_droles.get("3. Results") == "results"
+            and {"0", "1"} <= set(_bce_mod._extract_entities_and_numbers("Effect standardized to the interval: 0 to 1.")[0].keys())
+            and "0" in _bce_mod._extract_entities_and_numbers("Because the 95% confidence interval for Treatment's effect did not exclude 0, caution is warranted.")[0]
+            and "0" in _bce_mod._extract_entities_and_numbers("Because the 95% CI narrowly excluded 0, caution is warranted.")[0]
+            and {"0", "0.8"} <= set(_bce_mod._extract_entities_and_numbers("The 95% CI was between 0 and 0.8.")[0].keys())
+            and len(_vdn_mod._parse_structured_rows([di2_headless_stat_tbl])) == 2
+            and verify_curated_salience("Treatment had d = 0.42 (Table 1).", [di2_headless_stat_tbl])["status"] == "FAIL"
+            and len(_vdn_mod._parse_structured_rows(["[T01] Table 1.\nSubgroup | 30 day Events\nControl | 8\nTreatment | 9"])) == 2
+            and _vdn_mod._normalize_count_noun_stem("analyses") == "analysis"
+            and _vdn_mod._normalize_count_noun_stem("indices") == "index"
+            and _vdn_mod._normalize_count_noun_stem("caches") == "cache"
+            and _vdn_mod._normalize_count_noun_stem("criteria") == "criterion"
+            and verify_curated_salience("Treatment arm with 8 events improved (Table 1).", ["Methods: Protocol tracked 8 events.", di2_generic_cnt_tbl])["status"] == "FAIL"
+            and verify_curated_salience("Treatment, with 8 events, improved (Table 1).", ["Methods: Protocol tracked 8 events.", di2_generic_cnt_tbl])["status"] == "FAIL"
+            and verify_curated_salience("Treatment with the 8 events improved (Table 1).", ["Methods: Protocol tracked 8 events.", di2_generic_cnt_tbl])["status"] == "FAIL"
+            and verify_curated_salience("Treatment ended with 8 events (Table 1).", ["Methods: Protocol tracked 8 events.", di2_generic_cnt_tbl])["status"] == "FAIL"
+            and verify_curated_salience("Treatment had over 8 events (Table 1).", ["Methods: Protocol tracked 8 events.", di2_generic_cnt_tbl])["status"] == "FAIL"
+            and verify_curated_salience("Treatment was evaluated with 3 seeds and had 9 events (Table 1).", ["Methods: Runs used 3 seeds.", "Table 1.\n| Subgroup | Count |\n| Control | 3 |\n| Treatment | 9 |"])["status"] == "PASS"
+            and verify_curated_salience("Treatment was evaluated over 4 waves and had 9 events (Table 1).", ["Methods: Panel spanned 4 waves.", "Table 1.\n| Subgroup | Count |\n| Control | 4 |\n| Treatment | 9 |"])["status"] == "PASS"
+            and _vdn_mod._parse_structured_rows(["[P010] Across 3 seeds, intervals derived from bootstrap"]) == []
+            and _vdn_mod._parse_structured_rows(["In Control, 3 events were recorded"]) == []
+            and di2_boot_resampling_iter_bad["status"] == "FAIL"
+            and verify_curated_salience("The 95% confidence interval for Treatment's effect included 0 (Table 1).", [gp3_zero_tbl])["status"] == "PASS",
+            f"DI2-Review regression checks failed: sub_roles={di2_sub_roles}, sub_droles={di2_sub_droles}",
+        )
+
+        # [DI2-P1-7 & P1-8 Final] CLI envelope --json (with spine + raw envelope fallback) & --source context_envelope.txt + Methods CSV-verb guard + 3 P1-8 bootstrap rewordings
+        p17_tbl = "Table 1. Subgroup counts.\n| Subgroup | Events |\n|---|---|\n| Control | 3 |\n| Treatment | 9 |"
+        p17_ms = root / "di2_p17_envelope_cli.md"
+        p17_ms.write_text(
+            "# Study Across 8 Basins\n\n"
+            "## 1. Introduction\n\nRQ1: Does treatment reduce clinical events?\n\n"
+            "## 2. Methods\n\nAcross 3 seeds, confidence intervals follow protocol\n\n"
+            "## 3. Results\n\n### 3.1 Primary Contrast\n\n"
+            "Across 3 seeds, Control had 3 events and Treatment had 9 events (Table 1).\n\n"
+            "## 4. Discussion\n\nImplications hold across basins.\n\n"
+            f"## Tables\n\n{p17_tbl}\n",
+            encoding="utf-8",
+        )
+        p17_env_txt = root / "di2_p17_context_envelope.txt"
+        p17_env_buf = io.StringIO()
+        with contextlib.redirect_stdout(p17_env_buf):
+            rc_p17_env = _bce_mod.main([str(p17_ms), "--target", "3.1", "--output", str(p17_env_txt), "--json"])
+        p17_env_payload = json.loads(p17_env_buf.getvalue())
+        p17_env_json = root / "di2_p17_envelope.json"
+        p17_env_json.write_text(json.dumps(p17_env_payload), encoding="utf-8")
+        p17_env_nospine = root / "di2_p17_envelope_nospine.json"
+        p17_env_nospine.write_text(
+            json.dumps({"status": "PASS", "meta": p17_env_payload["meta"], "envelope": p17_env_payload["envelope"]}),
+            encoding="utf-8",
+        )
+        p17_before = root / "di2_p17_before.txt"
+        p17_before.write_text("Across 3 seeds, Control had 3 events and Treatment had 9 events (Table 1).", encoding="utf-8")
+        p17_good_reply = root / "di2_p17_good_reply.json"
+        p17_good_reply.write_text(
+            json.dumps({
+                "revised_target_prose": "Table 1 shows that with 3 seeds, Treatment had 9 events while Control matched baseline.",
+                "declared_omitted_to_display": [{"value_or_entity": "Control 3", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            }),
+            encoding="utf-8",
+        )
+        p17_swap_reply = root / "di2_p17_swap_reply.json"
+        p17_swap_reply.write_text(
+            json.dumps({
+                "revised_target_prose": "Table 1 shows that Treatment had 3 events.",
+                "declared_omitted_to_display": [{"value_or_entity": "Treatment 9", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"}],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            }),
+            encoding="utf-8",
+        )
+        p17_halluc_reply = root / "di2_p17_halluc_reply.json"
+        p17_halluc_reply.write_text(
+            json.dumps({
+                "revised_target_prose": "Table 1 shows that Treatment had 5 events.",
+                "declared_omitted_to_display": [
+                    {"value_or_entity": "Control 3", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                    {"value_or_entity": "Treatment 9", "display_ref": "Table 1", "rationale_tier": "routine_conforming_subscale"},
+                ],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            }),
+            encoding="utf-8",
+        )
+        require(rc_p17_env == 0 and "spine" in p17_env_payload, f"P1-7 envelope --json missing spine: {p17_env_payload.keys()}")
+        for p17_mode_lbl, p17_src_args in (
+            ("spine_json", ["--spine", str(p17_env_json)]),
+            ("spine_nospine_fallback", ["--spine", str(p17_env_nospine)]),
+            ("source_env_txt", ["--source", str(p17_env_txt)]),
+        ):
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_p17_ok = verify_numbers_main(["--before", str(p17_before), "--reply-json", str(p17_good_reply), "--json", *p17_src_args])
+            p17_swap_out = io.StringIO()
+            with contextlib.redirect_stdout(p17_swap_out):
+                rc_p17_swap = verify_numbers_main(["--before", str(p17_before), "--reply-json", str(p17_swap_reply), "--json", *p17_src_args])
+            p17_halluc_out = io.StringIO()
+            with contextlib.redirect_stdout(p17_halluc_out):
+                rc_p17_halluc = verify_numbers_main(["--before", str(p17_before), "--reply-json", str(p17_halluc_reply), "--json", *p17_src_args])
+            p17_swap_codes = {f["code"] for f in json.loads(p17_swap_out.getvalue())["findings"]}
+            p17_halluc_codes = {f["code"] for f in json.loads(p17_halluc_out.getvalue())["findings"]}
+            require(
+                rc_p17_ok == 0
+                and rc_p17_swap == 1
+                and "CROSS_ENTITY_NUMBER_SWAP" in p17_swap_codes
+                and rc_p17_halluc == 1
+                and "UNVERIFIED_NUMBER_IN_PROSE" in p17_halluc_codes,
+                f"P1-7 CLI verification failed under {p17_mode_lbl}: ok={rc_p17_ok}, swap={p17_swap_codes}, halluc={p17_halluc_codes}",
+            )
+        p17_meth_line = "Methods: Across 3 seeds, confidence intervals follow protocol"
+        p17_meth_swap = verify_curated_salience("Treatment had 3 events (Table 1).", [p17_meth_line, p17_tbl])
+        p17_pipe_lock = "  - [P004|2. Methods] Error = |Base - Memory| across 3 seeds."
+        p17_pipe_swap = verify_curated_salience("Treatment had 3 events (Table 1).", [p17_pipe_lock, p17_tbl])
+        p17_dep_env = root / "di2_p17_dep_envelope.txt"
+        p17_dep_env.write_text(
+            p17_env_txt.read_text(encoding="utf-8").replace(
+                "7. ABSTRACT, HIGHLIGHTS & DOWNSTREAM DEPENDENCY LOCKS (SYNC ANCHORS — DO NOT EDIT):",
+                "7. ABSTRACT, HIGHLIGHTS & DOWNSTREAM DEPENDENCY LOCKS (SYNC ANCHORS — DO NOT EDIT):\n"
+                "  - Downstream Dependencies (pruning any item below is CLASS B; flag in `cross_section_sync_alerts`):\n"
+                "    * numeric_value `9` -> P009(discussion)",
+            ),
+            encoding="utf-8",
+        )
+        p17_dep_out = io.StringIO()
+        with contextlib.redirect_stdout(p17_dep_out):
+            rc_p17_dep = verify_numbers_main(["--before", str(p17_before), "--reply-json", str(p17_swap_reply), "--json", "--source", str(p17_dep_env)])
+        p17_dep_codes = {f["code"] for f in json.loads(p17_dep_out.getvalue())["findings"]}
+        require(
+            _vdn_mod._parse_structured_rows([p17_meth_line]) == []
+            and _vdn_mod._parse_structured_rows(["Across 3 seeds, confidence intervals follow protocol"]) == []
+            and _vdn_mod._parse_structured_rows([p17_pipe_lock]) == []
+            and len(_vdn_mod._parse_structured_rows(["Group, Events\nBaseline, 12\nFollow-up, 9"])) == 2
+            and len(_vdn_mod._parse_structured_rows(["Sector, Share\nSingle-use, 15%\nWater use, 85%"])) == 2
+            and len(_vdn_mod._parse_structured_rows(["Stage, Count\nConfirmed, 120\nIncluded, 45"])) == 2
+            and verify_curated_salience("With 3 seeds, Treatment had 9 events (Table 1).", [p17_meth_line, p17_tbl])["status"] == "PASS"
+            and p17_meth_swap["status"] == "FAIL"
+            and any(f["code"] == "CROSS_ENTITY_NUMBER_SWAP" for f in p17_meth_swap["findings"])
+            and p17_pipe_swap["status"] == "FAIL"
+            and any(f["code"] == "CROSS_ENTITY_NUMBER_SWAP" for f in p17_pipe_swap["findings"])
+            and rc_p17_dep == 1
+            and "UNACKNOWLEDGED_DOWNSTREAM_ORPHAN" in p17_dep_codes,
+            f"P1-7 Methods/pipe/CSV/Section-7 checks failed: meth={p17_meth_swap}, pipe={p17_pipe_swap}, dep={p17_dep_codes}",
+        )
+        p18_src = ["Methods: Uncertainty used 5000 bootstrap resamples.\nTable 1: Control N = 5000, Treatment N = 1400."]
+        p18_before = "Using 5000 bootstrap resamples, Control included 5000 participants and Treatment included 1400 participants."
+        for p18_after in (
+            "Using a 5000-iteration bootstrap, Treatment included 1400 participants.",
+            "Using a 5000\u2011iteration bootstrap, Treatment included 1400 participants.",
+            "Using bootstrap (n = 5000), Treatment included 1400 participants.",
+            "Using bootstrap with 5000 draws, Treatment included 1400 participants.",
+            "Using bootstrap 95% CIs (n = 5000), Treatment included 1400 participants.",
+            "Using bootstrap confidence intervals (n = 5000), Treatment included 1400 participants.",
+        ):
+            p18_res = verify_curated_salience(p18_after, p18_src, before_text=p18_before, declared_omitted_to_display=[])
+            require(
+                p18_res["status"] == "FAIL"
+                and any(f["code"] == "UNDECLARED_OMITTED_NUMBER" and f["tokens"] == ["5000"] for f in p18_res["findings"]),
+                f"P1-8 retained bootstrap rewording missed silent N=5000 drop on {p18_after!r}: {p18_res}",
+            )
+        require(
+            verify_curated_salience(
+                "Using bootstrap CIs, Control included 5000 participants and Treatment included 1400 participants.",
+                p18_src,
+                before_text=p18_before,
+                declared_omitted_to_display=[],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                "Using bootstrap CIs, Control (N = 5000) exceeded Treatment (N = 1400).",
+                p18_src,
+                before_text="Using 5000 bootstrap resamples, Control (N = 5000) exceeded Treatment (N = 1400).",
+                declared_omitted_to_display=[],
+            )["status"] == "PASS"
+            and verify_curated_salience(
+                "Using bootstrap CIs, Control had 5000 cases and Treatment had 1400 cases.",
+                ["Methods: Uncertainty used 5000 bootstrap resamples.\nTable 1: Control Cases = 5000, Treatment Cases = 1400."],
+                before_text="Using 5000 bootstrap resamples, Control had 5000 cases and Treatment had 1400 cases.",
+                declared_omitted_to_display=[],
+            )["status"] == "PASS"
+            and dict(_vdn_mod._count_retained_bootstrap_mags("Using bootstrap CIs, Control included 5,000 participants.", {"5", "5000"})) == {},
+            "P1-8 falsely flagged legitimate subgroup/case N=5000 retention or backtracked on 5,000",
+        )
+
         tests.append("Round-4..6 strict-mode polarity, destination-verified omissions, state/OMML/numPr/LaTeX-ref, and empirical-year regressions")
 
     print(json.dumps({"status": "PASS", "tests": tests}, indent=2))

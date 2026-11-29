@@ -46,7 +46,9 @@ STRUCTURAL_LOCATOR_RE = re.compile(
     r"\s*(?:\((?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?\)|(?:(?-i:[A-Z]+)\d+|[A-Za-z]{1,3}\d+|\d+)(?:\.\d+)*[A-Za-z]?)"
     r"|\b(?:RQ|SQ|(?-i:H)|Hypothesis|Proposition|Study|Wave|Step|Pass|Stage|Tier|Model|Experiment|Exp\.?|Group|Cohort|Condition|Scenario|Cluster|Arm)\s*\d+[A-Za-z]?\b(?!\.\d|,\d{3}\b|%)"
     r"|\b(?:90|95|99)%\s*(?:CIs?|CrIs?|confidence\s+intervals?|credible\s+intervals?)\b"
-    r"|\[\s*(?:[PT]\d{2,5}|Note\s+\d+)\s*\]",
+    r"|\[\s*(?:[PT]\d{2,5}(?:\|[^\]]*)?|Note\s+\d+)\s*\]"
+    r"|(?:^|(?<=\n))[1-9]\.\s+(?:GLOBAL SECTION ARCHITECTURE|LOCKED RESEARCH FRAMING|UPSTREAM METHODS|PROJECT STATE|VERIFIED DISPLAY|INFERENCE BOUNDARIES|ABSTRACT,\s+HIGHLIGHTS)"
+    r"|\(\d+\s+more\s+rows\s+omitted\s+for\s+packet\s+budget",
     re.IGNORECASE,
 )
 
@@ -186,6 +188,270 @@ GENERATIVE_CONFUSION_RE = re.compile(
     r"\b(\d[\d,]*)\s+(?:generative\s+runs?|LLM\s+runs?|model\s+runs?|climate\s+simulations?|hydrological\s+(?:climate\s+)?simulations?)\b",
     re.IGNORECASE,
 )
+
+_BOOTSTRAP_SAFE_MOD_WORD = (
+    r"(?!(?:and|or|but|yet|nor|with|using|via|in|on|at|to|from|for|by|of|under|over|across|among|within|between"
+    r"|before|after|during|through|while|whereas|where|when|without|despite"
+    r"|was|were|is|are|had|has|have|included|including|analyzed|analyzing|surveyed|sampled|observed|recorded"
+    r"|(?:participants?|respondents?|households?|homeowners?|renters?|patients?|subjects?|individuals?|cases?|events?"
+    r"|observations?|firms?|schools?|trials?|items?|models?|subgroups?|cohorts?|arms?)(?!-))\b)[A-Za-z-]+"
+)
+
+BOOTSTRAP_ECHO_RE = re.compile(
+    rf"\b(\d[\d,]*)\s+(?:{_BOOTSTRAP_SAFE_MOD_WORD}\s+){{0,3}}bootstrap\s+(?:resamples?|replications?|samples?|draws?|iterations?)\b"
+    r"|\bbootstrap(?:\s+(?:resamples?|replications?|samples?|draws?|iterations?))?\s*\(\s*(?:[Bb]\s*=\s*)?(\d[\d,]*)\s*\)",
+    re.IGNORECASE,
+)
+
+_BOOTSTRAP_NON_DRAW_UNIT_LOOKAHEAD = (
+    r"(?:participants?|respondents?|households?|homeowners?|renters?|patients?|subjects?|individuals?|adults?"
+    r"|observations?|cases?|events?|firms?|schools?|trials?|items?|models?|subgroups?|cohorts?|arms?|samples?\s+of)"
+)
+
+RETAINED_BOOTSTRAP_SHORT_RE = re.compile(
+    rf"\b(\d[\d,]*)(?:\s+|[-–\u2010\u2011\u2012−])(?:{_BOOTSTRAP_SAFE_MOD_WORD}\s+){{0,2}}"
+    r"(?:resamples?|replications?|bootstrap|resampling(?:\s+(?:iterations?|draws?|runs?|samples?|replicates?))?)\b"
+    r"|\b[Bb]\s*=\s*(\d[\d,]*)\b"
+    r"|\bbootstrap(?:ping|ped)?\b(?:(?!(?:\bfor|\bin|\bamong|\bwithin)\s+(?!the\s+\d)[A-Za-z])[^,.;!?()\n]){0,32}?"
+    r"(?:\([^.;!?()\n]{0,24}?)?(?<![.,\d])\b(\d[\d,]*)\b(?![.,%\d])"
+    rf"(?!\s+{_BOOTSTRAP_NON_DRAW_UNIT_LOOKAHEAD}\b)",
+    re.IGNORECASE,
+)
+
+PLAIN_ZERO_INEQUALITY_PREFIX_RE = re.compile(
+    r"(?:\b(?:above|below|over|under|greater\s+than|less\s+than|more\s+than|higher\s+than|lower\s+than"
+    r"|exceed(?:s|ed|ing)?|cross(?:ed|es|ing)?|exclud(?:e|es|ed|ing)|span(?:s|ned|ning)?|straddl(?:e|es|ed|ing)"
+    r"|overlap(?:s|ped|ping)?|(?:did|does|do)\s+not\s+(?:include|contain|overlap|cross)"
+    r"|not\s+(?:including|containing|overlapping|crossing)"
+    r"|(?:intervals?|CIs?|CrIs?|bounds?)(?:\s+(?:for|of|in)\s+(?:(?:the|a|an|our|their|its)\s+)?[A-Za-z0-9_'\u2019-]+(?:\s+[A-Za-z0-9_'\u2019-]+){0,2})?(?:\s+(?:still|also|narrowly|barely|just|briefly|marginally))?\s+(?:includ(?:e|es|ed|ing)|contain(?:s|ed|ing)|touch(?:ed|es|ing))"
+    r"|centered\s+(?:at|on|around)|anchored\s+at|benchmark\s+of|null\s+(?:value\s+)?of"
+    r"|away\s+from|different\s+from|distinct\s+from)"
+    r"|(?<![-=!<>])(?:<=|>=|[<>≤≥]|!=|≠))\s*$",
+    re.IGNORECASE,
+)
+
+_NON_NOUN_POST_TOKEN_WORDS = {
+    "and", "or", "but", "yet", "nor", "while", "whereas", "although", "though",
+    "in", "on", "at", "to", "for", "from", "with", "by", "of", "as", "into",
+    "across", "among", "within", "under", "over", "between", "through", "during",
+    "before", "after", "without", "despite", "versus", "vs", "per", "each", "overall", "total",
+    "compared", "relative", "prior", "due", "including", "excluding", "following", "using", "via",
+    "than", "that", "which", "who", "where", "when", "was", "were", "is", "are",
+    "had", "has", "have", "remained", "reached", "fell", "rose", "increased", "decreased",
+    "showed", "shows", "yielded", "averaged", "equaled", "totaled", "recorded", "reported", "observed",
+}
+
+
+def _has_plain_zero_inequality_prefix(after_text: str, tok_start: int) -> bool:
+    pre = after_text[max(0, tok_start - 130):tok_start]
+    for _ in range(2):
+        nxt = re.sub(r"\([^()]{0,80}\)|\[[^\[\]]{0,80}\]", " ", pre)
+        if nxt == pre:
+            break
+        pre = nxt
+    pre = re.sub(r"\s+", " ", pre)
+    return PLAIN_ZERO_INEQUALITY_PREFIX_RE.search(pre[-80:]) is not None
+
+
+def _count_bootstrap_confusion_mags(text: str | None, bootstrap_only_ints: set[str]) -> Counter[str]:
+    counts: Counter[str] = Counter()
+    if not text or not bootstrap_only_ints:
+        return counts
+    seen_spans: set[tuple[int, int]] = set()
+    for pat in (GENERATIVE_CONFUSION_RE, BOOTSTRAP_ECHO_RE):
+        for m in pat.finditer(text):
+            grp_idx = 1 if m.group(1) is not None else 2
+            sp = m.span(grp_idx)
+            if sp in seen_spans:
+                continue
+            mag = _canonical_magnitude(m.group(grp_idx))
+            if mag in bootstrap_only_ints:
+                seen_spans.add(sp)
+                counts[mag] += 1
+    return counts
+
+
+def _count_retained_bootstrap_mags(text: str | None, bootstrap_only_ints: set[str]) -> Counter[str]:
+    counts: Counter[str] = Counter()
+    if not text or not bootstrap_only_ints:
+        return counts
+    seen_spans: set[tuple[int, int]] = set()
+    for pat in (GENERATIVE_CONFUSION_RE, BOOTSTRAP_ECHO_RE, RETAINED_BOOTSTRAP_SHORT_RE):
+        for m in pat.finditer(text):
+            grp_idx = next((i for i in range(1, (m.lastindex or 0) + 1) if m.group(i) is not None), 0)
+            if not grp_idx:
+                continue
+            sp = m.span(grp_idx)
+            if sp in seen_spans:
+                continue
+            mag = _canonical_magnitude(m.group(grp_idx))
+            if mag in bootstrap_only_ints:
+                seen_spans.add(sp)
+                counts[mag] += 1
+    return counts
+
+
+def _is_plural_count_word(word: str) -> bool:
+    w_low = word.lower()
+    return len(w_low) >= 4 and w_low.endswith("s") and not w_low.endswith(("ss", "ous", "is", "us"))
+
+
+_IRREGULAR_COUNT_NOUN_STEMS = {
+    "criteria": "criterion",
+    "strata": "stratum",
+    "phenomena": "phenomenon",
+    "indices": "index",
+    "matrices": "matrix",
+    "vertices": "vertex",
+    "appendices": "appendix",
+    "vortices": "vortex",
+    "apices": "apex",
+}
+
+
+def _normalize_count_noun_stem(word: str) -> str:
+    w_low = word.lower()
+    if w_low in _IRREGULAR_COUNT_NOUN_STEMS:
+        return _IRREGULAR_COUNT_NOUN_STEMS[w_low]
+    if w_low in {"series", "species"} or not _is_plural_count_word(w_low):
+        return w_low
+    if w_low.endswith(("analyses", "hypotheses", "diagnoses", "syntheses", "parentheses", "theses", "crises", "axes", "ellipses")):
+        return w_low[:-2] + "is"
+    if len(w_low) >= 5 and w_low.endswith("ies") and w_low[-4] not in "aeiou":
+        return w_low[:-3] + "y"
+    if w_low.endswith("ches"):
+        if w_low.endswith(("tches", "nches", "rches", "eaches", "oaches", "eeches", "ouches", "uches")):
+            return w_low[:-2]
+        return w_low[:-1]
+    if w_low.endswith(("sses", "shes", "xes", "zes")):
+        return w_low[:-2]
+    return w_low[:-1]
+
+
+def _extract_immediate_count_noun_stem(post_text: str, peer_entities: set[str]) -> str | None:
+    m_post = re.match(
+        r"^\s+([A-Za-z][A-Za-z-]{2,})(?:\s+([A-Za-z][A-Za-z-]{2,})(?:\s+([A-Za-z][A-Za-z-]{2,}))?)?",
+        post_text,
+    )
+    if m_post is None:
+        return None
+    cand_words: list[str] = []
+    for raw_w in m_post.groups():
+        if not raw_w:
+            break
+        w_low = raw_w.lower()
+        if w_low in _NON_NOUN_POST_TOKEN_WORDS or _contains_known_entity(raw_w, peer_entities):
+            break
+        cand_words.append(raw_w)
+    while cand_words and cand_words[-1].lower().endswith("ly"):
+        cand_words.pop()
+    if not cand_words:
+        return None
+    head = cand_words[0]
+    for nxt_w in cand_words[1:]:
+        if nxt_w.lower().endswith("ly"):
+            continue
+        if _is_plural_count_word(head) and not _is_plural_count_word(nxt_w):
+            break
+        head = nxt_w
+    return _normalize_count_noun_stem(head)
+
+
+_METHODOLOGICAL_MOD_FRAME_RE = re.compile(
+    r"\b(?:across|using|with|over|under|via|through|during|after|before|from|per|within"
+    r"|in\s+all|based\s+on|conditional\s+on|averaged\s+(?:across|over)|pooled\s+(?:across|over)"
+    r"|evaluated\s+(?:across|over|on|with|using)|estimated\s+(?:across|over|with|using)"
+    r"|computed\s+(?:across|over|from|with|using)|bootstrapped\s+(?:across|over|with))"
+    r"\s+(?:(?:(?:the|all|each|both|these|those|our|same|fixed|approximately|about|roughly)\s+)*"
+    r"(?:(?:[Nn]\s*=\s*)?\d[\d,]*\s+[A-Za-z-]+\s+and\s+)?)*$",
+    re.IGNORECASE,
+)
+
+_PEER_DIRECT_PREDICATE_VERB_BODY = (
+    r"(?:had|has|have|recorded|reported|showed|shows|yielded|totaled|equaled|averaged"
+    r"|reached|experienced|suffered|registered|logged|counted|included|contained|comprised"
+    r"|was|were|is|are)"
+)
+
+_METHODOLOGICAL_WITH_VERB_RE = re.compile(
+    r"\b(?:evaluated|estimated|computed|bootstrapped|modeled|modelled|fitted|trained|tested"
+    r"|validated|calibrated|cross-validated|paired|combined|analyzed|analysed|simulated|run)\s+with\b",
+    re.IGNORECASE,
+)
+
+
+def _in_methodological_modifier_frame(after_text: str, tok_start: int, mentioned_peers: list[str]) -> bool:
+    pre_win = after_text[max(0, tok_start - 110):tok_start]
+    pre_clause = re.split(r"[.!?;]", pre_win)[-1]
+    if _METHODOLOGICAL_MOD_FRAME_RE.search(pre_clause) is None:
+        return False
+    m_with = re.search(
+        r"\bwith\b(?:\s+(?:(?:the|all|each|both|these|those|our|same|fixed|approximately|about|roughly)\s+)*"
+        r"(?:(?:[Nn]\s*=\s*)?\d[\d,]*\s+[A-Za-z-]+\s+and\s+)?)*$",
+        pre_clause,
+        re.IGNORECASE,
+    )
+    if m_with:
+        before_with = pre_clause[:m_with.start()]
+        with_seg = pre_clause[max(0, m_with.start() - 35):m_with.start() + 4]
+        if any(_entity_token_in_text(peer, before_with) for peer in mentioned_peers) and not _METHODOLOGICAL_WITH_VERB_RE.search(with_seg):
+            return False
+    return True
+
+
+def _peer_directly_predicates_token(
+    after_text: str,
+    tok: dict[str, Any],
+    mentioned_peers: list[str],
+) -> bool:
+    pre_win = after_text[max(0, tok["start"] - 110):tok["start"]]
+    pre_clause = re.split(
+        r"[.!?;]|\b(?:whereas|while|although|though|but|yet)\b",
+        pre_win,
+        flags=re.IGNORECASE,
+    )[-1]
+    for peer in mentioned_peers:
+        m_iter = list(re.finditer(rf"(?<!\w){re.escape(peer)}(?!\w)", pre_clause, re.IGNORECASE))
+        for pm in m_iter:
+            after_peer = pre_clause[pm.end():]
+            if re.match(
+                rf"^(?:['\u2019]s\b|(?:\s+[A-Za-z-]+){{0,3}}?\s*(?:\b{_PEER_DIRECT_PREDICATE_VERB_BODY}\b|[=:(]))"
+                r"(?!.*\b(?:across|using|via|during|based\s+on|conditional\s+on"
+                r"|(?:evaluated|estimated|computed|averaged|pooled|measured|assessed|tracked|tested|observed|analyzed|analysed)\s+over"
+                r"|(?:evaluated|estimated|computed|bootstrapped|modeled|modelled|fitted|trained|tested|validated|calibrated|cross-validated|paired|combined|analyzed|analysed|simulated|run)\s+with)\b)[^,;]*$",
+                after_peer,
+                re.IGNORECASE,
+            ):
+                return True
+            if re.match(r"^(?:,\s*|\s+(?:[A-Za-z-]+\s+){0,2})with\b", after_peer, re.IGNORECASE) and not _METHODOLOGICAL_WITH_VERB_RE.search(after_peer):
+                return True
+    post_win = after_text[tok["end"]:tok["end"] + 90]
+    m_prep = re.match(
+        r"^\s+(?:[A-Za-z-]+\s+){1,3}(?:in|for|among|under|within|of)\s+(.+)$",
+        post_win,
+        flags=re.IGNORECASE,
+    )
+    if m_prep:
+        rhs = re.split(r"[.,;!?)]", m_prep.group(1))[0][:55]
+        if any(_entity_token_in_text(peer, rhs) for peer in mentioned_peers):
+            return True
+    return False
+
+
+def _matches_unstructured_constant_noun(
+    post_after: str,
+    unstructured_entries: list[tuple[str, str]],
+    owner_ents: list[str],
+    peer_entities: set[str],
+    table_header_stems: set[str],
+) -> bool:
+    after_stem = _extract_immediate_count_noun_stem(post_after, peer_entities)
+    if after_stem is None or after_stem in table_header_stems:
+        return False
+    return any(
+        src_stem == after_stem and not any(_entity_token_in_text(oe, src_ln) for oe in owner_ents)
+        for src_ln, src_stem in unstructured_entries
+    )
 
 
 def _has_unnegated_cue(pattern: re.Pattern[str], clause: str) -> bool:
@@ -924,79 +1190,248 @@ def verify_strict_preservation(
     }
 
 
-def _parse_structured_rows(source_texts: list[str]) -> list[dict[str, Any]]:
-    """Extract entity-bound signed numbers from Markdown/CSV/TSV/spine table rows."""
-    rows: list[dict[str, Any]] = []
-    for src in source_texts:
+_CSV_PROSE_PARTICIPLE_RE = re.compile(
+    r"\b(?:computed|derived|estimated|evaluated|calculated|obtained|generated|sampled|pooled|stratified"
+    r"|adjusted|clustered|measured|observed|recorded|reported|conducted|performed|held|kept)\s+"
+    r"(?:via|from|using|by|across|over|under|in|with|for|fixed|constant)\b"
+    r"|\b[A-Za-z0-9_)]+\s+(?<!-)(?:follow(?:s|ed)?|us(?:e|es|ed)|includ(?:e|es|ed)|requir(?:e|es|ed)"
+    r"|appl(?:y|ies|ied)|depend(?:s|ed)?|confirm(?:s|ed)?|provid(?:e|es|ed)|reflect(?:s|ed)?)\b(?!-)\s+[A-Za-z0-9_(]"
+    r"|(?<!-)\b(?:following|using|including|requiring|applying|depending|confirming|providing|reflecting)\b(?!-)\s+"
+    r"(?!year\b|month\b|week\b|day\b)[A-Za-z0-9_(]"
+    r"|(?<!-)\b(?:followed|used|included|required|applied|depended|confirmed|provided|reflected)\s+"
+    r"(?:by|in|to|for|with|from|on|across|under|into)\b",
+    re.IGNORECASE,
+)
+
+_CSV_SECTION_PREFIX_RE = re.compile(
+    r"^(?:Methods?|Results?|Introduction|Background|Discussion|Limitations?|Conclusions?|Supplement|Abstract|Gap|Locked\s+RQ/Goal|Title)\s*:",
+    re.IGNORECASE,
+)
+
+
+def _extract_envelope_authoritative_slice(env_str: str) -> str:
+    """Slice raw context-envelope text to authoritative Sections 2..7 (excluding header/Sec 1 and Secs 8..11)."""
+    s = env_str
+    start_m = re.search(r"(?:^|\r?\n)(2\.\s+LOCKED RESEARCH FRAMING\b)", s)
+    if start_m:
+        s = s[start_m.start(1):]
+    cut_m = re.search(r"(?:^|\r?\n)8\.\s+IMMEDIATE NEIGHBORING CONTEXT\b", s)
+    return s[:cut_m.start()] if cut_m else s
+
+
+def _extract_envelope_downstream_deps(env_str: str) -> list[dict[str, Any]]:
+    """Reconstruct Section 7 downstream dependency locks when verifying from plain-text context envelopes."""
+    deps: list[dict[str, Any]] = []
+    for m in re.finditer(
+        r"^\s*\*\s+(numeric_value|named_subgroup_or_entity)\s+`([^`]+)`\s+->\s+(.+)$",
+        env_str,
+        re.MULTILINE,
+    ):
+        locs = [
+            {"block_id": lm.group(1), "section_role": lm.group(2)}
+            for lm in re.finditer(r"\b([PT]\d{2,5})\(([^)]+)\)", m.group(3))
+        ]
+        if locs:
+            deps.append({"kind": m.group(1), "item": m.group(2), "downstream_locations": locs})
+    return deps
+
+
+def _cell_starts_with_standalone_measurement(cell_text: str) -> bool:
+    s = BLOCK_PREFIX_RE.sub("", cell_text).strip().strip("\"'").strip()
+    if not s:
+        return False
+    if re.match(
+        r"^(?:[Nn]|[A-Za-z]{1,4}|Est(?:imate)?|Mean|Median|Diff|Shift|Count|Rate|Risk|Score)\s*[:=]\s*[+−-]?\$?(?:\d|\.\d)",
+        s,
+        re.IGNORECASE,
+    ):
+        return True
+    if not re.match(r"^[+−-]?\$?(?:\d|\.\d)", s):
+        return False
+    if re.match(r"^\d+-[A-Za-z]+|^\d+(?:st|nd|rd|th)(?:-[A-Za-z]+|\s+[A-Za-z]+)", s, re.IGNORECASE):
+        return False
+    if re.match(r"^\d+\s+(?:day|week|month|year|hr|hour)s?\s+[A-Za-z]+", s, re.IGNORECASE):
+        return False
+    if re.match(
+        r"^(?:90|95|99)%\s*(?:CIs?|CrIs?|PIs?|HDIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?|quantiles?|percentiles?|bounds?|limits?)\b",
+        s,
+        re.IGNORECASE,
+    ):
+        return False
+    return True
+
+
+def _analyze_tabular_sources(
+    source_texts: list[str],
+) -> tuple[list[dict[str, Any]], set[str], set[str]]:
+    """Parse block-level table headers and entity-bound data rows across pipe, TSV, and CSV blocks."""
+    blocks: list[list[dict[str, Any]]] = []
+    tabular_raw_lines: set[str] = set()
+
+    for raw_src in source_texts:
+        src = _extract_envelope_authoritative_slice(raw_src)
+        current_block: list[dict[str, Any]] = []
+        current_kind: str | None = None
+
+        def _flush() -> None:
+            nonlocal current_block, current_kind
+            if current_block:
+                blocks.append(current_block)
+                current_block = []
+            current_kind = None
+
         for line in src.splitlines():
             raw_ln = line.strip()
-            if not raw_ln:
+            if not raw_ln or raw_ln.startswith(("===", "Source SHA-256:")):
+                _flush()
                 continue
             stripped_ln = LINE_BLOCK_PREFIX_RE.sub("", raw_ln).strip()
             if not stripped_ln:
+                _flush()
                 continue
+            if "|" in stripped_ln and re.fullmatch(r"[\s:|-]+", stripped_ln) and "-" in stripped_ln:
+                tabular_raw_lines.add(raw_ln)
+                if current_block and current_kind == "pipe":
+                    current_block[-1]["followed_by_sep"] = True
+                continue
+
+            row_kind: str | None = None
+            cells: list[str] = []
             if "|" in stripped_ln:
                 raw_cells = [c.strip() for c in stripped_ln.strip("|").split("|") if c.strip()]
                 if (
-                    not stripped_ln.startswith("|")
-                    and stripped_ln.endswith((".", "?", "!"))
-                    and any(len(c.split()) > 12 for c in raw_cells)
+                    (
+                        stripped_ln.startswith("|")
+                        or (
+                            not re.search(r"\[P\d{2,5}(?:\]|\|)", raw_ln)
+                            and not _CSV_SECTION_PREFIX_RE.match(raw_ln)
+                        )
+                    )
+                    and not (
+                        not stripped_ln.startswith("|")
+                        and stripped_ln.endswith((".", "?", "!"))
+                        and any(len(c.split()) > 12 for c in raw_cells)
+                    )
+                    and len(raw_cells) >= 2
+                    and not re.fullmatch(r"[\s:|-]+", stripped_ln)
                 ):
-                    continue
-                cells = raw_cells
-            elif "\t" in stripped_ln and re.search(r"\d", stripped_ln):
+                    row_kind = "pipe"
+                    cells = raw_cells
+            elif "\t" in stripped_ln:
                 parsed = next(csv.reader([stripped_ln], delimiter="\t"), [])
-                cells = [c.strip().strip("\"'").strip() for c in parsed if c.strip()]
-            elif "," in stripped_ln and re.search(r"\d", stripped_ln) and not stripped_ln.startswith(("-", "*", "#")):
-                if "=" in stripped_ln or re.search(r"\(\d+[a-z]?\)\s*$", stripped_ln):
-                    continue
-                try:
-                    parsed = next(csv.reader([stripped_ln]), [])
-                except csv.Error:
-                    parsed = stripped_ln.split(",")
-                if len(parsed) < 2:
-                    continue
-                # Avoid treating ordinary prose sentences with commas as CSV unless cells look tabular
-                non_empty = [c.strip() for c in parsed if c.strip()]
-                if len(non_empty) < 2 or any(len(c.split()) > 7 for c in non_empty):
-                    continue
-                cells = [c.strip("\"'").strip() for c in non_empty if c.strip("\"'").strip()]
-            else:
+                cand_cells = [c.strip().strip("\"'").strip() for c in parsed if c.strip().strip("\"'").strip()]
+                if len(cand_cells) >= 2:
+                    row_kind = "tab"
+                    cells = cand_cells
+            elif (
+                "," in stripped_ln
+                and not raw_ln.startswith(("-", "*", "+", "#"))
+                and not stripped_ln.startswith(("-", "*", "+", "#"))
+            ):
+                if (
+                    "=" not in stripped_ln
+                    and not re.search(r"\[P\d{2,5}(?:\]|\|)", raw_ln)
+                    and not _CSV_SECTION_PREFIX_RE.match(raw_ln)
+                    and not _CSV_SECTION_PREFIX_RE.match(stripped_ln)
+                    and not re.search(r"\(\d+[a-z]?\)\s*$", stripped_ln)
+                    and not stripped_ln.endswith((".", "?", "!", ";", ":"))
+                    and not DISPLAY_CAPTION_START_RE.match(stripped_ln)
+                ):
+                    try:
+                        parsed = next(csv.reader([stripped_ln]), [])
+                    except csv.Error:
+                        parsed = stripped_ln.split(",")
+                    non_empty = [c.strip() for c in parsed if c.strip()]
+                    if len(non_empty) >= 2 and not any(len(c.split()) > 7 for c in non_empty):
+                        cand_cells = [c.strip("\"'").strip() for c in non_empty if c.strip("\"'").strip()]
+                        has_prose_clause_verb = any(
+                            bool(sc) and bool(CLAUSE_FINITE_VERB_RE.search(sc) or _CSV_PROSE_PARTICIPLE_RE.search(sc))
+                            for c in cand_cells
+                            for sc in (BLOCK_PREFIX_RE.sub("", c).strip(),)
+                        )
+                        if len(cand_cells) >= 2 and not has_prose_clause_verb:
+                            row_kind = "csv"
+                            cells = cand_cells
+
+            if row_kind is None:
+                _flush()
                 continue
-            if len(cells) < 2 or re.fullmatch(r"[\s:|-]+", stripped_ln):
+            if current_kind is not None and current_kind != row_kind:
+                _flush()
+            current_kind = row_kind
+            current_block.append(
+                {
+                    "raw": raw_ln,
+                    "stripped_ln": stripped_ln,
+                    "kind": row_kind,
+                    "cells": cells,
+                    "followed_by_sep": False,
+                }
+            )
+        _flush()
+
+    rows: list[dict[str, Any]] = []
+    header_stems: set[str] = set()
+    for blk in blocks:
+        is_multi_row = len(blk) >= 2
+        for idx_r, cand in enumerate(blk):
+            clean_cells = [BLOCK_PREFIX_RE.sub("", c).strip().strip("\"'").strip() for c in cand["cells"]]
+            non_empty_cells = [c for c in clean_cells if c]
+            if len(non_empty_cells) < 2:
                 continue
+            cell_num_lists = [extract_numeric_tokens(c) for c in non_empty_cells]
+            has_num_toks = any(bool(nl) for nl in cell_num_lists)
+            if cand["kind"] == "csv" and not is_multi_row and not has_num_toks:
+                if any(len(c.split()) > 3 for c in non_empty_cells):
+                    continue
+            tabular_raw_lines.add(cand["raw"])
+            is_header = (
+                not has_num_toks
+                or cand["followed_by_sep"]
+                or (
+                    idx_r == 0
+                    and is_multi_row
+                    and all(bool(re.search(r"[A-Za-z]", c)) for c in non_empty_cells)
+                    and not any(_cell_starts_with_standalone_measurement(c) for c in non_empty_cells[1:])
+                )
+            )
+            if is_header:
+                for hc in non_empty_cells:
+                    for hw in re.findall(r"[A-Za-z][A-Za-z-]{2,}", hc):
+                        header_stems.add(_normalize_count_noun_stem(hw.lower()))
+                        if "-" in hw:
+                            for part in hw.split("-"):
+                                if len(part) >= 3 and part.isalpha():
+                                    header_stems.add(_normalize_count_noun_stem(part.lower()))
+                continue
+
             entity_labels: list[str] = []
             row_tokens: list[tuple[str | None, str]] = []
             row_token_polarities: list[tuple[str | None, str, str]] = []
-            for cell in cells:
-                stripped_cell = BLOCK_PREFIX_RE.sub("", cell).strip()
-                if not stripped_cell:
-                    continue
-                cell_nums = extract_numeric_tokens(stripped_cell)
+            for clean_cell, cell_nums in zip(non_empty_cells, cell_num_lists):
                 if cell_nums:
                     for t in cell_nums:
                         row_tokens.append((t["sign"], t["magnitude"]))
                         row_token_polarities.append((t["sign"], t["magnitude"], t["polarity"]))
                 else:
-                    # Non-numeric label cell (e.g., outcome/subscale or model name)
-                    clean_label = stripped_cell.strip("\"'").strip()
                     if (
-                        len(clean_label) <= 45
-                        and "[" not in clean_label
-                        and "]" not in clean_label
-                        and "=" not in clean_label
-                        and re.search(r"[A-Za-z]", clean_label)
+                        len(clean_cell) <= 45
+                        and "[" not in clean_cell
+                        and "]" not in clean_cell
+                        and "=" not in clean_cell
+                        and re.search(r"[A-Za-z]", clean_cell)
                     ):
-                        entity_labels.append(clean_label)
+                        entity_labels.append(clean_cell)
             if entity_labels and row_tokens:
                 rows.append(
                     {
                         "entities": entity_labels,
                         "tokens": row_tokens,
                         "token_polarities": row_token_polarities,
-                        "raw": raw_ln,
+                        "raw": cand["raw"],
                     }
                 )
+
     deduped_rows: list[dict[str, Any]] = []
     seen_row_keys: set[tuple[tuple[str, ...], tuple[tuple[str | None, str, str], ...]]] = set()
     for row in rows:
@@ -1004,16 +1439,27 @@ def _parse_structured_rows(source_texts: list[str]) -> list[dict[str, Any]]:
         if rkey not in seen_row_keys:
             seen_row_keys.add(rkey)
             deduped_rows.append(row)
-    return deduped_rows
+    return deduped_rows, header_stems, tabular_raw_lines
+
+
+def _parse_structured_rows(source_texts: list[str]) -> list[dict[str, Any]]:
+    """Extract entity-bound signed numbers from Markdown/CSV/TSV/spine table rows."""
+    return _analyze_tabular_sources(source_texts)[0]
 
 
 def _extract_bootstrap_locks(source_texts: list[str]) -> set[str]:
     """Find integers explicitly locked to bootstrap/resample draws rather than generative runs."""
     locked: set[str] = set()
-    pattern = re.compile(r"\b(\d[\d,]*)\s+(?:respondent-level\s+|household-level\s+|paired\s+|cluster\s+)*bootstrap\b", re.IGNORECASE)
+    pattern = re.compile(
+        rf"\b(\d[\d,]*)\s+(?:{_BOOTSTRAP_SAFE_MOD_WORD}\s+){{0,3}}bootstrap\b"
+        r"|\bbootstrap(?:\s+(?:resamples?|replications?|samples?|draws?|iterations?))?\s*\(\s*(?:[Bb]\s*=\s*)?(\d[\d,]*)\s*\)",
+        re.IGNORECASE,
+    )
     for src in source_texts:
         for m in pattern.finditer(src):
-            locked.add(_canonical_magnitude(m.group(1)))
+            raw_n = m.group(1) or m.group(2)
+            if raw_n:
+                locked.add(_canonical_magnitude(raw_n))
     return locked
 
 
@@ -1407,7 +1853,12 @@ def build_available_displays(
             _merge_display_text(displays, "Supplement", sp_txt)
         found_explicit = bool(stem_m)
         suf = sp.suffix.lower()
-        if suf in {".docx", ".tex", ".md", ".txt"}:
+        if re.search(r"(?:^|\n)5\.\s+VERIFIED DISPLAY & SUPPLEMENTARY EVIDENCE SLICE:", sp_txt) or re.search(
+            r"(?:^|\n)2\.\s+LOCKED RESEARCH FRAMING\b", sp_txt
+        ):
+            _extract_displays_from_envelope_or_text(sp_txt, displays)
+            found_explicit = True
+        elif suf in {".docx", ".tex", ".md", ".txt"}:
             sp_blocks = load_manuscript_blocks(sp)[0] if suf in {".docx", ".tex"} else extract_from_markdown(sp_txt)[0]
             sp_caps: dict[str, str] = {}
             annotate_manuscript_blocks(sp_blocks, table_captions=sp_caps)
@@ -2058,7 +2509,10 @@ def verify_curated_salience(
     findings: list[dict[str, Any]] = []
 
     # Build authoritative pool of allowed magnitudes & signs (upstream/display sources take precedence over draft `before_text`)
-    sanitized_sources = [STATE_SCOPE_TAG_RE.sub("", FORBIDDEN_STATE_NOTE_RE.sub("", src)) for src in source_texts]
+    sanitized_sources = [
+        STATE_SCOPE_TAG_RE.sub("", FORBIDDEN_STATE_NOTE_RE.sub("", _extract_envelope_authoritative_slice(src)))
+        for src in source_texts
+    ]
     auth_source_toks: list[dict[str, Any]] = []
     for src in sanitized_sources:
         auth_source_toks.extend(extract_numeric_tokens(src))
@@ -2109,7 +2563,7 @@ def verify_curated_salience(
             )
 
     # Check A3: Entity + Sign provenance against structured source rows and unambiguous global signs
-    structured_rows = _parse_structured_rows(sanitized_sources)
+    structured_rows, table_header_stems, tabular_raw_lines = _analyze_tabular_sources(sanitized_sources)
     has_doc_subtraction_flip = bool(SUBTRACTION_FLIP_CUES.search(" ".join(sanitized_sources) + " " + after_text))
 
     def _has_local_subtraction_flip(ctx: str, tok_sign: str | None, tok_polarity: str) -> bool:
@@ -2187,6 +2641,32 @@ def verify_curated_salience(
                 )
                 rows_by_mag.setdefault(mag, []).append({"entities": row["entities"], "sign": sgn, "eff_pol": eff_pol})
 
+        unstructured_mag_contexts: dict[str, list[tuple[str, str]]] = {}
+        for src in sanitized_sources:
+            for line in src.splitlines():
+                raw_ln = line.strip()
+                if not raw_ln or raw_ln in tabular_raw_lines:
+                    continue
+                stripped_ln = LINE_BLOCK_PREFIX_RE.sub("", raw_ln).strip()
+                if (
+                    not stripped_ln
+                    or "|" in stripped_ln
+                    or "\t" in stripped_ln
+                    or DISPLAY_CAPTION_START_RE.match(stripped_ln)
+                    or _parse_structured_rows([raw_ln])
+                ):
+                    continue
+                for ut in extract_numeric_tokens(stripped_ln):
+                    if ut["sign"] is None and re.fullmatch(r"\d", ut["magnitude"]):
+                        src_stem = _extract_immediate_count_noun_stem(
+                            stripped_ln[ut["end"]:ut["end"] + 45],
+                            all_known_peer_entities,
+                        )
+                        if src_stem is not None and src_stem not in table_header_stems:
+                            unstructured_mag_contexts.setdefault(ut["magnitude"], []).append(
+                                (stripped_ln, src_stem)
+                            )
+
         cleaned_after = _strip_non_data_tokens(after_text)
         attribution_units = _build_attribution_units(after_text, cleaned_after, after_toks, all_known_peer_entities)
         for unit_text, unit_toks in attribution_units:
@@ -2194,6 +2674,13 @@ def verify_curated_salience(
             for t in unit_toks:
                 mag = t["magnitude"]
                 cand_rows = rows_by_mag.get(mag, [])
+                if _zero_family(mag) is not None:
+                    cand_rows = [
+                        r
+                        for r_mag, r_list in rows_by_mag.items()
+                        if r_mag == mag or _same_zero_family(r_mag, mag)
+                        for r in r_list
+                    ]
                 if not cand_rows:
                     continue
                 matched_rows = [
@@ -2248,9 +2735,13 @@ def verify_curated_salience(
                             }
                         )
                 elif len({tuple(r["entities"]) for r in cand_rows}) == 1:
-                    if t["sign"] is None and (re.fullmatch(r"\d", mag) or _zero_family(mag) == "plain"):
-                        continue
                     owner_ents = cand_rows[0]["entities"]
+                    if (
+                        t["sign"] is None
+                        and _zero_family(mag) is not None
+                        and _has_plain_zero_inequality_prefix(after_text, t["start"])
+                    ):
+                        continue
                     mentioned_peers = [
                         pe for pe in all_known_peer_entities
                         if pe not in owner_ents
@@ -2258,16 +2749,32 @@ def verify_curated_salience(
                         and _entity_token_in_text(pe, unit_text)
                     ]
                     owner_mentioned = any(_entity_token_in_text(oe, unit_text) for oe in owner_ents)
-                    if mentioned_peers and not owner_mentioned:
-                        findings.append(
-                            {
-                                "code": "CROSS_ENTITY_NUMBER_SWAP",
-                                "token": t["raw"],
-                                "owner_entities": owner_ents,
-                                "attributed_to": mentioned_peers,
-                                "context": unit_ctx,
-                            }
+                    if not mentioned_peers or owner_mentioned:
+                        continue
+                    if (
+                        t["sign"] is None
+                        and re.fullmatch(r"\d", mag)
+                        and mag in unstructured_mag_contexts
+                        and not _peer_directly_predicates_token(after_text, t, mentioned_peers)
+                        and _in_methodological_modifier_frame(after_text, t["start"], mentioned_peers)
+                        and _matches_unstructured_constant_noun(
+                            after_text[t["end"]:t["end"] + 45],
+                            unstructured_mag_contexts[mag],
+                            owner_ents,
+                            all_known_peer_entities,
+                            table_header_stems,
                         )
+                    ):
+                        continue
+                    findings.append(
+                        {
+                            "code": "CROSS_ENTITY_NUMBER_SWAP",
+                            "token": t["raw"],
+                            "owner_entities": owner_ents,
+                            "attributed_to": mentioned_peers,
+                            "context": unit_ctx,
+                        }
+                    )
 
     # Deduplicate any overlapping global vs sub-clause ENTITY_SIGN_REVERSAL on the same token
     deduped_findings: list[dict[str, Any]] = []
@@ -2314,7 +2821,11 @@ def verify_curated_salience(
         accounted_mags = Counter(t["magnitude"] for t in after_toks) + Counter(
             t["magnitude"] for t in verified_omitted_toks
         )
-        # Exclude any known erroneous bootstrap-confused number from mandatory retention if omitted
+        # Exempt only confirmed count-confusion / Methods bootstrap-echo occurrences removed from `before_text`
+        confirmed_bootstrap_err_counts = (
+            _count_bootstrap_confusion_mags(before_text, bootstrap_only_ints)
+            - _count_retained_bootstrap_mags(after_text, bootstrap_only_ints)
+        )
         unaccounted = before_mags - accounted_mags
         surplus = accounted_mags - before_mags
         zero_surplus_by_family: Counter[str] = Counter()
@@ -2323,8 +2834,12 @@ def verify_curated_salience(
             if z_fam is not None:
                 zero_surplus_by_family[z_fam] += s_cnt
         for mag, count in sorted(unaccounted.items()):
-            if mag in bootstrap_only_ints:
-                continue
+            if confirmed_bootstrap_err_counts[mag] > 0:
+                exempt_n = min(count, confirmed_bootstrap_err_counts[mag])
+                confirmed_bootstrap_err_counts[mag] -= exempt_n
+                count -= exempt_n
+                if count <= 0:
+                    continue
             z_fam = _zero_family(mag)
             if z_fam is not None and zero_surplus_by_family[z_fam] > 0:
                 matched_z = min(count, zero_surplus_by_family[z_fam])
@@ -2479,7 +2994,7 @@ def read_source_file_text(path: Path) -> str:
             for row in reader
             if any(cell.strip() for cell in row)
         )
-    return path.read_text(encoding="utf-8", errors="replace")
+    return _extract_envelope_authoritative_slice(path.read_text(encoding="utf-8", errors="replace"))
 
 
 def _load_source_bundle_with_displays(
@@ -2516,8 +3031,16 @@ def _load_source_bundle_with_displays(
         if not spine_obj and isinstance(raw.get("envelope"), str):
             env_str = raw["envelope"]
             env_fallback = env_str
-            cut_m = re.search(r"\n8\.\s+IMMEDIATE NEIGHBORING CONTEXT", env_str)
-            texts.append(env_str[:cut_m.start()] if cut_m else env_str)
+            texts.append(_extract_envelope_authoritative_slice(env_str))
+    if not deps:
+        seen_dep_keys: set[tuple[str, str]] = set()
+        for cand_env in texts:
+            if "7. ABSTRACT, HIGHLIGHTS & DOWNSTREAM DEPENDENCY LOCKS" in cand_env:
+                for d_entry in _extract_envelope_downstream_deps(cand_env):
+                    dk = (d_entry["kind"], d_entry["item"])
+                    if dk not in seen_dep_keys:
+                        seen_dep_keys.add(dk)
+                        deps.append(d_entry)
     displays = build_available_displays(
         spine=spine_obj,
         envelope_meta=meta_obj,
