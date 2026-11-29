@@ -252,6 +252,20 @@ ATTACHED_MEASUREMENT_UNIT_BODY = (
 )
 ATTACHED_MEASUREMENT_UNIT_LOOKAHEAD = rf"(?={ATTACHED_MEASUREMENT_UNIT_BODY}(?![A-Za-z0-9_]))"
 
+_CI_QUALIFIER_WORDS = (
+    r"(?:(?:bias[-–]corrected\s+and\s+accelerated"
+    r"|bootstrap(?:ped)?|non[-–]?parametric|semi[-–]?parametric|parametric"
+    r"|asymptotic|exact|simultaneous|joint|pointwise|marginal|conditional"
+    r"|two[-–](?:sided|tailed)|one[-–](?:sided|tailed)|equal[-–]tailed|symmetric"
+    r"|profile(?:[-–]likelihood)?|likelihood[-–]ratio|fiducial|empirical|percentile|studentized"
+    r"|normal(?:[-–]theory)?|log[-–]normal|logit|probit|robust|cluster(?:ed|[-–]robust)?"
+    r"|heteroskedasticity[-–]robust|block(?:[-–]bootstrap)?|wild(?:[-–]bootstrap)?"
+    r"|jackknife|permutation|posterior|bayesian|frequentist|central"
+    r"|highest[-–](?:posterior[-–])?density|family[-–]?wise|multiplicity[-–]adjusted"
+    r"|adjusted|unadjusted|bonferroni(?:[-–]corrected)?|holm|scheff[eé]|tukey|[sš]id[aá]k|dunnett"
+    r"|wald(?:[-–]type)?|wilson|agresti[-–]coull|clopper[-–]pearson|jeffreys|newcombe|cornfield|fieller|bca)\s+){0,3}"
+)
+
 INFORMATIVE_NUMBER_RE = re.compile(
     r"(?<![A-Za-z\u0370-\u03ff\u0300-\u036f0-9.%)\]])"
     rf"(?:[-+−]?\$(?:{_INT_GROUP_BODY}(?:\.\d+)?|\.\d+)[KMBkmb]?"
@@ -263,7 +277,7 @@ INFORMATIVE_NUMBER_RE = re.compile(
     rf"|\b[Nn]\s*=\s*{_INT_GROUP_BODY}"
     r"|\b[1-9]\d{0,2}(?:,\d{3})+(?!\d)"
     r"|\b\d{2,}(?=\s+(?:out\s+)?of\s+(?:(?:the|all|our|their|these|those)\s+)?\d)"
-    r"|\b\d{2,}(?=(?:\s+[A-Za-z-]+){0,2}\s*,?\s*(?:with\s+)?\(?\s*(?:(?:\d{2}(?:\.\d+)?%\s*)?(?:[A-Za-z-]+\s+){0,2})?(?:CIs?|CrIs?|HDIs?|PIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b)"
+    rf"|\b\d{{2,}}(?=(?:\s+[A-Za-z-]+){{0,2}}\s*,?\s*(?:with\s+)?\(?\s*(?:\d{{2}}(?:\.\d+)?%\s*)?{_CI_QUALIFIER_WORDS}(?:CIs?|CrIs?|HDIs?|PIs?|IQRs?|Ranges?|Intervals?|Bounds?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b)"
     r"|\b\d{2,}(?=\s+(?:[A-Za-z-]+\s+){0,2}" + EMPIRICAL_COUNT_NOUN_BODY + r"))"
     rf"(?:{ATTACHED_MEASUREMENT_UNIT_LOOKAHEAD}|(?![A-Za-z0-9]|\.\d))",
     re.IGNORECASE,
@@ -3251,10 +3265,6 @@ DEP_LOCATOR_RE = re.compile(
     re.IGNORECASE,
 )
 DEP_MODEL_SIZE_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9.]*(?:-[A-Za-z0-9.]+)*-\d+(?:\.\d+)?[BMKbmk]\b")
-_CI_QUALIFIER_WORDS = (
-    r"(?:bias-corrected\s+and\s+accelerated\s+"
-    r"|(?!(?:and|or|but|yet|nor|with|without|for|in|of|to|from|by|at|on|under|over|across|among|within|between|was|were|is|are|had|has|have)\b)[A-Za-z][A-Za-z-]*\s+){0,3}"
-)
 _CI_LEVEL_PCT_RE = re.compile(
     rf"\b\d{{2}}(?:\.\d+)?%(?=\s*{_CI_QUALIFIER_WORDS}(?:CIs?|CrIs?|HDIs?|PIs?|confidence\s+intervals?|credible\s+intervals?|prediction\s+intervals?)\b)",
     re.IGNORECASE,

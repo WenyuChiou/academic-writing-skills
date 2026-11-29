@@ -5384,6 +5384,20 @@ def main() -> int:
                 "The estimate was 0.4 (99% CI [0.1, 0.8]).",
             )["status"] == "PASS"
             and verify_strict_preservation("15% mortality and confidence intervals.", "25% mortality and confidence intervals.")["status"] == "FAIL"
+            and verify_strict_preservation(
+                "Mortality decreased by 15% while confidence intervals remained wide.",
+                "Mortality increased by 15% while confidence intervals remained wide.",
+            )["status"] == "FAIL"
+            and verify_curated_salience(
+                "Confidence intervals narrowed.",
+                ["Table 1: Accuracy | +15%"],
+                before_text="Accuracy rose 15% while confidence intervals narrowed.",
+            )["status"] == "FAIL"
+            and verify_strict_preservation(
+                "The estimate was 0.4 (99% Clopper–Pearson exact confidence interval [0.1, 0.8]).",
+                "The estimate was 0.4 (99% CI [0.1, 0.8]).",
+            )["status"] == "PASS"
+            and "42" in _bce_mod._extract_entities_and_numbers("The count was 42 (95% bias-corrected and accelerated bootstrap CI [10, 80]).")[0]
             and verify_strict_preservation("In Section 2.0, the estimate was 0.4.", "The estimate was 0.4.")["status"] == "PASS"
             and verify_curated_salience(
                 "Treatment improved survival by 42%.",
