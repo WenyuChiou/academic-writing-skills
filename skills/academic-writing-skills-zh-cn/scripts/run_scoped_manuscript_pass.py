@@ -1101,6 +1101,7 @@ def evaluate_delegate_reply(
     stale_hash_ids: list[str] | None = None,
     source_sha_mismatch: bool = False,
     manifest_scope_mismatch: bool = False,
+    manifest_invalid: bool = False,
 ) -> dict[str, Any]:
     for p in companion_paths:
         if not p.is_file():
@@ -1188,6 +1189,8 @@ def evaluate_delegate_reply(
         eff_stale_ids = sorted(set(stale_hash_ids or []))
 
         manifest_errors: list[str] = []
+        if manifest_invalid:
+            manifest_errors.append("MANIFEST_INVALID")
         if manifest_scope_mismatch:
             manifest_errors.append("MANIFEST_SCOPE_MISMATCH")
         if source_sha_mismatch:
@@ -1299,6 +1302,7 @@ def evaluate_delegate_reply(
             "schema_errors": [],
             "manifest_errors": manifest_errors,
             "manifest_check": {
+                "manifest_invalid": manifest_invalid,
                 "source_sha_mismatch": source_sha_mismatch,
                 "scope_mismatch": manifest_scope_mismatch,
                 "missing_ids": missing_ids,
@@ -1354,6 +1358,8 @@ def evaluate_delegate_reply(
     )
 
     manifest_errors_single: list[str] = []
+    if manifest_invalid:
+        manifest_errors_single.append("MANIFEST_INVALID")
     if manifest_scope_mismatch:
         manifest_errors_single.append("MANIFEST_SCOPE_MISMATCH")
     if source_sha_mismatch:
@@ -1376,6 +1382,7 @@ def evaluate_delegate_reply(
     if manifest_errors_single:
         out["manifest_errors"] = manifest_errors_single
         out["manifest_check"] = {
+            "manifest_invalid": manifest_invalid,
             "source_sha_mismatch": source_sha_mismatch,
             "scope_mismatch": manifest_scope_mismatch,
             "stale_hash_ids": sorted(set(stale_hash_ids or [])),
@@ -1536,6 +1543,7 @@ def main(argv: list[str] | None = None) -> int:
         stale_hash_ids: list[str] = []
         source_sha_mismatch = False
         manifest_scope_mismatch = False
+        manifest_invalid = False
         expected_response_mode = "multi_block" if is_multiblock_request else "single_block"
         current_block_pairs = [
             (m.get("block_id"), m.get("mode"))
@@ -1573,8 +1581,11 @@ def main(argv: list[str] | None = None) -> int:
                         and prior_manifest.get("envelope_inputs_sha256") != env_meta.get("envelope_inputs_sha256")
                     ):
                         manifest_scope_mismatch = True
+                else:
+                    manifest_invalid = True
             except (OSError, json.JSONDecodeError):
                 prior_manifest = None
+                manifest_invalid = True
 
         spine_file.write_text(json.dumps({"meta": env_meta, "spine": spine}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         envelope_file.write_text(envelope_text, encoding="utf-8")
@@ -1582,6 +1593,8 @@ def main(argv: list[str] | None = None) -> int:
 
         if prior_manifest is not None:
             active_manifest = prior_manifest
+        elif manifest_invalid:
+            active_manifest = None
         else:
             active_manifest = {
                 "schema": "pass_manifest.v1",
@@ -1732,6 +1745,7 @@ def main(argv: list[str] | None = None) -> int:
             stale_hash_ids=stale_hash_ids,
             source_sha_mismatch=source_sha_mismatch,
             manifest_scope_mismatch=manifest_scope_mismatch,
+            manifest_invalid=manifest_invalid,
         )
 
         verification_file = workdir / "verification_report.json"

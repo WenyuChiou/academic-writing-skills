@@ -24,7 +24,7 @@ jobs:
           cache: pip
           cache-dependency-path: .github/workflows/test.yml
       - name: Install test deps
-        run: pip install pytest
+        run: pip install pytest pyyaml
       - name: Run skill-integrity tests
         run: python -m pytest tests/ -q
 

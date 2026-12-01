@@ -2715,9 +2715,14 @@ def _load_simple_yaml_records(path: Path) -> list[dict[str, Any]]:
         if isinstance(loaded, list):
             return [x for x in loaded if isinstance(x, dict)]
         if isinstance(loaded, dict):
+            collected: list[dict[str, Any]] = []
+            found_dict_list = False
             for v in loaded.values():
                 if isinstance(v, list) and all(isinstance(x, dict) for x in v):
-                    return v
+                    found_dict_list = True
+                    collected.extend(v)
+            if found_dict_list:
+                return collected
             return [loaded]
     except Exception:
         pass

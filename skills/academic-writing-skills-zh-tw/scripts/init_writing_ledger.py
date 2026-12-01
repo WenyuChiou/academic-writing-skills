@@ -174,23 +174,41 @@ def sync_ledger_outline(
             node["human_authored"] = preserved
         merged.append(node)
 
-    unmatched_annotated: list[dict[str, Any]] = []
+    prev_unmatched = [
+        item for item in (ledger.get("unmatched_annotated_nodes") or [])
+        if isinstance(item, dict)
+    ]
+    new_unmatched: list[dict[str, Any]] = []
     for idx_o, old_node in enumerate(old_nodes):
         if idx_o in used_old:
             continue
         ha = old_node.get("human_authored")
         if isinstance(ha, dict) and any(bool(v) for v in ha.values()):
-            unmatched_annotated.append({
+            new_unmatched.append({
                 "old_block_id": str(old_node.get("block_id") or ""),
                 "old_content_anchor": str(old_node.get("content_anchor") or ""),
                 "section_role": str(old_node.get("section_role") or ""),
                 "human_authored": ha,
             })
 
+    # Carry forward previously preserved unmatched annotations across routine syncs until explicitly resolved.
+    combined_unmatched: list[dict[str, Any]] = []
+    seen_unmatched: set[tuple[str, str, str]] = set()
+    for entry in (*prev_unmatched, *new_unmatched):
+        ha_sig = json.dumps(entry.get("human_authored") or {}, sort_keys=True, ensure_ascii=False)
+        sig = (
+            str(entry.get("old_block_id") or ""),
+            str(entry.get("old_content_anchor") or ""),
+            ha_sig,
+        )
+        if sig not in seen_unmatched:
+            seen_unmatched.add(sig)
+            combined_unmatched.append(entry)
+
     updated = dict(ledger)
     updated["outline"] = merged
-    if unmatched_annotated:
-        updated["unmatched_annotated_nodes"] = unmatched_annotated
+    if combined_unmatched:
+        updated["unmatched_annotated_nodes"] = combined_unmatched
     else:
         updated.pop("unmatched_annotated_nodes", None)
     updated["synced_at"] = _now_iso()

@@ -662,3 +662,93 @@ def test_round2_pr58_regressions(tmp_path: Path):
     )
     assert cli_corr.returncode == 2
     assert json.loads(cli_corr.stdout)["status"] == "BLOCKED"
+
+    # 8) Option A fixes:
+    # 8a) Second sync_ledger_outline retains previously captured unmatched_annotated_nodes
+    p1_edited = [
+        {"id": "P001", "is_heading": False, "kind": "paragraph", "section_role": "results", "section_heading": "Results", "text": "Completely rewritten first opening finding."},
+        {"id": "P002", "is_heading": False, "kind": "paragraph", "section_role": "results", "section_heading": "Results", "text": "Second original finding about storage."},
+        {"id": "P003", "is_heading": False, "kind": "paragraph", "section_role": "results", "section_heading": "Results", "text": "Extra newly appended paragraph in same section."},
+    ]
+    sync_once = sync_ledger_outline({"outline": outline_nodes}, p1_edited)
+    assert len(sync_once.get("unmatched_annotated_nodes", [])) == 1
+    assert sync_once["unmatched_annotated_nodes"][0]["human_authored"]["claim"] == "Orig C1"
+    sync_twice = sync_ledger_outline(sync_once, p1_edited)
+    assert len(sync_twice.get("unmatched_annotated_nodes", [])) == 1
+    assert sync_twice["unmatched_annotated_nodes"][0]["human_authored"]["claim"] == "Orig C1"
+
+    # 8b) Tracked-deleted table rows (w:tr/w:trPr/w:del) excluded from accepted text
+    tbl_del_doc = _make_docx(
+        tmp_path / "tbl_del.docx",
+        "<w:tbl>"
+        "<w:tr><w:tc><w:p><w:r><w:t>Kept row</w:t></w:r></w:p></w:tc></w:tr>"
+        '<w:tr><w:trPr><w:del w:id="99" w:author="Ed"/></w:trPr><w:tc><w:p><w:r><w:t>Deleted row</w:t></w:r></w:p></w:tc></w:tr>'
+        "</w:tbl>",
+    )
+    tbl_clean_doc = _make_docx(
+        tmp_path / "tbl_clean.docx",
+        "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Kept row</w:t></w:r></w:p></w:tc></w:tr></w:tbl>",
+    )
+    assert extract_docx_accepted_report(tbl_del_doc)["paragraphs"] == ["Kept row"]
+    assert audit_revision_triad(clean_revision=tbl_clean_doc, track_change_final=tbl_del_doc, stage="final")["accepted_text_parity"]["match"] is True
+
+    # 8c) Truncated/corrupt pass_manifest.json must fail closed with MANIFEST_INVALID without overwriting manifest
+    wd_corrupt = tmp_path / "corrupt_manifest_wd"
+    subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPTS_DIR / "run_scoped_manuscript_pass.py"),
+            "--manuscript",
+            str(ms),
+            "--target-blocks",
+            f"{b1},{b2}",
+            "--backend",
+            "envelope-only",
+            "--workdir",
+            str(wd_corrupt),
+            "--json",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    (wd_corrupt / "pass_manifest.json").write_text("{corrupt", encoding="utf-8")
+    ok_payload = tmp_path / "ok_payload.json"
+    ok_payload.write_text(
+        json.dumps(
+            {
+                "revised_blocks": [
+                    {"block_id": b1, "revised_prose": "Group A gained 10.0% overall."},
+                    {"block_id": b2, "revised_prose": "Group B gained 20.0% overall."},
+                ],
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    corrupt_check = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPTS_DIR / "run_scoped_manuscript_pass.py"),
+            "--manuscript",
+            str(ms),
+            "--target-blocks",
+            f"{b1},{b2}",
+            "--backend",
+            "envelope-only",
+            "--verify-reply",
+            str(ok_payload),
+            "--workdir",
+            str(wd_corrupt),
+            "--json",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert corrupt_check.returncode == 1
+    assert not (wd_corrupt / "revised_target_preview.md").exists()
+    assert (wd_corrupt / "pass_manifest.json").read_text(encoding="utf-8") == "{corrupt"
+    assert "MANIFEST_INVALID" in json.loads((wd_corrupt / "verification_report.json").read_text(encoding="utf-8"))["manifest_errors"]

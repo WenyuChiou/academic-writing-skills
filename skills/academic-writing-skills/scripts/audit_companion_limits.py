@@ -294,6 +294,18 @@ def _flush_pending_paragraph(pending: list[str], paragraphs: list[str]) -> None:
         paragraphs.append(line)
 
 
+def _is_deleted_table_row(node: ET.Element) -> bool:
+    if node.tag != f"{W_PREFIX}tr":
+        return False
+    tr_pr = node.find(f"./{W_PREFIX}trPr")
+    if tr_pr is None:
+        return False
+    return (
+        tr_pr.find(f"./{W_PREFIX}del") is not None
+        or tr_pr.find(f"./{W_PREFIX}moveFrom") is not None
+    )
+
+
 def _walk_visible_paragraphs(
     node: ET.Element,
     paragraphs: list[str],
@@ -302,7 +314,7 @@ def _walk_visible_paragraphs(
     unverified_omml: set[str] | None = None,
 ) -> None:
     """Traverse Word XML top-down, pruning hidden containers and merging deleted paragraph marks."""
-    if node.tag in HIDDEN_TAGS:
+    if node.tag in HIDDEN_TAGS or _is_deleted_table_row(node):
         return
     if pending is None:
         root_pending: list[str] = []
