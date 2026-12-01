@@ -1100,6 +1100,7 @@ def evaluate_delegate_reply(
     manifest_obj: dict[str, Any] | None = None,
     stale_hash_ids: list[str] | None = None,
     source_sha_mismatch: bool = False,
+    manifest_scope_mismatch: bool = False,
 ) -> dict[str, Any]:
     for p in companion_paths:
         if not p.is_file():
@@ -1161,14 +1162,20 @@ def evaluate_delegate_reply(
     )
 
     if is_multiblock:
-        manifest_blocks = (
+        current_manifest_blocks = list(envelope_meta.get("block_manifest") or [])
+        prior_manifest_blocks = (
             list(manifest_obj.get("blocks") or [])
             if isinstance(manifest_obj, dict) and isinstance(manifest_obj.get("blocks"), list)
-            else list(envelope_meta.get("block_manifest") or [])
+            else current_manifest_blocks
         )
+        manifest_blocks = current_manifest_blocks if manifest_scope_mismatch else prior_manifest_blocks
         mutable_ids = [m["block_id"] for m in manifest_blocks if m.get("mode") == "mutable"]
         mutable_set = set(mutable_ids)
-        frozen_set = {m["block_id"] for m in manifest_blocks if m.get("mode") == "frozen"}
+        frozen_set = {
+            m["block_id"]
+            for m in (*prior_manifest_blocks, *current_manifest_blocks)
+            if m.get("mode") == "frozen"
+        }
         manifest_by_id = {m["block_id"]: m for m in manifest_blocks if m.get("block_id")}
 
         returned_items = reply_obj["revised_blocks"]
@@ -1181,6 +1188,8 @@ def evaluate_delegate_reply(
         eff_stale_ids = sorted(set(stale_hash_ids or []))
 
         manifest_errors: list[str] = []
+        if manifest_scope_mismatch:
+            manifest_errors.append("MANIFEST_SCOPE_MISMATCH")
         if source_sha_mismatch:
             manifest_errors.append("MANIFEST_SOURCE_SHA_MISMATCH")
         if missing_ids:
@@ -1291,6 +1300,7 @@ def evaluate_delegate_reply(
             "manifest_errors": manifest_errors,
             "manifest_check": {
                 "source_sha_mismatch": source_sha_mismatch,
+                "scope_mismatch": manifest_scope_mismatch,
                 "missing_ids": missing_ids,
                 "duplicate_ids": duplicate_ids,
                 "stale_hash_ids": eff_stale_ids,
@@ -1344,6 +1354,8 @@ def evaluate_delegate_reply(
     )
 
     manifest_errors_single: list[str] = []
+    if manifest_scope_mismatch:
+        manifest_errors_single.append("MANIFEST_SCOPE_MISMATCH")
     if source_sha_mismatch:
         manifest_errors_single.append("MANIFEST_SOURCE_SHA_MISMATCH")
     if stale_hash_ids:
@@ -1365,6 +1377,7 @@ def evaluate_delegate_reply(
         out["manifest_errors"] = manifest_errors_single
         out["manifest_check"] = {
             "source_sha_mismatch": source_sha_mismatch,
+            "scope_mismatch": manifest_scope_mismatch,
             "stale_hash_ids": sorted(set(stale_hash_ids or [])),
         }
     return out
@@ -1522,12 +1535,29 @@ def main(argv: list[str] | None = None) -> int:
         prior_manifest: dict[str, Any] | None = None
         stale_hash_ids: list[str] = []
         source_sha_mismatch = False
+        manifest_scope_mismatch = False
+        expected_response_mode = "multi_block" if is_multiblock_request else "single_block"
+        current_block_pairs = [
+            (m.get("block_id"), m.get("mode"))
+            for m in (env_meta.get("block_manifest") or [])
+            if isinstance(m, dict)
+        ]
         if args.verify_reply is not None and manifest_file.is_file():
             try:
                 loaded_m = json.loads(manifest_file.read_text(encoding="utf-8"))
                 if isinstance(loaded_m, dict) and isinstance(loaded_m.get("blocks"), list):
                     prior_manifest = loaded_m
                     source_sha_mismatch = prior_manifest.get("source_sha256") != spine["source_sha256"]
+                    prior_pairs = [
+                        (m.get("block_id"), m.get("mode"))
+                        for m in prior_manifest["blocks"]
+                        if isinstance(m, dict)
+                    ]
+                    manifest_scope_mismatch = (
+                        prior_manifest.get("target_locator") != eff_target_label
+                        or prior_manifest.get("response_mode") != expected_response_mode
+                        or prior_pairs != current_block_pairs
+                    )
                     for m_entry in prior_manifest["blocks"]:
                         if not isinstance(m_entry, dict):
                             continue
@@ -1537,6 +1567,12 @@ def main(argv: list[str] | None = None) -> int:
                         cur_b = blocks_by_id.get(bid)
                         if cur_b is None or compute_block_sha256(cur_b["text"]) != m_entry.get("before_sha256"):
                             stale_hash_ids.append(bid)
+                    if (
+                        not source_sha_mismatch
+                        and not stale_hash_ids
+                        and prior_manifest.get("envelope_inputs_sha256") != env_meta.get("envelope_inputs_sha256")
+                    ):
+                        manifest_scope_mismatch = True
             except (OSError, json.JSONDecodeError):
                 prior_manifest = None
 
@@ -1553,7 +1589,7 @@ def main(argv: list[str] | None = None) -> int:
                 "envelope_sha256": _sha256_file(envelope_file),
                 "envelope_inputs_sha256": env_meta.get("envelope_inputs_sha256"),
                 "target_locator": eff_target_label,
-                "response_mode": "multi_block" if is_multiblock_request else "single_block",
+                "response_mode": expected_response_mode,
                 "blocks": env_meta.get("block_manifest", []),
             }
             manifest_file.write_text(json.dumps(active_manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -1695,6 +1731,7 @@ def main(argv: list[str] | None = None) -> int:
             manifest_obj=active_manifest,
             stale_hash_ids=stale_hash_ids,
             source_sha_mismatch=source_sha_mismatch,
+            manifest_scope_mismatch=manifest_scope_mismatch,
         )
 
         verification_file = workdir / "verification_report.json"

@@ -11,6 +11,7 @@ import sys
 import zipfile
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree as ET
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -388,8 +389,8 @@ def parse_response_document(path: Path) -> dict[str, Any]:
             return
         quotes, responses = _classify_entry_paragraphs(active_raw_paras)
         combined_author = "\n".join(responses)
-        combined_all = "\n".join(active_raw_paras)
-        no_change = bool(_NO_CHANGE_RE.search(combined_author or combined_all))
+        # Derive no_manuscript_change strictly from author response paragraphs, never verbatim reviewer quotes.
+        no_change = bool(combined_author.strip()) and bool(_NO_CHANGE_RE.search(combined_author))
         for cid in active_ids:
             entries.append({
                 "id": cid,
@@ -461,7 +462,18 @@ def check_final_response_promises(
         ("preamble", response_parsed.get("preamble_responses", []))
     ]
     for entry in response_parsed.get("entries", []):
-        scoped_blocks.append((entry["id"], entry.get("author_responses", [])))
+        resp_list = [p for p in entry.get("author_responses", []) if isinstance(p, str) and p.strip()]
+        if not resp_list:
+            unanswered = {
+                "code": "TRIAD_UNANSWERED_ENTRY",
+                "entry_id": entry["id"],
+                "message": f"response entry {entry['id']} has no author response paragraph",
+            }
+            if stage == "final":
+                findings.append(unanswered)
+            else:
+                draft_items.append(unanswered)
+        scoped_blocks.append((entry["id"], resp_list))
 
     for entry_id, resp_paras in scoped_blocks:
         for para in resp_paras:
@@ -544,12 +556,25 @@ def audit_revision_triad(
                     "xml_parse_errors": clean_struct["xml_parse_errors"],
                     "missing_required_parts": clean_struct["missing_required_parts"],
                 })
-            if clean_struct["tracked_changes"] > 0:
+            clean_tracked_total = (
+                clean_struct["tracked_changes"]
+                + clean_struct.get("rPrChange_count", 0)
+                + clean_struct.get("pPrChange_count", 0)
+            )
+            if clean_tracked_total > 0:
                 findings.append({
                     "code": "TRIAD_CLEAN_HAS_TRACKED_CHANGES",
                     "artifact": str(clean_revision),
-                    "count": clean_struct["tracked_changes"],
-                    "message": f"Clean Revision contains {clean_struct['tracked_changes']} tracked change(s)",
+                    "count": clean_tracked_total,
+                    "tracked_changes": clean_struct["tracked_changes"],
+                    "rPrChange_count": clean_struct.get("rPrChange_count", 0),
+                    "pPrChange_count": clean_struct.get("pPrChange_count", 0),
+                    "message": (
+                        f"Clean Revision contains {clean_tracked_total} tracked change(s) "
+                        f"(text/move={clean_struct['tracked_changes']}, "
+                        f"rPrChange={clean_struct.get('rPrChange_count', 0)}, "
+                        f"pPrChange={clean_struct.get('pPrChange_count', 0)})"
+                    ),
                 })
             if clean_struct["comment_anchors"]["invalid_anchor_ids"]:
                 findings.append({
@@ -569,7 +594,7 @@ def audit_revision_triad(
     if track_change_final is not None:
         try:
             tc_struct = inspect_docx(track_change_final)
-        except (OSError, zipfile.BadZipFile) as exc:
+        except (OSError, zipfile.BadZipFile, ET.ParseError, KeyError) as exc:
             errors.append({"artifact": str(track_change_final), "error": str(exc)})
         else:
             if tc_struct["blocked"] or tc_struct["xml_parse_errors"] or tc_struct["missing_required_parts"]:
@@ -589,40 +614,47 @@ def audit_revision_triad(
 
     parity_summary: dict[str, Any] = {"checked": False}
     if clean_revision is not None and track_change_final is not None and not errors:
-        clean_accepted = extract_docx_accepted_report(clean_revision)
-        tc_accepted = extract_docx_accepted_report(track_change_final)
-        match = clean_accepted["paragraphs"] == tc_accepted["paragraphs"]
-        mismatches = [] if match else _summarize_paragraph_mismatches(
-            clean_accepted["paragraphs"], tc_accepted["paragraphs"]
-        )
-        parity_summary = {
-            "checked": True,
-            "match": match,
-            "clean_paragraph_count": len(clean_accepted["paragraphs"]),
-            "track_change_paragraph_count": len(tc_accepted["paragraphs"]),
-            "clean_covered_parts": clean_accepted["covered_parts"],
-            "clean_unverified_parts": clean_accepted["unverified_parts"],
-            "track_change_covered_parts": tc_accepted["covered_parts"],
-            "track_change_unverified_parts": tc_accepted["unverified_parts"],
-            "covered_parts": sorted(set(clean_accepted["covered_parts"]) | set(tc_accepted["covered_parts"])),
-            "unverified_parts": sorted(set(clean_accepted["unverified_parts"]) | set(tc_accepted["unverified_parts"])),
-            "mismatches": mismatches,
-        }
-        if not match:
-            findings.append({
-                "code": "TRIAD_ACCEPTED_TEXT_MISMATCH",
+        try:
+            clean_accepted = extract_docx_accepted_report(clean_revision)
+        except (OSError, zipfile.BadZipFile, ET.ParseError, KeyError) as exc:
+            errors.append({"artifact": str(clean_revision), "error": str(exc)})
+        try:
+            tc_accepted = extract_docx_accepted_report(track_change_final)
+        except (OSError, zipfile.BadZipFile, ET.ParseError, KeyError) as exc:
+            errors.append({"artifact": str(track_change_final), "error": str(exc)})
+        if clean_accepted is not None and tc_accepted is not None:
+            match = clean_accepted["paragraphs"] == tc_accepted["paragraphs"]
+            mismatches = [] if match else _summarize_paragraph_mismatches(
+                clean_accepted["paragraphs"], tc_accepted["paragraphs"]
+            )
+            parity_summary = {
+                "checked": True,
+                "match": match,
+                "clean_paragraph_count": len(clean_accepted["paragraphs"]),
+                "track_change_paragraph_count": len(tc_accepted["paragraphs"]),
+                "clean_covered_parts": clean_accepted["covered_parts"],
+                "clean_unverified_parts": clean_accepted["unverified_parts"],
+                "track_change_covered_parts": tc_accepted["covered_parts"],
+                "track_change_unverified_parts": tc_accepted["unverified_parts"],
+                "covered_parts": sorted(set(clean_accepted["covered_parts"]) | set(tc_accepted["covered_parts"])),
+                "unverified_parts": sorted(set(clean_accepted["unverified_parts"]) | set(tc_accepted["unverified_parts"])),
                 "mismatches": mismatches,
-                "covered_parts": parity_summary["covered_parts"],
-                "unverified_parts": parity_summary["unverified_parts"],
-                "message": "Clean Revision accepted text differs from Track-Change Final accepted text",
-            })
+            }
+            if not match:
+                findings.append({
+                    "code": "TRIAD_ACCEPTED_TEXT_MISMATCH",
+                    "mismatches": mismatches,
+                    "covered_parts": parity_summary["covered_parts"],
+                    "unverified_parts": parity_summary["unverified_parts"],
+                    "message": "Clean Revision accepted text differs from Track-Change Final accepted text",
+                })
 
     reconciliation: dict[str, Any] = {"checked": False}
     draft_items: list[dict[str, Any]] = []
     if response_doc is not None:
         try:
             response_parsed = parse_response_document(response_doc)
-        except (OSError, zipfile.BadZipFile) as exc:
+        except (OSError, zipfile.BadZipFile, ET.ParseError, KeyError) as exc:
             errors.append({"artifact": str(response_doc), "error": str(exc)})
         else:
             stage_findings, draft_items = check_final_response_promises(response_parsed, stage=stage)

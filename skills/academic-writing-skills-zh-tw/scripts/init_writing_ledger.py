@@ -114,39 +114,85 @@ def sync_ledger_outline(
 ) -> dict[str, Any]:
     """Refresh auto_snapshot and outline structure while preserving all human_authored fields."""
     new_nodes = build_outline_nodes(blocks)
-    old_nodes = ledger.get("outline") if isinstance(ledger.get("outline"), list) else []
+    old_nodes_raw = ledger.get("outline") if isinstance(ledger.get("outline"), list) else []
+    old_nodes = [n for n in old_nodes_raw if isinstance(n, dict)]
 
-    by_anchor: dict[str, list[dict[str, Any]]] = {}
-    by_block_kind: dict[tuple[str, str], dict[str, Any]] = {}
-    for node in old_nodes:
-        if not isinstance(node, dict):
-            continue
+    by_anchor: dict[str, list[int]] = {}
+    for idx_o, node in enumerate(old_nodes):
         anc = str(node.get("content_anchor") or "")
         if anc:
-            by_anchor.setdefault(anc, []).append(node)
-        bid = str(node.get("block_id") or "")
-        kind = str(node.get("kind") or "")
-        if bid and kind:
-            by_block_kind[(bid, kind)] = node
+            by_anchor.setdefault(anc, []).append(idx_o)
+
+    used_old: set[int] = set()
+    matched_idx_by_new: dict[int, int] = {}
+
+    # Pass 1: reserve exact content_anchor matches first so insertions cannot steal/duplicate notes.
+    for idx_n, node in enumerate(new_nodes):
+        for idx_o in by_anchor.get(node["content_anchor"], []):
+            if idx_o not in used_old:
+                used_old.add(idx_o)
+                matched_idx_by_new[idx_n] = idx_o
+                break
+
+    # Pass 2: allow positional fallback only for unambiguous in-place edits within a (section_role, kind) group
+    # where unmatched old and new counts are equal (no insertion/deletion shift) and block_id matches.
+    unmatched_new_groups: dict[tuple[str, str], list[int]] = {}
+    unmatched_old_groups: dict[tuple[str, str], list[int]] = {}
+    for idx_n, node in enumerate(new_nodes):
+        if idx_n not in matched_idx_by_new:
+            key = (str(node.get("section_role") or ""), str(node.get("kind") or ""))
+            unmatched_new_groups.setdefault(key, []).append(idx_n)
+    for idx_o, old_node in enumerate(old_nodes):
+        if idx_o not in used_old:
+            key = (str(old_node.get("section_role") or ""), str(old_node.get("kind") or ""))
+            unmatched_old_groups.setdefault(key, []).append(idx_o)
+
+    for key, new_idxs in unmatched_new_groups.items():
+        old_idxs = unmatched_old_groups.get(key, [])
+        if len(new_idxs) != len(old_idxs):
+            continue
+        by_bid: dict[str, list[int]] = {}
+        for idx_o in old_idxs:
+            bid = str(old_nodes[idx_o].get("block_id") or "")
+            if bid:
+                by_bid.setdefault(bid, []).append(idx_o)
+        for idx_n in new_idxs:
+            bid = str(new_nodes[idx_n].get("block_id") or "")
+            cands = by_bid.get(bid, [])
+            if len(cands) == 1 and cands[0] not in used_old:
+                idx_o = cands[0]
+                used_old.add(idx_o)
+                matched_idx_by_new[idx_n] = idx_o
 
     merged: list[dict[str, Any]] = []
-    for node in new_nodes:
-        matched: dict[str, Any] | None = None
-        anc_list = by_anchor.get(node["content_anchor"])
-        if anc_list:
-            matched = anc_list.pop(0)
-        else:
-            cand = by_block_kind.get((node["block_id"], node["kind"]))
-            if cand is not None and cand.get("section_role") == node["section_role"]:
-                matched = cand
+    for idx_n, node in enumerate(new_nodes):
+        idx_o = matched_idx_by_new.get(idx_n)
+        matched = old_nodes[idx_o] if idx_o is not None else None
         if matched is not None and isinstance(matched.get("human_authored"), dict):
             preserved = dict(_default_human_authored())
             preserved.update(matched["human_authored"])
             node["human_authored"] = preserved
         merged.append(node)
 
+    unmatched_annotated: list[dict[str, Any]] = []
+    for idx_o, old_node in enumerate(old_nodes):
+        if idx_o in used_old:
+            continue
+        ha = old_node.get("human_authored")
+        if isinstance(ha, dict) and any(bool(v) for v in ha.values()):
+            unmatched_annotated.append({
+                "old_block_id": str(old_node.get("block_id") or ""),
+                "old_content_anchor": str(old_node.get("content_anchor") or ""),
+                "section_role": str(old_node.get("section_role") or ""),
+                "human_authored": ha,
+            })
+
     updated = dict(ledger)
     updated["outline"] = merged
+    if unmatched_annotated:
+        updated["unmatched_annotated_nodes"] = unmatched_annotated
+    else:
+        updated.pop("unmatched_annotated_nodes", None)
     updated["synced_at"] = _now_iso()
     return updated
 

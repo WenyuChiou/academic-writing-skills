@@ -421,15 +421,20 @@ def _evaluate_report_blocked(
 ) -> bool:
     invalid_comments = bool(item["orphan_reply_para_ids"] or item["orphan_parent_para_ids"])
     invalid_anchors = bool(item["comment_anchors"]["invalid_anchor_ids"])
+    has_tracked_revisions = bool(
+        item["tracked_changes"]
+        or item.get("rPrChange_count", 0)
+        or item.get("pPrChange_count", 0)
+    )
     if item["blocked"] or item["xml_parse_errors"] or item["missing_required_parts"]:
         return True
-    if require_clean and (item["tracked_changes"] or item["counts"]["comments"] or item["placeholders"]):
+    if require_clean and (has_tracked_revisions or item["counts"]["comments"] or item["placeholders"]):
         return True
     if require_valid_comments and invalid_comments:
         return True
     if mode == "clean-submission":
         return bool(
-            item["tracked_changes"]
+            has_tracked_revisions
             or item["counts"]["comments"]
             or item["placeholders"]
             or invalid_comments
@@ -437,7 +442,7 @@ def _evaluate_report_blocked(
         )
     if mode == "clean-labeled":
         return bool(
-            item["tracked_changes"]
+            has_tracked_revisions
             or item["placeholders"]
             or invalid_comments
             or invalid_anchors

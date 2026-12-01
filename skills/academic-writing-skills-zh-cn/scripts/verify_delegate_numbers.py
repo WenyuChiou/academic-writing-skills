@@ -1100,15 +1100,45 @@ def _extract_entity_number_bindings(
             r_ents = [e for e in seg_ents if sep_abs_e <= e[0] and e[1] <= e_idx]
             r_toks = [t for t in seg_toks if sep_abs_e <= t["start"] < e_idx]
             if l_ents and l_toks and r_ents and r_toks:
-                local_segments.append((l_ents, l_toks))
+                local_segments.append((cut_start, sep_abs_s, l_ents, l_toks))
                 cut_start = sep_abs_e
         tail_ents = [e for e in seg_ents if cut_start <= e[0] and e[1] <= e_idx]
         tail_toks = [t for t in seg_toks if cut_start <= t["start"] < e_idx]
         if tail_ents and tail_toks:
-            local_segments.append((tail_ents, tail_toks))
+            local_segments.append((cut_start, e_idx, tail_ents, tail_toks))
+
+    _resp_re = re.compile(r"\brespectively\b", re.IGNORECASE)
+    _val_sep_re = re.compile(r"\s*(?:;\s*|,\s*(?:and\s+)?|\s+and\s+)\s*", re.IGNORECASE)
+
+    def _split_value_chunks(span_start: int, span_end: int, seg_toks: list[dict[str, Any]]) -> list[list[dict[str, Any]]] | None:
+        snippet = text[span_start:span_end]
+        d_cur = 0
+        d_map = [0] * (len(snippet) + 1)
+        for ic, ch in enumerate(snippet):
+            d_map[ic] = d_cur
+            if ch in "([{":
+                d_cur += 1
+            elif ch in ")]}" and d_cur > 0:
+                d_cur -= 1
+        d_map[len(snippet)] = d_cur
+        chunks: list[list[dict[str, Any]]] = []
+        c_pos = span_start
+        for vm in _val_sep_re.finditer(snippet):
+            if d_map[vm.start()] != 0:
+                continue
+            cut_abs = span_start + vm.start()
+            next_abs = span_start + vm.end()
+            part_toks = [t for t in seg_toks if c_pos <= t["start"] < cut_abs]
+            if part_toks:
+                chunks.append(part_toks)
+                c_pos = next_abs
+        tail_part = [t for t in seg_toks if c_pos <= t["start"] < span_end]
+        if tail_part:
+            chunks.append(tail_part)
+        return chunks if chunks else None
 
     bindings: dict[str, Counter[tuple[str, str]]] = {}
-    for u_ents, u_toks in local_segments:
+    for seg_s, seg_e, u_ents, u_toks in local_segments:
         distinct_keys = list(dict.fromkeys(e[2] for e in u_ents))
         if len(distinct_keys) == 1:
             key = distinct_keys[0]
@@ -1116,6 +1146,38 @@ def _extract_entity_number_bindings(
             for t in u_toks:
                 bucket[(t["magnitude"], _eff_pol(t))] += 1
         elif len(distinct_keys) >= 2:
+            seg_str = text[seg_s:seg_e]
+            resp_m = _resp_re.search(seg_str)
+            ordered_paired = False
+            # Handle ordered "... A and B ... v1 and v2, respectively" (or trailing entity list "... v1 and v2 for A and B, respectively")
+            if resp_m is not None and len(distinct_keys) == len(u_ents):
+                resp_abs = seg_s + resp_m.start()
+                if u_ents[-1][1] <= u_toks[0]["start"]:
+                    chunks = _split_value_chunks(u_toks[0]["start"], max(u_toks[-1]["end"], resp_abs), u_toks)
+                    if chunks is not None and len(chunks) == len(distinct_keys):
+                        for ekey, c_toks in zip(distinct_keys, chunks):
+                            bucket = bindings.setdefault(ekey, Counter())
+                            for t in c_toks:
+                                bucket[(t["magnitude"], _eff_pol(t))] += 1
+                        ordered_paired = True
+                    elif len(u_toks) == len(distinct_keys):
+                        for ekey, t in zip(distinct_keys, u_toks):
+                            bindings.setdefault(ekey, Counter())[(t["magnitude"], _eff_pol(t))] += 1
+                        ordered_paired = True
+                elif u_toks[-1]["end"] <= u_ents[0][0]:
+                    chunks = _split_value_chunks(u_toks[0]["start"], u_ents[0][0], u_toks)
+                    if chunks is not None and len(chunks) == len(distinct_keys):
+                        for ekey, c_toks in zip(distinct_keys, chunks):
+                            bucket = bindings.setdefault(ekey, Counter())
+                            for t in c_toks:
+                                bucket[(t["magnitude"], _eff_pol(t))] += 1
+                        ordered_paired = True
+                    elif len(u_toks) == len(distinct_keys):
+                        for ekey, t in zip(distinct_keys, u_toks):
+                            bindings.setdefault(ekey, Counter())[(t["magnitude"], _eff_pol(t))] += 1
+                        ordered_paired = True
+            if ordered_paired:
+                continue
             # Partition at entity start boundaries only when >= 2 entities each have following tokens
             seg_pairs: list[tuple[str, list[dict[str, Any]]]] = []
             for idx_e, (es, _ee, ekey) in enumerate(u_ents):

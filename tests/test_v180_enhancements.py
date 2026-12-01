@@ -506,3 +506,159 @@ def test_opt_in_writing_ledger_and_layered_cache_invalidation(tmp_path: Path):
     ledger_obj2 = json.loads(ledger_path.read_text(encoding="utf-8"))
     _, env2 = build_scoped_context_envelope(blocks4, spine4, target_locator="2. Results", ledger_obj=ledger_obj2)
     assert env2["envelope_inputs_sha256"] != env1["envelope_inputs_sha256"]
+
+
+def test_round2_pr58_regressions(tmp_path: Path):
+    from audit_revision_triad import parse_response_document
+    from init_writing_ledger import build_outline_nodes, sync_ledger_outline
+
+    # 1) Reuse workdir with newly frozen block must FAIL closed
+    ms = tmp_path / "ms_scope.md"
+    ms.write_text(
+        "# 1. Results\n\nGroup A gained 10.0% overall.\n\nGroup B gained 20.0% overall.\n",
+        encoding="utf-8",
+    )
+    blocks_loaded, _sp = load_or_build_spine(ms)
+    blocks_s = [b for b in blocks_loaded if not b["is_heading"]]
+    b1, b2 = blocks_s[0]["id"], blocks_s[1]["id"]
+    wd = tmp_path / "scope_wd"
+    subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPTS_DIR / "run_scoped_manuscript_pass.py"),
+            "--manuscript",
+            str(ms),
+            "--target-blocks",
+            f"{b1},{b2}",
+            "--backend",
+            "envelope-only",
+            "--workdir",
+            str(wd),
+            "--json",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    stale_scope_reply = tmp_path / "stale_scope_reply.json"
+    stale_scope_reply.write_text(
+        json.dumps(
+            {
+                "revised_blocks": [
+                    {"block_id": b1, "revised_prose": "Overall, Group A gained 10.0%."},
+                    {"block_id": b2, "revised_prose": "Edits attempted on newly frozen Group B (20.0%)."},
+                ],
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    recheck = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPTS_DIR / "run_scoped_manuscript_pass.py"),
+            "--manuscript",
+            str(ms),
+            "--target-blocks",
+            f"{b1},{b2}",
+            "--frozen-blocks",
+            b2,
+            "--backend",
+            "envelope-only",
+            "--verify-reply",
+            str(stale_scope_reply),
+            "--workdir",
+            str(wd),
+            "--json",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert recheck.returncode == 1
+    assert not (wd / "revised_target_preview.md").exists()
+    rep_scope = json.loads((wd / "verification_report.json").read_text(encoding="utf-8"))
+    assert "MANIFEST_SCOPE_MISMATCH" in rep_scope["manifest_errors"]
+    assert b2 in rep_scope["manifest_check"]["frozen_block_touched"]
+
+    # 2) Ledger outline sync must not steal or duplicate notes when a paragraph is inserted before existing ones
+    old_blocks = [
+        {"id": "P001", "is_heading": False, "kind": "paragraph", "section_role": "results", "section_heading": "Results", "text": "First original finding about flow."},
+        {"id": "P002", "is_heading": False, "kind": "paragraph", "section_role": "results", "section_heading": "Results", "text": "Second original finding about storage."},
+    ]
+    outline_nodes = build_outline_nodes(old_blocks)
+    outline_nodes[0]["human_authored"] = {"function": "claim1", "claim": "Orig C1", "evidence_slots": ["Tab1"], "bridge_to": "P002"}
+    outline_nodes[1]["human_authored"] = {"function": "claim2", "claim": "Orig C2", "evidence_slots": ["Fig1"], "bridge_to": ""}
+    inserted_blocks = [
+        {"id": "P001", "is_heading": False, "kind": "paragraph", "section_role": "results", "section_heading": "Results", "text": "Brand new lead-in paragraph."},
+        {"id": "P002", "is_heading": False, "kind": "paragraph", "section_role": "results", "section_heading": "Results", "text": "First original finding about flow."},
+        {"id": "P003", "is_heading": False, "kind": "paragraph", "section_role": "results", "section_heading": "Results", "text": "Second original finding about storage."},
+    ]
+    synced = sync_ledger_outline({"outline": outline_nodes}, inserted_blocks)["outline"]
+    assert synced[0]["human_authored"]["claim"] == ""
+    assert synced[1]["human_authored"]["claim"] == "Orig C1"
+    assert synced[2]["human_authored"]["claim"] == "Orig C2"
+
+    # 3) OMML superscript vs subscript parity + 5) w:rPrChange in clean mode
+    sup_doc = _make_docx(
+        tmp_path / "sup.docx",
+        '<w:p><w:r><m:oMath><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath></w:r></w:p>',
+    )
+    sub_doc = _make_docx(
+        tmp_path / "sub.docx",
+        '<w:p><w:r><m:oMath><m:sSub><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sub><m:r><m:t>2</m:t></m:r></m:sub></m:sSub></m:oMath></w:r></w:p>',
+    )
+    assert extract_docx_accepted_report(sup_doc)["paragraphs"] == ["x^{2}"]
+    assert extract_docx_accepted_report(sub_doc)["paragraphs"] == ["x_{2}"]
+    math_diff = audit_revision_triad(clean_revision=sup_doc, track_change_final=sub_doc, stage="final")
+    assert any(f["code"] == "TRIAD_ACCEPTED_TEXT_MISMATCH" for f in math_diff["findings"])
+
+    rpr_clean = _make_docx(
+        tmp_path / "rpr_clean.docx",
+        '<w:p><w:r><w:rPr><w:rPrChange w:id="1" w:author="Ed" w:date="2026-01-01T00:00:00Z"/></w:rPr><w:t>Hello.</w:t></w:r></w:p>',
+    )
+    for mode_name in ("clean-labeled", "clean-submission"):
+        cli_rpr = subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "audit_docx_structure.py"), "--mode", mode_name, "--json", str(rpr_clean)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert cli_rpr.returncode == 2
+        assert json.loads(cli_rpr.stdout)["status"] == "BLOCKED"
+    triad_rpr = audit_revision_triad(clean_revision=rpr_clean, stage="final")
+    assert any(f["code"] == "TRIAD_CLEAN_HAS_TRACKED_CHANGES" for f in triad_rpr["findings"])
+
+    # 4) Respectively ordered trailing value list swap detection
+    b_resp = "Group A and Group B reached 12.4% and 34.8%, respectively."
+    a_swap = "Group A and Group B reached 34.8% and 12.4%, respectively."
+    a_reorder_ok = "Group B and Group A reached 34.8% and 12.4%, respectively."
+    assert verify_strict_preservation(b_resp, a_swap)["status"] == "FAIL"
+    assert any(f.get("code") == "GROUP_VALUE_SWAP" for f in verify_strict_preservation(b_resp, a_swap)["findings"])
+    assert verify_strict_preservation(b_resp, a_reorder_ok)["status"] == "PASS"
+
+    # 6) Reviewer quote only must NOT grant no_manuscript_change; flag unanswered at final stage
+    q_only = tmp_path / "quote_only_resp.md"
+    q_only.write_text("# R1-C1\n\n> No manuscript change is needed.\n", encoding="utf-8")
+    parsed_q = parse_response_document(q_only)
+    assert parsed_q["entries"][0]["no_manuscript_change"] is False
+    clean_empty_comments = _make_docx(tmp_path / "clean_no_c.docx", "<w:p><w:r><w:t>Body.</w:t></w:r></w:p>")
+    triad_q = audit_revision_triad(clean_revision=clean_empty_comments, response_doc=q_only, stage="final")
+    q_codes = {f["code"] for f in triad_q["findings"]}
+    assert "TRIAD_UNANSWERED_ENTRY" in q_codes
+    assert "TRIAD_MISSING_MARGIN_LABEL" in q_codes
+
+    # 7) Corrupt response docx must return BLOCKED cleanly in JSON CLI (exit 2)
+    corrupt_resp = tmp_path / "corrupt_resp.docx"
+    with zipfile.ZipFile(corrupt_resp, "w") as zf:
+        zf.writestr("word/document.xml", b"<w:document><broken")
+    cli_corr = subprocess.run(
+        [sys.executable, str(SCRIPTS_DIR / "audit_revision_triad.py"), "--response", str(corrupt_resp), "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert cli_corr.returncode == 2
+    assert json.loads(cli_corr.stdout)["status"] == "BLOCKED"

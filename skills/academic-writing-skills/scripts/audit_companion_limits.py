@@ -107,16 +107,169 @@ def _is_skipped_property_tag(tag: str) -> bool:
     return False
 
 
-def _collect_visible_text(node: ET.Element, parts: list[str]) -> None:
+_OMATH_TRANSPARENT_TAGS = {
+    "oMath",
+    "oMathPara",
+    "r",
+    "e",
+    "num",
+    "den",
+    "sub",
+    "sup",
+    "deg",
+    "lim",
+    "fName",
+    "mr",
+}
+_OMATH_WRAPPER_TAGS = {"acc", "bar", "groupChr", "box", "borderBox", "phant"}
+
+
+def _m_child_text(node: ET.Element, local: str, unverified_omml: set[str]) -> str:
+    child = node.find(f"./{M_PREFIX}{local}")
+    if child is None:
+        return ""
+    buf: list[str] = []
+    _collect_visible_text(child, buf, unverified_omml=unverified_omml, in_omath=True)
+    return "".join(buf)
+
+
+def _m_prop_chr(node: ET.Element, pr_local: str, chr_local: str = "chr") -> str | None:
+    pr = node.find(f"./{M_PREFIX}{pr_local}")
+    if pr is None:
+        return None
+    chr_el = pr.find(f"./{M_PREFIX}{chr_local}")
+    if chr_el is None:
+        return None
+    return chr_el.attrib.get(f"{M_PREFIX}val") or chr_el.attrib.get("val")
+
+
+def _collect_omath_node(node: ET.Element, parts: list[str], unverified_omml: set[str]) -> None:
+    local = node.tag[len(M_PREFIX):] if node.tag.startswith(M_PREFIX) else node.tag
+    if local == "t":
+        if node.text:
+            parts.append(node.text)
+        return
+    if local in _OMATH_TRANSPARENT_TAGS:
+        for child in node:
+            _collect_visible_text(child, parts, unverified_omml=unverified_omml, in_omath=True)
+        return
+    if local == "sSup":
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        sup_txt = _m_child_text(node, "sup", unverified_omml)
+        parts.append(f"{e_txt}^{{{sup_txt}}}")
+        return
+    if local == "sSub":
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        sub_txt = _m_child_text(node, "sub", unverified_omml)
+        parts.append(f"{e_txt}_{{{sub_txt}}}")
+        return
+    if local == "sSubSup":
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        sub_txt = _m_child_text(node, "sub", unverified_omml)
+        sup_txt = _m_child_text(node, "sup", unverified_omml)
+        parts.append(f"{e_txt}_{{{sub_txt}}}^{{{sup_txt}}}")
+        return
+    if local == "sPre":
+        sub_txt = _m_child_text(node, "sub", unverified_omml)
+        sup_txt = _m_child_text(node, "sup", unverified_omml)
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        parts.append(f"_{{{sub_txt}}}^{{{sup_txt}}}{e_txt}")
+        return
+    if local == "f":
+        num_txt = _m_child_text(node, "num", unverified_omml)
+        den_txt = _m_child_text(node, "den", unverified_omml)
+        parts.append(f"\\frac{{{num_txt}}}{{{den_txt}}}")
+        return
+    if local == "rad":
+        deg_txt = _m_child_text(node, "deg", unverified_omml)
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        parts.append(f"\\sqrt[{deg_txt}]{{{e_txt}}}" if deg_txt else f"\\sqrt{{{e_txt}}}")
+        return
+    if local == "func":
+        fn_txt = _m_child_text(node, "fName", unverified_omml)
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        parts.append(f"{fn_txt}({e_txt})")
+        return
+    if local == "nary":
+        op_chr = _m_prop_chr(node, "naryPr", "chr") or "∑"
+        sub_txt = _m_child_text(node, "sub", unverified_omml)
+        sup_txt = _m_child_text(node, "sup", unverified_omml)
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        parts.append(f"{op_chr}_{{{sub_txt}}}^{{{sup_txt}}}({e_txt})")
+        return
+    if local == "d":
+        beg = _m_prop_chr(node, "dPr", "begChr") or "("
+        end = _m_prop_chr(node, "dPr", "endChr") or ")"
+        sep = _m_prop_chr(node, "dPr", "sepChr") or "|"
+        elems: list[str] = []
+        for ch in node.findall(f"./{M_PREFIX}e"):
+            ebuf: list[str] = []
+            _collect_visible_text(ch, ebuf, unverified_omml=unverified_omml, in_omath=True)
+            elems.append("".join(ebuf))
+        parts.append(f"{beg}{sep.join(elems)}{end}")
+        return
+    if local == "limLow":
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        lim_txt = _m_child_text(node, "lim", unverified_omml)
+        parts.append(f"{e_txt}_{{{lim_txt}}}")
+        return
+    if local == "limUpp":
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        lim_txt = _m_child_text(node, "lim", unverified_omml)
+        parts.append(f"{e_txt}^{{{lim_txt}}}")
+        return
+    if local in _OMATH_WRAPPER_TAGS:
+        chr_val = _m_prop_chr(node, f"{local}Pr", "chr")
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        parts.append(f"\\{local}[{chr_val}]{{{e_txt}}}" if chr_val else f"\\{local}{{{e_txt}}}")
+        return
+    if local == "eqArr":
+        rows = []
+        for ch in node.findall(f"./{M_PREFIX}e"):
+            ebuf = []
+            _collect_visible_text(ch, ebuf, unverified_omml=unverified_omml, in_omath=True)
+            rows.append("".join(ebuf))
+        parts.append(f"\\eqArr({'; '.join(rows)})")
+        return
+    if local == "m":
+        mat_rows = []
+        for mr in node.findall(f"./{M_PREFIX}mr"):
+            cells = []
+            for ch in mr.findall(f"./{M_PREFIX}e"):
+                cbuf: list[str] = []
+                _collect_visible_text(ch, cbuf, unverified_omml=unverified_omml, in_omath=True)
+                cells.append("".join(cbuf))
+            mat_rows.append(" & ".join(cells))
+        parts.append(f"\\matrix({'; '.join(mat_rows)})")
+        return
+
+    unverified_omml.add(local)
+    inner: list[str] = []
+    for child in node:
+        _collect_visible_text(child, inner, unverified_omml=unverified_omml, in_omath=True)
+    parts.append(f"\\omml_{local}({''.join(inner)})")
+
+
+def _collect_visible_text(
+    node: ET.Element,
+    parts: list[str],
+    *,
+    unverified_omml: set[str] | None = None,
+    in_omath: bool = False,
+) -> None:
     if node.tag in HIDDEN_TAGS or _is_skipped_property_tag(node.tag):
         return
     if node.tag in SEP_TAGS:
         parts.append("\t" if node.tag == f"{W_PREFIX}tab" else " ")
         return
-    if node.tag in {f"{W_PREFIX}t", f"{M_PREFIX}t"} and node.text:
+    if node.tag.startswith(M_PREFIX):
+        tracker = unverified_omml if unverified_omml is not None else set()
+        _collect_omath_node(node, parts, tracker)
+        return
+    if node.tag == f"{W_PREFIX}t" and node.text:
         parts.append(node.text)
     for child in node:
-        _collect_visible_text(child, parts)
+        _collect_visible_text(child, parts, unverified_omml=unverified_omml, in_omath=in_omath)
 
 
 def _has_deleted_paragraph_mark(p_node: ET.Element) -> bool:
@@ -142,19 +295,23 @@ def _flush_pending_paragraph(pending: list[str], paragraphs: list[str]) -> None:
 
 
 def _walk_visible_paragraphs(
-    node: ET.Element, paragraphs: list[str], pending: list[str] | None = None
+    node: ET.Element,
+    paragraphs: list[str],
+    pending: list[str] | None = None,
+    *,
+    unverified_omml: set[str] | None = None,
 ) -> None:
     """Traverse Word XML top-down, pruning hidden containers and merging deleted paragraph marks."""
     if node.tag in HIDDEN_TAGS:
         return
     if pending is None:
         root_pending: list[str] = []
-        _walk_visible_paragraphs(node, paragraphs, root_pending)
+        _walk_visible_paragraphs(node, paragraphs, root_pending, unverified_omml=unverified_omml)
         _flush_pending_paragraph(root_pending, paragraphs)
         return
     if node.tag == f"{W_PREFIX}p":
         parts: list[str] = []
-        _collect_visible_text(node, parts)
+        _collect_visible_text(node, parts, unverified_omml=unverified_omml)
         pending.extend(parts)
         if not _has_deleted_paragraph_mark(node):
             _flush_pending_paragraph(pending, paragraphs)
@@ -162,11 +319,11 @@ def _walk_visible_paragraphs(
     if node.tag in {f"{W_PREFIX}body", f"{W_PREFIX}tc", f"{W_PREFIX}txbxContent"}:
         scope_pending: list[str] = []
         for child in node:
-            _walk_visible_paragraphs(child, paragraphs, scope_pending)
+            _walk_visible_paragraphs(child, paragraphs, scope_pending, unverified_omml=unverified_omml)
         _flush_pending_paragraph(scope_pending, paragraphs)
         return
     for child in node:
-        _walk_visible_paragraphs(child, paragraphs, pending)
+        _walk_visible_paragraphs(child, paragraphs, pending, unverified_omml=unverified_omml)
 
 
 def extract_docx_accepted_report(path: Path) -> dict[str, Any]:
@@ -175,8 +332,12 @@ def extract_docx_accepted_report(path: Path) -> dict[str, Any]:
         names = archive.namelist()
         root = ET.fromstring(archive.read("word/document.xml"))
     paragraphs: list[str] = []
-    _walk_visible_paragraphs(root, paragraphs)
-    unverified_parts = sorted({name for name in names if UNVERIFIED_PART_RE.match(name)})
+    unverified_omml: set[str] = set()
+    _walk_visible_paragraphs(root, paragraphs, unverified_omml=unverified_omml)
+    unverified_parts = sorted(
+        {name for name in names if UNVERIFIED_PART_RE.match(name)}
+        | {f"word/document.xml#oMath:{tag}" for tag in unverified_omml}
+    )
     return {
         "paragraphs": paragraphs,
         "covered_parts": ["word/document.xml"],
