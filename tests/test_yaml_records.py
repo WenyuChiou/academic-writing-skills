@@ -30,12 +30,19 @@ def _block_yaml_import(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(builtins, "__import__", guarded_import)
 
 
+def _configure_yaml_mode(monkeypatch: pytest.MonkeyPatch, block_yaml: bool) -> None:
+    """Either block yaml import for fallback parity or require PyYAML to be installed."""
+    if block_yaml:
+        _block_yaml_import(monkeypatch)
+    else:
+        pytest.importorskip("yaml")
+
+
 @pytest.mark.parametrize("block_yaml", [False, True], ids=["pyyaml", "stdlib_fallback"])
 def test_load_simple_yaml_records_empty_figures_populated_tables(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, block_yaml: bool
 ) -> None:
-    if block_yaml:
-        _block_yaml_import(monkeypatch)
+    _configure_yaml_mode(monkeypatch, block_yaml)
     yml = tmp_path / "figures.yml"
     yml.write_text(
         "figures: []\n"
@@ -59,8 +66,7 @@ def test_load_simple_yaml_records_empty_figures_populated_tables(
 def test_load_simple_yaml_records_populated_figures_and_tables(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, block_yaml: bool
 ) -> None:
-    if block_yaml:
-        _block_yaml_import(monkeypatch)
+    _configure_yaml_mode(monkeypatch, block_yaml)
     yml = tmp_path / "figures.yml"
     yml.write_text(
         "figures:\n"
@@ -92,17 +98,23 @@ def test_load_simple_yaml_records_populated_figures_and_tables(
 def test_load_simple_yaml_records_all_empty_lists_returns_empty(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, block_yaml: bool
 ) -> None:
-    if block_yaml:
-        _block_yaml_import(monkeypatch)
+    _configure_yaml_mode(monkeypatch, block_yaml)
     yml = tmp_path / "figures.yml"
     yml.write_text("figures: []\ntables: []\n", encoding="utf-8")
     assert bce._load_simple_yaml_records(yml) == []
 
 
-def test_load_simple_yaml_records_single_flat_dict_without_lists(tmp_path: Path) -> None:
+def test_load_simple_yaml_records_single_flat_dict_without_lists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     yml = tmp_path / "single.yml"
     yml.write_text('id: F9\ncaption: "Standalone figure"\n', encoding="utf-8")
+    pytest.importorskip("yaml")
     assert bce._load_simple_yaml_records(yml) == [{"id": "F9", "caption": "Standalone figure"}]
+
+    # The stdlib fallback only parses `- key: value` list items, so flat dicts return [].
+    _block_yaml_import(monkeypatch)
+    assert bce._load_simple_yaml_records(yml) == []
 
 
 @pytest.mark.parametrize("block_yaml", [False, True], ids=["pyyaml", "stdlib_fallback"])
@@ -130,8 +142,7 @@ def test_build_context_envelope_fuses_figures_and_tables_yaml(
     yaml_text: str,
     expected_entries: list[str],
 ) -> None:
-    if block_yaml:
-        _block_yaml_import(monkeypatch)
+    _configure_yaml_mode(monkeypatch, block_yaml)
     manuscript = tmp_path / "manuscript.md"
     manuscript.write_text(
         "# Study Title\n\n"
