@@ -15,9 +15,13 @@ from xml.etree import ElementTree as ET
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 W_PREFIX = f"{{{W_NS}}}"
+M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+M_PREFIX = f"{{{M_NS}}}"
 HIDDEN_TAGS = {f"{W_PREFIX}del", f"{W_PREFIX}moveFrom", f"{W_PREFIX}instrText"}
 SEP_TAGS = {f"{W_PREFIX}br", f"{W_PREFIX}cr", f"{W_PREFIX}tab"}
-CAPTION_RE = re.compile(r"((?:Figure|Table)\s+S?\d+)\s*[.:]\s*(.*)", re.IGNORECASE)
+UNVERIFIED_PART_RE = re.compile(r"^word/(?:footnotes|endnotes|header[^/]*|footer[^/]*)\.xml$")
+CAPTION_RE = re.compile(r"((?:Figure|Table)\s+[SR]?\d+)\s*[.:]\s*(.*)", re.IGNORECASE)
+CAPTION_PARTS_RE = re.compile(r"^(Figure|Table)\s+([SR]?)(\d+)$", re.IGNORECASE)
 BLOCK_BREAK_RE = re.compile(r"^(?:#{1,6}\s|```|---+$|\*\*\*+$)")
 MISPLACED_CURRENCY_MINUS_RE = re.compile(r"\$-(?=[0-9])")
 TEX_MISPLACED_CURRENCY_MINUS_RE = re.compile(r"\\\$-(?=(?:\\text\{)?[0-9])")
@@ -95,40 +99,267 @@ def _iter_latex_tables(text: str) -> list[tuple[str, str]]:
     return tables
 
 
-def _collect_visible_text(node: ET.Element, parts: list[str]) -> None:
-    if node.tag in HIDDEN_TAGS:
+def _is_skipped_property_tag(tag: str) -> bool:
+    if tag in {f"{W_PREFIX}pPr", f"{W_PREFIX}rPr"}:
+        return True
+    if tag.startswith(M_PREFIX) and (tag == f"{M_PREFIX}ctrlPr" or tag.endswith("Pr")):
+        return True
+    return False
+
+
+_OMATH_TRANSPARENT_TAGS = {
+    "oMath",
+    "oMathPara",
+    "r",
+    "e",
+    "num",
+    "den",
+    "sub",
+    "sup",
+    "deg",
+    "lim",
+    "fName",
+    "mr",
+}
+_OMATH_WRAPPER_TAGS = {"acc", "bar", "groupChr", "box", "borderBox", "phant"}
+
+
+def _m_child_text(node: ET.Element, local: str, unverified_omml: set[str]) -> str:
+    child = node.find(f"./{M_PREFIX}{local}")
+    if child is None:
+        return ""
+    buf: list[str] = []
+    _collect_visible_text(child, buf, unverified_omml=unverified_omml, in_omath=True)
+    return "".join(buf)
+
+
+def _m_prop_chr(node: ET.Element, pr_local: str, chr_local: str = "chr") -> str | None:
+    pr = node.find(f"./{M_PREFIX}{pr_local}")
+    if pr is None:
+        return None
+    chr_el = pr.find(f"./{M_PREFIX}{chr_local}")
+    if chr_el is None:
+        return None
+    return chr_el.attrib.get(f"{M_PREFIX}val") or chr_el.attrib.get("val")
+
+
+def _collect_omath_node(node: ET.Element, parts: list[str], unverified_omml: set[str]) -> None:
+    local = node.tag[len(M_PREFIX):] if node.tag.startswith(M_PREFIX) else node.tag
+    if local == "t":
+        if node.text:
+            parts.append(node.text)
+        return
+    if local in _OMATH_TRANSPARENT_TAGS:
+        for child in node:
+            _collect_visible_text(child, parts, unverified_omml=unverified_omml, in_omath=True)
+        return
+    if local == "sSup":
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        sup_txt = _m_child_text(node, "sup", unverified_omml)
+        parts.append(f"{e_txt}^{{{sup_txt}}}")
+        return
+    if local == "sSub":
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        sub_txt = _m_child_text(node, "sub", unverified_omml)
+        parts.append(f"{e_txt}_{{{sub_txt}}}")
+        return
+    if local == "sSubSup":
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        sub_txt = _m_child_text(node, "sub", unverified_omml)
+        sup_txt = _m_child_text(node, "sup", unverified_omml)
+        parts.append(f"{e_txt}_{{{sub_txt}}}^{{{sup_txt}}}")
+        return
+    if local == "sPre":
+        sub_txt = _m_child_text(node, "sub", unverified_omml)
+        sup_txt = _m_child_text(node, "sup", unverified_omml)
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        parts.append(f"_{{{sub_txt}}}^{{{sup_txt}}}{e_txt}")
+        return
+    if local == "f":
+        num_txt = _m_child_text(node, "num", unverified_omml)
+        den_txt = _m_child_text(node, "den", unverified_omml)
+        parts.append(f"\\frac{{{num_txt}}}{{{den_txt}}}")
+        return
+    if local == "rad":
+        deg_txt = _m_child_text(node, "deg", unverified_omml)
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        parts.append(f"\\sqrt[{deg_txt}]{{{e_txt}}}" if deg_txt else f"\\sqrt{{{e_txt}}}")
+        return
+    if local == "func":
+        fn_txt = _m_child_text(node, "fName", unverified_omml)
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        parts.append(f"{fn_txt}({e_txt})")
+        return
+    if local == "nary":
+        op_chr = _m_prop_chr(node, "naryPr", "chr") or "∑"
+        sub_txt = _m_child_text(node, "sub", unverified_omml)
+        sup_txt = _m_child_text(node, "sup", unverified_omml)
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        parts.append(f"{op_chr}_{{{sub_txt}}}^{{{sup_txt}}}({e_txt})")
+        return
+    if local == "d":
+        beg = _m_prop_chr(node, "dPr", "begChr") or "("
+        end = _m_prop_chr(node, "dPr", "endChr") or ")"
+        sep = _m_prop_chr(node, "dPr", "sepChr") or "|"
+        elems: list[str] = []
+        for ch in node.findall(f"./{M_PREFIX}e"):
+            ebuf: list[str] = []
+            _collect_visible_text(ch, ebuf, unverified_omml=unverified_omml, in_omath=True)
+            elems.append("".join(ebuf))
+        parts.append(f"{beg}{sep.join(elems)}{end}")
+        return
+    if local == "limLow":
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        lim_txt = _m_child_text(node, "lim", unverified_omml)
+        parts.append(f"{e_txt}_{{{lim_txt}}}")
+        return
+    if local == "limUpp":
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        lim_txt = _m_child_text(node, "lim", unverified_omml)
+        parts.append(f"{e_txt}^{{{lim_txt}}}")
+        return
+    if local in _OMATH_WRAPPER_TAGS:
+        chr_val = _m_prop_chr(node, f"{local}Pr", "chr")
+        e_txt = _m_child_text(node, "e", unverified_omml)
+        parts.append(f"\\{local}[{chr_val}]{{{e_txt}}}" if chr_val else f"\\{local}{{{e_txt}}}")
+        return
+    if local == "eqArr":
+        rows = []
+        for ch in node.findall(f"./{M_PREFIX}e"):
+            ebuf = []
+            _collect_visible_text(ch, ebuf, unverified_omml=unverified_omml, in_omath=True)
+            rows.append("".join(ebuf))
+        parts.append(f"\\eqArr({'; '.join(rows)})")
+        return
+    if local == "m":
+        mat_rows = []
+        for mr in node.findall(f"./{M_PREFIX}mr"):
+            cells = []
+            for ch in mr.findall(f"./{M_PREFIX}e"):
+                cbuf: list[str] = []
+                _collect_visible_text(ch, cbuf, unverified_omml=unverified_omml, in_omath=True)
+                cells.append("".join(cbuf))
+            mat_rows.append(" & ".join(cells))
+        parts.append(f"\\matrix({'; '.join(mat_rows)})")
+        return
+
+    unverified_omml.add(local)
+    inner: list[str] = []
+    for child in node:
+        _collect_visible_text(child, inner, unverified_omml=unverified_omml, in_omath=True)
+    parts.append(f"\\omml_{local}({''.join(inner)})")
+
+
+def _collect_visible_text(
+    node: ET.Element,
+    parts: list[str],
+    *,
+    unverified_omml: set[str] | None = None,
+    in_omath: bool = False,
+) -> None:
+    if node.tag in HIDDEN_TAGS or _is_skipped_property_tag(node.tag):
         return
     if node.tag in SEP_TAGS:
         parts.append("\t" if node.tag == f"{W_PREFIX}tab" else " ")
         return
+    if node.tag.startswith(M_PREFIX):
+        tracker = unverified_omml if unverified_omml is not None else set()
+        _collect_omath_node(node, parts, tracker)
+        return
     if node.tag == f"{W_PREFIX}t" and node.text:
         parts.append(node.text)
     for child in node:
-        _collect_visible_text(child, parts)
+        _collect_visible_text(child, parts, unverified_omml=unverified_omml, in_omath=in_omath)
 
 
-def _walk_visible_paragraphs(node: ET.Element, paragraphs: list[str]) -> None:
-    """Traverse Word XML top-down, pruning hidden revision containers before inspecting paragraphs."""
-    if node.tag in HIDDEN_TAGS:
+def _has_deleted_paragraph_mark(p_node: ET.Element) -> bool:
+    p_pr = p_node.find(f"./{W_PREFIX}pPr")
+    if p_pr is None:
+        return False
+    r_pr = p_pr.find(f"./{W_PREFIX}rPr")
+    if r_pr is None:
+        return False
+    return (
+        r_pr.find(f"./{W_PREFIX}del") is not None
+        or r_pr.find(f"./{W_PREFIX}moveFrom") is not None
+    )
+
+
+def _flush_pending_paragraph(pending: list[str], paragraphs: list[str]) -> None:
+    if not pending:
+        return
+    line = re.sub(r"[ \t]+", " ", "".join(pending)).strip()
+    pending.clear()
+    if line:
+        paragraphs.append(line)
+
+
+def _is_deleted_table_row(node: ET.Element) -> bool:
+    if node.tag != f"{W_PREFIX}tr":
+        return False
+    tr_pr = node.find(f"./{W_PREFIX}trPr")
+    if tr_pr is None:
+        return False
+    return (
+        tr_pr.find(f"./{W_PREFIX}del") is not None
+        or tr_pr.find(f"./{W_PREFIX}moveFrom") is not None
+    )
+
+
+def _walk_visible_paragraphs(
+    node: ET.Element,
+    paragraphs: list[str],
+    pending: list[str] | None = None,
+    *,
+    unverified_omml: set[str] | None = None,
+) -> None:
+    """Traverse Word XML top-down, pruning hidden containers and merging deleted paragraph marks."""
+    if node.tag in HIDDEN_TAGS or _is_deleted_table_row(node):
+        return
+    if pending is None:
+        root_pending: list[str] = []
+        _walk_visible_paragraphs(node, paragraphs, root_pending, unverified_omml=unverified_omml)
+        _flush_pending_paragraph(root_pending, paragraphs)
         return
     if node.tag == f"{W_PREFIX}p":
         parts: list[str] = []
-        _collect_visible_text(node, parts)
-        line = re.sub(r"[ \t]+", " ", "".join(parts)).strip()
-        if line:
-            paragraphs.append(line)
+        _collect_visible_text(node, parts, unverified_omml=unverified_omml)
+        pending.extend(parts)
+        if not _has_deleted_paragraph_mark(node):
+            _flush_pending_paragraph(pending, paragraphs)
+        return
+    if node.tag in {f"{W_PREFIX}body", f"{W_PREFIX}tc", f"{W_PREFIX}txbxContent"}:
+        scope_pending: list[str] = []
+        for child in node:
+            _walk_visible_paragraphs(child, paragraphs, scope_pending, unverified_omml=unverified_omml)
+        _flush_pending_paragraph(scope_pending, paragraphs)
         return
     for child in node:
-        _walk_visible_paragraphs(child, paragraphs)
+        _walk_visible_paragraphs(child, paragraphs, pending, unverified_omml=unverified_omml)
+
+
+def extract_docx_accepted_report(path: Path) -> dict[str, Any]:
+    """Read accepted visible paragraphs from word/document.xml and report unverified package parts."""
+    with zipfile.ZipFile(path, "r") as archive:
+        names = archive.namelist()
+        root = ET.fromstring(archive.read("word/document.xml"))
+    paragraphs: list[str] = []
+    unverified_omml: set[str] = set()
+    _walk_visible_paragraphs(root, paragraphs, unverified_omml=unverified_omml)
+    unverified_parts = sorted(
+        {name for name in names if UNVERIFIED_PART_RE.match(name)}
+        | {f"word/document.xml#oMath:{tag}" for tag in unverified_omml}
+    )
+    return {
+        "paragraphs": paragraphs,
+        "covered_parts": ["word/document.xml"],
+        "unverified_parts": unverified_parts,
+    }
 
 
 def _extract_docx_paragraphs(path: Path) -> list[str]:
     """Read accepted visible paragraphs from a Word .docx package, skipping w:del/w:moveFrom/w:instrText."""
-    with zipfile.ZipFile(path, "r") as archive:
-        root = ET.fromstring(archive.read("word/document.xml"))
-    paragraphs: list[str] = []
-    _walk_visible_paragraphs(root, paragraphs)
-    return paragraphs
+    return extract_docx_accepted_report(path)["paragraphs"]
 
 
 def read_raw_lines(path: Path) -> list[str]:
@@ -182,10 +413,25 @@ def check_abstract(path: Path, max_words: int = 250) -> list[dict[str, Any]]:
     return []
 
 
-def _extract_tex_captions(path: Path) -> dict[str, str]:
+def _parse_caption_label(raw_label: str) -> tuple[str, str, str, int]:
+    cleaned = re.sub(r"\s+", " ", raw_label).strip()
+    match = CAPTION_PARTS_RE.match(cleaned)
+    if not match:
+        normalized = cleaned.title()
+        kind = "table" if normalized.lower().startswith("table") else "figure"
+        return normalized, kind, "main", 0
+    kind = match.group(1).lower()
+    prefix = match.group(2).upper()
+    index = int(match.group(3))
+    group = prefix if prefix else "main"
+    label = f"{kind.title()} {prefix}{index}"
+    return label, kind, group, index
+
+
+def _extract_tex_caption_occurrences(path: Path) -> list[dict[str, Any]]:
     text = _strip_latex_comments(path.read_text(encoding="utf-8"))
     counters = {"figure": 0, "table": 0}
-    captions: dict[str, str] = {}
+    occurrences: list[dict[str, Any]] = []
     for match in LATEX_FLOAT_ENV_RE.finditer(text):
         env = match.group(1).lower()
         kind = "figure" if env.startswith("figure") else "table"
@@ -204,42 +450,65 @@ def _extract_tex_captions(path: Path) -> dict[str, str]:
         counters[kind] += 1
         cap_match = CAPTION_RE.match(raw_cap)
         if cap_match:
-            label = cap_match.group(1).title()
+            label, parsed_kind, group, index = _parse_caption_label(cap_match.group(1))
             cap_text = re.sub(r"\s+", " ", cap_match.group(2)).strip()
         else:
             label = f"{kind.title()} {counters[kind]}"
+            parsed_kind, group, index = kind, "main", counters[kind]
             cap_text = raw_cap
-        captions[label] = cap_text
-    return captions
+        line_no = text[:match.start()].count("\n") + 1
+        occurrences.append({
+            "label": label,
+            "kind": parsed_kind,
+            "group": group,
+            "index": index,
+            "text": cap_text,
+            "line_or_para": line_no,
+        })
+    return occurrences
 
 
 def _normalize_md_caption_line(line: str) -> str:
     """Strip blockquote '>' prefixes and bold/italic emphasis wrappers around Figure/Table labels."""
     cleaned = re.sub(r"^(?:>\s*)+", "", line).strip()
     return re.sub(
-        r"^(?:\*\*|__|[*_])*\s*((?:Figure|Table)\s+S?\d+)\s*(?:([.:])\s*(?:\*\*|__|[*_])*|(?:\*\*|__|[*_])+\s*([.:])\s*)",
+        r"^(?:\*\*|__|[*_])*\s*((?:Figure|Table)\s+[SR]?\d+)\s*(?:([.:])\s*(?:\*\*|__|[*_])*|(?:\*\*|__|[*_])+\s*([.:])\s*)",
         lambda m: f"{m.group(1)}{m.group(2) or m.group(3)} ",
         cleaned,
         flags=re.IGNORECASE,
     )
 
 
-def _extract_captions(path: Path) -> dict[str, str]:
-    """Collect complete multi-line Figure/Table captions until a blank line or block boundary (plus LaTeX \\caption{})."""
+def extract_caption_occurrences(path: Path) -> list[dict[str, Any]]:
+    """Collect ordered Figure/Table caption occurrences with kind, group, index, text, and line/paragraph locator."""
     if path.suffix.lower() == ".tex":
-        return _extract_tex_captions(path)
-    captions: dict[str, str] = {}
+        return _extract_tex_caption_occurrences(path)
+    is_docx = path.suffix.lower() == ".docx"
+    occurrences: list[dict[str, Any]] = []
     current_label: str | None = None
+    current_pos = 0
     chunks: list[str] = []
+    para_counter = 0
 
     def flush() -> None:
-        nonlocal current_label, chunks
+        nonlocal current_label, current_pos, chunks
         if current_label is not None:
-            captions[current_label] = re.sub(r"\s+", " ", " ".join(chunks)).strip()
+            label, kind, group, index = _parse_caption_label(current_label)
+            occurrences.append({
+                "label": label,
+                "kind": kind,
+                "group": group,
+                "index": index,
+                "text": re.sub(r"\s+", " ", " ".join(chunks)).strip(),
+                "line_or_para": current_pos,
+            })
         current_label = None
+        current_pos = 0
         chunks = []
 
-    for line in read_raw_lines(path):
+    for line_no, line in enumerate(read_raw_lines(path), start=1):
+        if is_docx and line:
+            para_counter += 1
         stripped = _normalize_md_caption_line(line)
         if not stripped or BLOCK_BREAK_RE.match(stripped):
             flush()
@@ -247,13 +516,68 @@ def _extract_captions(path: Path) -> dict[str, str]:
         match = CAPTION_RE.match(stripped)
         if match:
             flush()
-            current_label = match.group(1).title()
+            current_label = match.group(1)
+            current_pos = para_counter if is_docx else line_no
             if match.group(2).strip():
                 chunks.append(match.group(2).strip())
         elif current_label is not None:
             chunks.append(stripped)
     flush()
-    return captions
+    return occurrences
+
+
+def _extract_captions(path: Path) -> dict[str, str]:
+    """Collect complete multi-line Figure/Table captions until a blank line or block boundary (plus LaTeX \\caption{})."""
+    return {occ["label"]: occ["text"] for occ in extract_caption_occurrences(path)}
+
+
+extract_captions = _extract_captions
+
+
+def check_caption_duplicates_and_order(occurrences: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Flag duplicate Figure/Table labels (including S/R prefixes) and out-of-order sequences."""
+    findings: list[dict[str, Any]] = []
+    seen_keys: dict[tuple[str, str, int], int] = {}
+    last_by_seq: dict[tuple[str, str], tuple[int, str, int]] = {}
+    for occ in occurrences:
+        key = (occ["kind"], occ["group"], occ["index"])
+        seq_key = (occ["kind"], occ["group"])
+        pos = occ["line_or_para"]
+        if key in seen_keys:
+            findings.append({
+                "code": "COMP003",
+                "issue": "duplicate_caption",
+                "label": occ["label"],
+                "kind": occ["kind"],
+                "group": occ["group"],
+                "index": occ["index"],
+                "line_or_para": pos,
+                "first_line_or_para": seen_keys[key],
+                "message": f"duplicate caption {occ['label']} at {pos} (first seen at {seen_keys[key]})",
+            })
+            continue
+        seen_keys[key] = pos
+        if seq_key in last_by_seq:
+            last_idx, last_label, last_pos = last_by_seq[seq_key]
+            if occ["index"] < last_idx:
+                findings.append({
+                    "code": "COMP003",
+                    "issue": "out_of_order_caption",
+                    "label": occ["label"],
+                    "kind": occ["kind"],
+                    "group": occ["group"],
+                    "index": occ["index"],
+                    "previous_label": last_label,
+                    "previous_index": last_idx,
+                    "line_or_para": pos,
+                    "message": (
+                        f"out-of-order caption {occ['label']} at {pos} "
+                        f"(appears after {last_label} at {last_pos})"
+                    ),
+                })
+                continue
+        last_by_seq[seq_key] = (occ["index"], occ["label"], pos)
+    return findings
 
 
 def check_caption_sync(manuscript: Path, captions: Path) -> list[dict[str, Any]]:
@@ -582,6 +906,7 @@ def main() -> int:
     parser.add_argument("--tex", type=Path, action="append", default=[])
     parser.add_argument("--bib", type=Path, action="append", default=[])
     parser.add_argument("--docx-tables", type=Path, action="append", default=[])
+    parser.add_argument("--caption-order", type=Path, action="append", default=[])
     parser.add_argument("--max-highlight-chars", type=int, default=85)
     parser.add_argument("--max-abstract-words", type=int, default=250)
     parser.add_argument("--scale-items", type=int)
@@ -609,6 +934,8 @@ def main() -> int:
         findings.extend(check_latex_citations(args.tex, args.bib))
     for docx_path in args.docx_tables:
         findings.extend(check_docx_tables(docx_path))
+    for cap_path in args.caption_order:
+        findings.extend(check_caption_duplicates_and_order(extract_caption_occurrences(cap_path)))
     if args.scale_items and args.band is not None:
         findings.extend(check_discrete_band(args.scale_items, args.band))
 

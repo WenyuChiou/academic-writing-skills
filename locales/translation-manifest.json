@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "source_revision": "3bb7c4557d95353190f0293303fbe25e65974987",
+  "source_revision": "1077a61452232af0e9b22041b980da4d9073dd53",
   "locales": [
     "zh-TW",
     "zh-CN"
   ],
-  "review_state": "v1.7.0 scoped context envelope, Agent A -> Agent B runner/verifier, PROSE018, and two-stage evidence-value salience synced across EN, zh-TW, and zh-CN; verified by check_localizations and pytest",
+  "review_state": "v1.8.0 multi-block prepare->verify, fail-closed OOXML/triad checker, calibrated PROSE019/PROSE020 diagnostics, opt-in writing ledger, and advisor-overlay separation synced across EN, zh-TW, and zh-CN; verified by check_localizations and pytest",
   "method": "Antigravity draft; parent located repairs; OpenCC tw2s with bounded locale glossary; not semantic approval",
   "translations": [
     {
@@ -19,8 +19,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/banned_words.md",
       "target": "skills/academic-writing-skills-zh-tw/references/banned_words.md",
-      "source_sha256": "a56b4e008f897eecdbefff482e77b7b30d14c962db1237c3f06e92eee8616b98",
-      "target_sha256": "2eea55d60ef18f07e890c8a3769c3ff8f00494b30420f1f942f469cf2f1839c5"
+      "source_sha256": "676263a28dc422519ff034dfdaaedaf1e95447e1f48c4cf53dd3d5561484069c",
+      "target_sha256": "a0472dc10c77c9a6236bb283774d41af842782821cb3af11ebfc1e97ade9dcaa"
     },
     {
       "locale": "zh-TW",
@@ -103,8 +103,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/professor-teaching-cases.md",
       "target": "skills/academic-writing-skills-zh-tw/references/professor-teaching-cases.md",
-      "source_sha256": "b351b3aa56466636f2bd3ca417292035f93eecc2762311c0d5d086c7efa696f7",
-      "target_sha256": "1a86aa728b68f44a5087cbba13bd05f48ca6840d7fa51e48fbab2bcaf766edcd"
+      "source_sha256": "b0e5303cb1254358ee802254c99278191684abce00799a20edc4d3a48d3cec63",
+      "target_sha256": "bd3a5e4595f88f27e11d1fba275c9d4910996a6e118a8d851b40c8b5e2ab9cbb"
     },
     {
       "locale": "zh-TW",
@@ -131,8 +131,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/reviewer-response-workflow.md",
       "target": "skills/academic-writing-skills-zh-tw/references/reviewer-response-workflow.md",
-      "source_sha256": "79f389bf52fbc3972f8392f40e2e4a4d0d208dd9d0bb9429e477e5e5fb1b1587",
-      "target_sha256": "bdb1b6b7f1f86613114a289aac6d476d795960d0b79558305c73b4c39ec1dc68"
+      "source_sha256": "553696d0da9e5af6dea5b7e4aa8c5689343d6876f9c5280702a2844f53663534",
+      "target_sha256": "c3d1d427043c0070a681e3c4c1efa71bc0fd3bebae7619fa24820a5abf123120"
     },
     {
       "locale": "zh-TW",
@@ -243,8 +243,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/banned_words.md",
       "target": "skills/academic-writing-skills-zh-cn/references/banned_words.md",
-      "source_sha256": "a56b4e008f897eecdbefff482e77b7b30d14c962db1237c3f06e92eee8616b98",
-      "target_sha256": "34886e9b1aeb4ea6cdb7e04c2953d45e83d0e90c51fe63ca195270b9d6c03988"
+      "source_sha256": "676263a28dc422519ff034dfdaaedaf1e95447e1f48c4cf53dd3d5561484069c",
+      "target_sha256": "11e34c83bfcfbfa50101ff7f71e6322ce00a19416c3974688146e15a99511636"
     },
     {
       "locale": "zh-CN",
@@ -327,8 +327,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/professor-teaching-cases.md",
       "target": "skills/academic-writing-skills-zh-cn/references/professor-teaching-cases.md",
-      "source_sha256": "b351b3aa56466636f2bd3ca417292035f93eecc2762311c0d5d086c7efa696f7",
-      "target_sha256": "1de4d17aa186a1ec4b0219f8fbf73d6ec034b51c1009d0faeb2737c9f6b6d20c"
+      "source_sha256": "b0e5303cb1254358ee802254c99278191684abce00799a20edc4d3a48d3cec63",
+      "target_sha256": "d254b762af95bd468fa5a0ad1e7421543d30429e40b24b4fe1bbb84a51ffa57a"
     },
     {
       "locale": "zh-CN",
@@ -355,8 +355,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/reviewer-response-workflow.md",
       "target": "skills/academic-writing-skills-zh-cn/references/reviewer-response-workflow.md",
-      "source_sha256": "79f389bf52fbc3972f8392f40e2e4a4d0d208dd9d0bb9429e477e5e5fb1b1587",
-      "target_sha256": "987fc8934e3cfcf44c50fed70ce9977c2a223cc771f7c0a37c7af1029e887384"
+      "source_sha256": "553696d0da9e5af6dea5b7e4aa8c5689343d6876f9c5280702a2844f53663534",
+      "target_sha256": "07b089e0978514b26bea5dce631ab414ef0cdcf648491f590a7767663d89511f"
     },
     {
       "locale": "zh-CN",

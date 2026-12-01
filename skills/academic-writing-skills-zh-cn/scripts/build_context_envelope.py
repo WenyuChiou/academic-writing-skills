@@ -24,6 +24,16 @@ from typing import Any
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
+TOOL_VERSION = "1.8.0"
+
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+try:
+    from audit_prose_patterns import split_sentences_unified as _split_sentences_unified
+except ImportError:
+    _split_sentences_unified = None
+
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 
@@ -312,21 +322,96 @@ def estimate_tokens(text: str) -> int:
     return math.ceil(len(text.encode("utf-8")) / 3.0)
 
 
+_FALLBACK_SENTENCE_STARTER_WORDS = {
+    "a", "across", "additionally", "after", "all", "alternatively", "although",
+    "among", "an", "another", "appendix", "as", "based", "because", "before",
+    "between", "beyond", "both", "building", "by", "chapter", "conclusion",
+    "consequently", "conversely", "discussion", "during", "each", "either",
+    "equation", "equations", "even", "every", "few", "figure", "figures",
+    "finally", "first", "for", "from", "furthermore", "given", "he", "hence",
+    "here", "however", "if", "importantly", "in", "into", "it", "its", "many",
+    "meanwhile", "methods", "moreover", "most", "neither", "next", "no", "none",
+    "notably", "now", "of", "on", "one", "only", "or", "other", "our", "overall",
+    "results", "second", "section", "sections", "several", "she", "similarly",
+    "since", "some", "specifically", "subsequently", "such", "table", "tables",
+    "taken", "that", "the", "their", "then", "there", "therefore", "these",
+    "they", "third", "this", "those", "though", "three", "through", "thus", "to",
+    "two", "under", "unless", "unlike", "until", "we", "when", "where",
+    "whereas", "while", "with", "within", "without", "yet",
+}
+
+
+def compute_block_sha256(text: str) -> str:
+    """Return full UTF-8 SHA-256 hex digest of a block's exact text."""
+    return sha256(text.encode("utf-8")).hexdigest()
+
+
+def compute_content_anchor(text: str) -> str:
+    """Return a deterministic 16-hex content anchor from normalized opening text."""
+    norm = re.sub(r"\s+", " ", text).strip()
+    return sha256(norm[:160].encode("utf-8")).hexdigest()[:16]
+
+
 def split_sentences(text: str) -> list[str]:
-    """Split academic prose into sentences without breaking common abbreviations."""
+    """Split academic prose into sentences using unified abbreviation-aware rules."""
+    if _split_sentences_unified is not None:
+        return _split_sentences_unified(text)
     flattened = re.sub(r"\s+", " ", text).strip()
     if not flattened:
         return []
     protected = flattened
-    for pattern in ABBREV_PATTERNS:
+    for pattern in (r"\be\.g\.", r"\bi\.e\.", r"\bvs\.", r"\bcf\."):
         protected = re.sub(
             pattern,
-            lambda m: m.group(0).replace(".", "<DOT>"),
+            lambda match: match.group(0).replace(".", "<DOT>"),
             protected,
             flags=re.IGNORECASE,
         )
-    parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9(\[\"“'-])", protected) if p.strip()]
-    return [p.replace("<DOT>", ".") for p in parts]
+    protected = re.sub(r"\b(?:Dr|Mr|Ms)\.", lambda match: match.group(0).replace(".", "<DOT>"), protected)
+
+    def _protect_st(match: re.Match[str]) -> str:
+        nxt = match.group(1)
+        if nxt and nxt.casefold() in _FALLBACK_SENTENCE_STARTER_WORDS:
+            return match.group(0)
+        return "St<DOT>" + match.group(0)[3:]
+
+    protected = re.sub(r"\bSt\.(?=\s+([A-Za-z]+))", _protect_st, protected)
+    protected = re.sub(r"\bSt\.(?!\s+[A-Z])", "St<DOT>", protected)
+    protected = re.sub(
+        r"\b(?:Secs?|Tabs?|Figs?|Eqs?|Ch|Refs?|Vol)\.(?=\s*(?:S?\d|\(|\[|[IVXLCDM]+\b|[A-Z](?![a-z])|[a-z]))",
+        lambda match: match.group(0).replace(".", "<DOT>"),
+        protected,
+    )
+    protected = re.sub(r"\bvol\.(?=\s*\d)", lambda match: match.group(0).replace(".", "<DOT>"), protected)
+    protected = re.sub(
+        r"\bNos?\.(?=\s*(?:\d|\(|\[|S\d|[A-Z]\d|[ivxlcdm]+\b))",
+        lambda match: match.group(0).replace(".", "<DOT>"),
+        protected,
+    )
+    protected = re.sub(
+        r"\b[Pp]p?\.(?=\s*(?:\d|\(|\[|S\d|[A-Z]\d|[ivxlcdm]+\b))",
+        lambda match: match.group(0).replace(".", "<DOT>"),
+        protected,
+    )
+
+    def _protect_et_al(match: re.Match[str]) -> str:
+        after = match.group(1)
+        if after and after[0].isupper():
+            return match.group(0)
+        return match.group(0).replace(".", "<DOT>")
+
+    protected = re.sub(r"\bet\s+al\.(?:\s+([A-Za-z]+))?", _protect_et_al, protected, flags=re.IGNORECASE)
+
+    def _protect_country_abbr(match: re.Match[str]) -> str:
+        abbr = match.group(1)
+        nxt = match.group(2)
+        if nxt and nxt[0].isupper() and nxt.casefold() in _FALLBACK_SENTENCE_STARTER_WORDS:
+            return abbr[:-1].replace(".", "<DOT>") + "." + match.group(0)[len(abbr):]
+        return abbr.replace(".", "<DOT>") + match.group(0)[len(abbr):]
+
+    protected = re.sub(r"\b(U\.(?:S\.(?:A\.)?|K\.))(?:\s+([A-Za-z]+))?", _protect_country_abbr, protected)
+    items = [item.strip() for item in re.split(r"(?<=[.!?])\s+", protected) if item.strip()]
+    return [item.replace("<DOT>", ".") for item in items]
 
 
 def _local_tag(tag: str) -> str:
@@ -4180,22 +4265,193 @@ def _boundary_excerpt(block: dict[str, Any], keep_end: bool, compact: bool) -> s
     return ("... " + " ".join(sents[-2:])) if keep_end else (" ".join(sents[:2]) + " ...")
 
 
+def resolve_block_selectors(blocks: list[dict[str, Any]], selectors: list[str]) -> list[int]:
+    """Resolve one or more block IDs, ranges, or heading locators into sorted unique block indices."""
+    resolved: list[int] = []
+    seen: set[int] = set()
+    for raw_sel in selectors:
+        sel = str(raw_sel).strip()
+        if not sel:
+            continue
+        for idx in locate_target_blocks(blocks, sel):
+            if idx not in seen:
+                seen.add(idx)
+                resolved.append(idx)
+    if not resolved:
+        raise ValueError(f"No blocks matched selectors: {selectors!r}")
+    resolved.sort()
+    return resolved
+
+
+def _discover_ledger_path(manuscript_path: Path, ledger_path: Path | None = None) -> Path | None:
+    """Resolve explicit --ledger path or read-only auto-discover .writing/<stem>.ledger.json if present."""
+    if ledger_path is not None:
+        if not ledger_path.is_file():
+            raise FileNotFoundError(f"Ledger file not found: {ledger_path}")
+        return ledger_path
+    auto_ledger = manuscript_path.parent / ".writing" / f"{manuscript_path.stem}.ledger.json"
+    return auto_ledger if auto_ledger.is_file() else None
+
+
+def _load_ledger_object(ledger_path: Path | None) -> dict[str, Any] | None:
+    if ledger_path is None:
+        return None
+    obj = json.loads(ledger_path.read_text(encoding="utf-8"))
+    if not isinstance(obj, dict):
+        raise ValueError(f"Ledger file must contain a JSON object: {ledger_path}")
+    return obj
+
+
+_RUNTIME_STYLE_REGISTRY: dict[int, tuple[dict[str, Any] | None, dict[str, Any] | None, Path | None]] = {}
+
+
+def _register_runtime_style_context(
+    spine: dict[str, Any],
+    style_profile: dict[str, Any] | None,
+    ledger_obj: dict[str, Any] | None,
+    ledger_path: Path | None,
+) -> None:
+    if len(_RUNTIME_STYLE_REGISTRY) >= 64:
+        _RUNTIME_STYLE_REGISTRY.clear()
+    _RUNTIME_STYLE_REGISTRY[id(spine)] = (style_profile, ledger_obj, ledger_path)
+
+
+def _extract_active_style_hints(
+    style_profile: dict[str, Any] | None,
+    ledger_obj: dict[str, Any] | None,
+    target_roles: list[str],
+) -> list[str]:
+    hints: list[str] = []
+    sp = style_profile if isinstance(style_profile, dict) else {}
+    if sp:
+        lv = str(sp.get("language_variant") or "").strip()
+        if lv:
+            hints.append(f"Language variant: {lv}")
+        cap_parts: list[str] = []
+        for k in ("max_inline_interval_brackets", "max_paragraph_decimals", "max_decimals_per_100_words"):
+            if sp.get(k) is not None:
+                cap_parts.append(f"{k}={sp[k]}")
+        if cap_parts:
+            hints.append("Style profile caps: " + ", ".join(cap_parts))
+        disc = _as_str_list(sp.get("discouraged_phrases"))[:6]
+        if disc:
+            hints.append("Discouraged phrases: " + "; ".join(disc))
+        comp = _as_str_list(sp.get("preferred_open_compounds"))[:6]
+        if comp:
+            hints.append("Preferred open compounds: " + "; ".join(comp))
+
+    lg = ledger_obj if isinstance(ledger_obj, dict) else {}
+    if lg:
+        caps = lg.get("active_style_caps")
+        if isinstance(caps, dict) and caps:
+            cap_str = ", ".join(f"{k}={v}" for k, v in sorted(caps.items()) if v is not None)
+            if cap_str:
+                hints.append(f"Ledger style caps: {cap_str}")
+        norm_roles = {r.strip().casefold() for r in target_roles if r and r.strip()}
+        for rule in (lg.get("learned_anti_regression_rules") or []):
+            if not isinstance(rule, dict):
+                continue
+            if not rule.get("active", True) or rule.get("superseded_by"):
+                continue
+            scope_roles = [str(r).strip().casefold() for r in (rule.get("scope_roles") or []) if str(r).strip()]
+            if scope_roles and norm_roles and not (set(scope_roles) & norm_roles):
+                continue
+            rid = str(rule.get("id") or "RULE").strip()
+            rkind = str(rule.get("kind") or "anti_regression").strip()
+            rsev = str(rule.get("severity") or "advisory").strip()
+            rtext = re.sub(r"\s+", " ", str(rule.get("text") or rule.get("rule") or "")).strip()
+            if rtext:
+                hints.append(f"[{rid}:{rkind}/{rsev}] {rtext}")
+    return hints
+
+
+def _compute_envelope_inputs_sha256(
+    spine_inputs_sha256: str,
+    style_profile: dict[str, Any] | None,
+    ledger_obj: dict[str, Any] | None,
+    target_key: str,
+    frozen_ids: list[str],
+    mode: str,
+) -> str:
+    active_rules_payload = {
+        "style_profile": style_profile or {},
+        "active_style_caps": (ledger_obj or {}).get("active_style_caps") or {},
+        "active_rules": [
+            {
+                "id": r.get("id"),
+                "text": r.get("text") or r.get("rule"),
+                "scope_roles": sorted(str(x) for x in (r.get("scope_roles") or [])),
+                "kind": r.get("kind"),
+                "severity": r.get("severity"),
+            }
+            for r in ((ledger_obj or {}).get("learned_anti_regression_rules") or [])
+            if isinstance(r, dict) and r.get("active", True) and not r.get("superseded_by")
+        ],
+    }
+    payload = {
+        "spine_inputs_sha256": spine_inputs_sha256,
+        "canonical_style_ledger": active_rules_payload,
+        "target": target_key,
+        "frozen_blocks": sorted(frozen_ids),
+        "mode": mode,
+        "tool_version": TOOL_VERSION,
+    }
+    return sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
 def build_scoped_context_envelope(
     blocks: list[dict[str, Any]],
     spine: dict[str, Any],
-    target_locator: str,
+    target_locator: str | None = None,
     task_instruction: str = "Revise or check ONLY the authorized target unit in alignment with the spine and evidence-salience contract.",
     mode: str = "revise",
     max_tokens: int = 4500,
+    target_blocks: list[str] | None = None,
+    frozen_blocks: list[str] | None = None,
+    ledger_obj: dict[str, Any] | None = None,
+    style_profile: dict[str, Any] | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Build a bounded <= max_tokens context envelope for Agent A -> Agent B handoff."""
     if max_tokens <= 0:
         raise ValueError("max_tokens must be > 0")
-    target_indices = locate_target_blocks(blocks, target_locator)
-    first_idx, last_idx = target_indices[0], target_indices[-1]
-    prev_neighbors = [blocks[j] for j in range(max(0, first_idx - 2), first_idx) if blocks[j]["kind"] != "table"]
-    next_neighbors = [blocks[j] for j in range(last_idx + 1, min(len(blocks), last_idx + 3)) if blocks[j]["kind"] != "table"]
-    target_blocks = [blocks[j] for j in target_indices]
+    if target_locator is None and not target_blocks:
+        raise ValueError("Either target_locator or target_blocks is required")
+
+    reg_style, reg_ledger, reg_ledger_path = _RUNTIME_STYLE_REGISTRY.get(id(spine), (None, None, None))
+    eff_style_profile = style_profile if style_profile is not None else reg_style
+    eff_ledger_obj = ledger_obj if ledger_obj is not None else reg_ledger
+
+    is_explicit_multiblock = bool(target_blocks)
+    if target_blocks:
+        target_indices = resolve_block_selectors(blocks, target_blocks)
+    else:
+        target_indices = locate_target_blocks(blocks, str(target_locator))
+
+    frozen_indices_list = resolve_block_selectors(blocks, frozen_blocks) if frozen_blocks else []
+    frozen_index_set = set(frozen_indices_list)
+
+    combined_indices = sorted(set(target_indices) | frozen_index_set)
+    target_index_set = set(combined_indices)
+
+    is_contiguous = combined_indices == list(range(combined_indices[0], combined_indices[-1] + 1))
+    if is_contiguous:
+        first_idx, last_idx = combined_indices[0], combined_indices[-1]
+        prev_neighbors = [blocks[j] for j in range(max(0, first_idx - 2), first_idx) if blocks[j]["kind"] != "table"]
+        next_neighbors = [blocks[j] for j in range(last_idx + 1, min(len(blocks), last_idx + 3)) if blocks[j]["kind"] != "table"]
+    else:
+        prev_idx_list: list[int] = []
+        next_idx_list: list[int] = []
+        for idx_t in combined_indices:
+            if idx_t - 1 >= 0 and (idx_t - 1) not in target_index_set and blocks[idx_t - 1]["kind"] != "table":
+                if (idx_t - 1) not in prev_idx_list:
+                    prev_idx_list.append(idx_t - 1)
+            if idx_t + 1 < len(blocks) and (idx_t + 1) not in target_index_set and blocks[idx_t + 1]["kind"] != "table":
+                if (idx_t + 1) not in next_idx_list:
+                    next_idx_list.append(idx_t + 1)
+        prev_neighbors = [blocks[j] for j in prev_idx_list[:4]]
+        next_neighbors = [blocks[j] for j in next_idx_list[:4]]
+
+    target_block_objs = [blocks[j] for j in combined_indices]
 
     sec_role_by_id = {
         str(s.get("id")): str(s.get("role"))
@@ -4204,12 +4460,12 @@ def build_scoped_context_envelope(
     }
     non_heading_roles = [
         str(b.get("section_role"))
-        for b in target_blocks
+        for b in target_block_objs
         if not b.get("is_heading") and isinstance(b.get("section_role"), str) and b.get("section_role")
     ]
     heading_roles = [
         sec_role_by_id[str(b["id"])]
-        for b in target_blocks
+        for b in target_block_objs
         if b.get("is_heading") and str(b.get("id")) in sec_role_by_id
     ]
     target_role = next(
@@ -4227,10 +4483,10 @@ def build_scoped_context_envelope(
         not non_heading_roles and "other" in heading_roles
     )
 
-    downstream_deps = compute_downstream_dependencies(blocks, target_indices)
-    relevant_displays = select_relevant_displays(blocks, target_blocks, spine)
+    downstream_deps = compute_downstream_dependencies(blocks, combined_indices)
+    relevant_displays = select_relevant_displays(blocks, target_block_objs, spine)
 
-    target_text = " ".join(b["text"] for b in target_blocks)
+    target_text = " ".join(b["text"] for b in target_block_objs)
     cited_supp_ids = {
         m.group(2).upper()
         for m in DISPLAY_REF_RE.finditer(target_text)
@@ -4248,8 +4504,32 @@ def build_scoped_context_envelope(
     )
     nonclaims = list(spine.get("inference_boundaries_and_nonclaims", []))
     acronyms = dict(spine.get("defined_acronyms", {}))
+    active_style_hints = _extract_active_style_hints(eff_style_profile, eff_ledger_obj, target_roles)
 
-    has_target_prose = any(not b["is_heading"] and b.get("kind") != "table" for b in target_blocks)
+    has_target_prose = any(not b["is_heading"] and b.get("kind") != "table" for b in target_block_objs)
+
+    prose_indices = [
+        j for j in combined_indices
+        if not blocks[j]["is_heading"] and blocks[j].get("kind") != "table"
+    ]
+    manifest_indices = (
+        combined_indices
+        if is_explicit_multiblock
+        else (prose_indices if prose_indices else [j for j in combined_indices if not blocks[j]["is_heading"]])
+    )
+    for fj in frozen_indices_list:
+        if fj not in manifest_indices:
+            manifest_indices.append(fj)
+    manifest_indices = sorted(dict.fromkeys(manifest_indices))
+    block_manifest = [
+        {
+            "block_id": blocks[j]["id"],
+            "mode": "frozen" if j in frozen_index_set else "mutable",
+            "before_sha256": compute_block_sha256(blocks[j]["text"]),
+            "content_anchor": compute_content_anchor(blocks[j]["text"]),
+        }
+        for j in manifest_indices
+    ]
 
     def render(
         m_limit: int,
@@ -4265,6 +4545,7 @@ def build_scoped_context_envelope(
         display_row_cap: int | None = None,
         supp_char_cap: int | None = None,
         display_char_cap: int | None = None,
+        include_style_hints: bool = True,
     ) -> str:
         lines: list[str] = [
             "=== SCOPED MANUSCRIPT CONTEXT ENVELOPE (manuscript_architecture_spine.v2) ===",
@@ -4358,12 +4639,16 @@ def build_scoped_context_envelope(
             lines.append(f"  [FOLLOWING {b['id']}] {_boundary_excerpt(b, keep_end=False, compact=compact_neighbors)}")
 
         lines.append("\n9. AUTHORIZED TARGET UNIT (ONLY REVISE / AUDIT THIS UNIT):")
-        for b in target_blocks:
-            if has_target_prose and b.get("kind") == "table":
+        for idx_pos, b in zip(combined_indices, target_block_objs):
+            if idx_pos in frozen_index_set:
+                lines.append(f"  [{b['id']}] [FROZEN — DO NOT MODIFY] {b['text']}")
+            elif has_target_prose and b.get("kind") == "table":
                 t_ref = b.get("display_key") or b["id"]
                 lines.append(
                     f"  [{b['id']}] (Embedded {t_ref} — authoritative table rows provided in Section 5 above; keep table cells in display and revise prose only)"
                 )
+            elif is_explicit_multiblock or frozen_index_set:
+                lines.append(f"  [{b['id']}] [MUTABLE] {b['text']}")
             else:
                 lines.append(f"  [{b['id']}] {b['text']}")
 
@@ -4383,6 +4668,10 @@ def build_scoped_context_envelope(
                 "(B) default to plain relational prose and quote exact numbers/CIs ONLY when calibrating headline magnitude, shifting interval verdicts (e.g., CIs crossing zero), or anchoring subgroup exceptions. "
                 "Record omitted draft numbers in `declared_omitted_to_display` and Section 7 hits in `cross_section_sync_alerts`."
             )
+        if include_style_hints and active_style_hints:
+            lines.append("  - Active Style & Anti-Regression Hints (lowest-priority advisory):")
+            for hint in active_style_hints[:8]:
+                lines.append(f"    * {hint}")
         lines.append("\n11. TASK INSTRUCTION:\n" + task_instruction.strip())
         return "\n".join(lines) + "\n"
 
@@ -4395,25 +4684,63 @@ def build_scoped_context_envelope(
         (1, 1, 0, 0, 6, True, 2, True, True, True),
     ]
     envelope_text = ""
-    for params in trim_schedule:
-        envelope_text = render(*params)
+    include_hints_final = bool(active_style_hints)
+    tier0 = trim_schedule[0]
+    if active_style_hints:
+        envelope_text = render(*tier0, include_style_hints=True)
         if estimate_tokens(envelope_text) <= max_tokens:
-            break
+            include_hints_final = True
+        else:
+            include_hints_final = False
+            envelope_text = render(*tier0, include_style_hints=False)
+    else:
+        include_hints_final = False
+        envelope_text = render(*tier0, include_style_hints=False)
+
     if estimate_tokens(envelope_text) > max_tokens:
+        include_hints_final = False
+        for params in trim_schedule[1:]:
+            envelope_text = render(*params, include_style_hints=False)
+            if estimate_tokens(envelope_text) <= max_tokens:
+                break
+    if estimate_tokens(envelope_text) > max_tokens:
+        include_hints_final = False
         for row_cap, char_cap in ((25, 4500), (15, 2700), (10, 1800), (6, 1080), (3, 540), (2, 260)):
             envelope_text = render(
                 1, 1, 0, 0, 6, True, 2, True, True, True,
                 display_row_cap=row_cap,
                 supp_char_cap=row_cap * 120,
                 display_char_cap=char_cap,
+                include_style_hints=False,
             )
             if estimate_tokens(envelope_text) <= max_tokens:
                 break
 
+    eff_target_key = target_locator if target_locator is not None else ",".join(target_blocks or [])
+    spine_inputs_sha = str(spine.get("spine_inputs_sha256") or spine.get("inputs_sha256") or spine.get("source_sha256") or "")
+    frozen_ids = [entry["block_id"] for entry in block_manifest if entry["mode"] == "frozen"]
+    envelope_inputs_sha = _compute_envelope_inputs_sha256(
+        spine_inputs_sha256=spine_inputs_sha,
+        style_profile=eff_style_profile,
+        ledger_obj=eff_ledger_obj,
+        target_key=eff_target_key,
+        frozen_ids=frozen_ids,
+        mode=mode,
+    )
+
     meta = {
         "source_sha256": spine["source_sha256"],
-        "target_locator": target_locator,
-        "target_block_ids": [b["id"] for b in target_blocks],
+        "spine_inputs_sha256": spine_inputs_sha,
+        "envelope_inputs_sha256": envelope_inputs_sha,
+        "tool_version": TOOL_VERSION,
+        "target_locator": eff_target_key,
+        "target_block_ids": [b["id"] for b in target_block_objs],
+        "mutable_block_ids": [entry["block_id"] for entry in block_manifest if entry["mode"] == "mutable"],
+        "frozen_block_ids": frozen_ids,
+        "block_manifest": block_manifest,
+        "ledger_path": str(reg_ledger_path) if reg_ledger_path is not None else None,
+        "active_style_hints_included": include_hints_final,
+        "active_style_hints": active_style_hints,
         "target_role": target_role,
         "target_roles": target_roles,
         "has_unresolved_section_role": has_unresolved_section_role,
@@ -4434,6 +4761,7 @@ def _compute_inputs_sha256(
     state_path: Path | None,
     paper_dir: Path | None,
 ) -> str:
+    """Compute structural spine_inputs_sha256 (ignores mutable pass_history and style-only updates)."""
     hasher = sha256()
     hasher.update(f"manuscript:{manuscript_digest}\n".encode("utf-8"))
     for cpath in sorted((companion_paths or []), key=lambda p: str(p)):
@@ -4441,7 +4769,14 @@ def _compute_inputs_sha256(
             c_sha = load_manuscript_blocks(cpath)[1] if cpath.suffix.lower() == ".tex" else sha256(cpath.read_bytes()).hexdigest()
             hasher.update(f"companion:{cpath.name}:{c_sha}\n".encode("utf-8"))
     if state_path and state_path.is_file():
-        hasher.update(f"state:{sha256(state_path.read_bytes()).hexdigest()}\n".encode("utf-8"))
+        st_obj = json.loads(state_path.read_text(encoding="utf-8"))
+        structural_state = {
+            "semantic_locks": st_obj.get("semantic_locks") or [],
+            "terminology": st_obj.get("terminology") or [],
+            "facts": st_obj.get("facts") or [],
+        }
+        st_sha = sha256(json.dumps(structural_state, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+        hasher.update(f"state_structural:{st_sha}\n".encode("utf-8"))
     if paper_dir and paper_dir.is_dir():
         for fname in ("claims.yml", "figures.yml"):
             fpath = paper_dir / fname
@@ -4456,15 +4791,21 @@ def load_or_build_spine(
     state_path: Path | None = None,
     paper_dir: Path | None = None,
     cache_file: Path | None = None,
+    ledger_path: Path | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     if companion_paths:
         for cpath in companion_paths:
             if not cpath.is_file():
                 raise FileNotFoundError(f"Companion file not found: {cpath}")
+    state_obj: dict[str, Any] | None = None
     if state_path is not None:
         if not state_path.is_file():
             raise FileNotFoundError(f"State file not found: {state_path}")
-        validate_state_object(json.loads(state_path.read_text(encoding="utf-8")), state_path)
+        state_obj = validate_state_object(json.loads(state_path.read_text(encoding="utf-8")), state_path)
+    eff_ledger_path = _discover_ledger_path(manuscript_path, ledger_path)
+    ledger_obj = _load_ledger_object(eff_ledger_path)
+    style_profile = state_obj.get("style_profile") if isinstance(state_obj, dict) else None
+
     if paper_dir is not None:
         if not paper_dir.is_dir():
             raise FileNotFoundError(f"Paper memory directory not found: {paper_dir}")
@@ -4478,13 +4819,15 @@ def load_or_build_spine(
     if cache_file and cache_file.is_file():
         try:
             cached = json.loads(cache_file.read_text(encoding="utf-8"))
+            cached_digest = cached.get("spine_inputs_sha256") or cached.get("inputs_sha256")
             if (
                 isinstance(cached, dict)
                 and cached.get("source_sha256") == digest
-                and cached.get("inputs_sha256") == inputs_digest
+                and cached_digest == inputs_digest
                 and cached.get("schema") == "manuscript_architecture_spine.v2"
             ):
                 annotate_manuscript_blocks(blocks)
+                _register_runtime_style_context(cached, style_profile, ledger_obj, eff_ledger_path)
                 return blocks, cached
         except (OSError, json.JSONDecodeError):
             pass
@@ -4498,9 +4841,11 @@ def load_or_build_spine(
         paper_dir=eff_paper_dir,
     )
     spine["inputs_sha256"] = inputs_digest
+    spine["spine_inputs_sha256"] = inputs_digest
     if cache_file:
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         cache_file.write_text(json.dumps(spine, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _register_runtime_style_context(spine, style_profile, ledger_obj, eff_ledger_path)
     return blocks, spine
 
 
@@ -4512,10 +4857,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manuscript", type=Path, help="Path to .docx, .tex, or .md manuscript")
     parser.add_argument("--target", default=None, help="Target section heading substring or block ID/range (e.g., '4.2' or 'P050..P055')")
+    parser.add_argument("--target-blocks", default=None, help="Comma-separated block IDs or selectors (e.g., 'P002,P004')")
+    parser.add_argument("--frozen-blocks", default=None, help="Comma-separated frozen block IDs or selectors (read-only)")
     parser.add_argument("--task", default="Revise or check ONLY the authorized target unit in alignment with the spine and evidence-salience contract.")
     parser.add_argument("--mode", choices=("plan", "draft", "revise", "proofread", "review"), default="revise")
     parser.add_argument("--companion", type=Path, nargs="*", default=[], help="Optional companion CSV/TSV/SM/Highlights files")
     parser.add_argument("--state", type=Path, default=None, help="Optional manuscript_state.json")
+    parser.add_argument("--ledger", type=Path, default=None, help="Optional .writing/<stem>.ledger.json (read-only)")
     parser.add_argument("--paper-dir", type=Path, default=None, help="Optional .paper/ directory (read-only)")
     parser.add_argument("--cache-file", type=Path, default=None, help="Optional spine cache JSON path")
     parser.add_argument("--max-tokens", type=int, default=4500, help="Hard token ceiling (default: 4500)")
@@ -4526,14 +4874,17 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if isinstance(args.max_tokens, bool) or args.max_tokens <= 0:
             raise ValueError("max_tokens must be > 0")
+        target_block_list = [s.strip() for s in args.target_blocks.split(",") if s.strip()] if args.target_blocks else None
+        frozen_block_list = [s.strip() for s in args.frozen_blocks.split(",") if s.strip()] if args.frozen_blocks else None
         blocks, spine = load_or_build_spine(
             args.manuscript,
             companion_paths=args.companion,
             state_path=args.state,
             paper_dir=args.paper_dir,
             cache_file=args.cache_file,
+            ledger_path=args.ledger,
         )
-        if args.target is None:
+        if args.target is None and not target_block_list:
             core_spine = {k: v for k, v in spine.items() if k != "display_inventory"}
             core_bytes = len(json.dumps(core_spine, ensure_ascii=False).encode("utf-8"))
             full_bytes = len(json.dumps(spine, ensure_ascii=False).encode("utf-8"))
@@ -4541,6 +4892,7 @@ def main(argv: list[str] | None = None) -> int:
                 "status": "PASS",
                 "file": args.manuscript.name,
                 "sha256": spine["source_sha256"],
+                "spine_inputs_sha256": spine.get("spine_inputs_sha256", spine.get("inputs_sha256")),
                 "title": spine["title"],
                 "total_blocks": spine["total_blocks"],
                 "total_words": spine["total_words"],
@@ -4570,6 +4922,8 @@ def main(argv: list[str] | None = None) -> int:
             task_instruction=args.task,
             mode=args.mode,
             max_tokens=args.max_tokens,
+            target_blocks=target_block_list,
+            frozen_blocks=frozen_block_list,
         )
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)

@@ -949,6 +949,346 @@ def extract_numeric_tokens(text: str) -> list[dict[str, Any]]:
     return tokens
 
 
+_LABELED_GROUP_ENTITY_RE = re.compile(
+    r"\b(?:Group|Groups|Cohort|Condition|Arm|Model|Scenario|Cluster|Tier|Wave|Phase|Stage"
+    r"|Experiment|Exp\.?|Study|Sample|Subgroup|Class|Type|Variant|System|Agent|Method"
+    r"|Panel|Track|Site|Team|Set|Treatment|Control|Intervention|Baseline|Placebo)\s+"
+    r"(?:[A-Z0-9][A-Za-z0-9._-]*|[IVXLCDM]+)\b"
+    r"|\b(?:RQ|SQ|H)\s*\d+[A-Za-z]?\b",
+)
+_GROUP_MODIFIER_PREFIX_RE = re.compile(
+    r"\b([A-Za-z][A-Za-z0-9._-]{1,})\s+(group|cohort|condition|arm|subgroup|cluster|sample)\b",
+    re.IGNORECASE,
+)
+_GROUP_MODIFIER_EXCLUDED = {
+    "the", "a", "an", "this", "that", "these", "those", "each", "every", "both", "all",
+    "any", "no", "one", "two", "three", "four", "five", "other", "another", "same",
+    "first", "second", "third", "final", "our", "their", "its", "your", "my",
+    "per", "for", "in", "of", "with", "between", "among", "within", "across",
+    "overall", "total", "entire", "whole", "full", "main", "primary", "subsequent",
+}
+_HYPHENATED_ENTITY_RE = re.compile(r"\b[A-Z][A-Za-z0-9.]*(?:-[A-Za-z0-9.]+)+\b")
+_CAP_ENTITY_PHRASE_RE = re.compile(r"\b[A-Z][A-Za-z0-9]{1,}(?:\s+[A-Z][A-Za-z0-9]{1,}){0,2}\b")
+_GROUP_ENTITY_STOPWORDS = {
+    "the", "and", "for", "with", "from", "into", "across", "between", "among", "within",
+    "under", "over", "while", "whereas", "although", "though", "however", "moreover",
+    "furthermore", "additionally", "meanwhile", "overall", "total", "mean", "median",
+    "both", "each", "all", "some", "most", "many", "few", "several", "these", "those",
+    "this", "that", "here", "there", "then", "when", "where", "since", "during",
+    "after", "before", "relative", "compared", "unlike", "despite", "given", "using",
+    "following", "table", "tables", "figure", "figures", "fig", "figs", "section",
+    "sections", "sec", "secs", "equation", "equations", "eq", "eqs", "appendix",
+    "supplement", "supplementary", "note", "notes", "panel", "panels", "results",
+    "methods", "discussion", "introduction", "abstract", "conclusion", "conclusions",
+    "limitations", "data", "analysis", "respondents", "participants", "households",
+    "individuals", "subjects", "patients", "observations", "cases", "items", "scores",
+    "score", "values", "value", "percent", "percentage", "confidence", "interval",
+    "intervals", "credible", "standard", "deviation", "error", "ci", "cis", "cri",
+    "cris", "hdi", "hdis", "sd", "se", "iqr", "mae", "rmse", "mse", "aic", "bic",
+    "or", "hr", "rr", "irr", "df", "r2", "anova", "ols", "sem", "usa", "us", "uk",
+    "january", "february", "march", "april", "may", "june", "july", "august",
+    "september", "october", "november", "december", "in", "on", "at", "by", "to", "of",
+    "as", "if", "it", "they", "we", "our", "their", "its", "not", "no", "yes",
+}
+
+
+def _extract_group_entities(text: str) -> list[tuple[int, int, str]]:
+    """Extract non-overlapping named group/entity mentions with canonical keys."""
+    candidates: list[tuple[int, int, str, int]] = []
+    for m in _LABELED_GROUP_ENTITY_RE.finditer(text):
+        key = re.sub(r"\s+", " ", m.group(0).strip()).casefold()
+        candidates.append((m.start(), m.end(), key, 3))
+    for m in _GROUP_MODIFIER_PREFIX_RE.finditer(text):
+        mod = m.group(1).strip()
+        if mod.casefold() in _GROUP_MODIFIER_EXCLUDED:
+            continue
+        key = re.sub(r"\s+", " ", m.group(0).strip()).casefold()
+        candidates.append((m.start(), m.end(), key, 3))
+    for m in MODEL_SIZE_TOKEN_RE.finditer(text):
+        candidates.append((m.start(), m.end(), m.group(0).casefold(), 2))
+    for m in _HYPHENATED_ENTITY_RE.finditer(text):
+        key = m.group(0).casefold()
+        if key not in _GROUP_ENTITY_STOPWORDS:
+            candidates.append((m.start(), m.end(), key, 2))
+    for m in _CAP_ENTITY_PHRASE_RE.finditer(text):
+        raw_phrase = m.group(0).strip()
+        words = [w.casefold() for w in raw_phrase.split()]
+        if all(w in _GROUP_ENTITY_STOPWORDS for w in words):
+            continue
+        if len(words) == 1 and words[0] in _GROUP_ENTITY_STOPWORDS:
+            continue
+        # Trim leading stopword (e.g., "In Alpha" -> skip leading "In")
+        start = m.start()
+        trimmed = raw_phrase
+        while words and words[0] in _GROUP_ENTITY_STOPWORDS:
+            first_len = len(trimmed.split(None, 1)[0])
+            start += first_len
+            rest = trimmed[first_len:]
+            ws_len = len(rest) - len(rest.lstrip())
+            start += ws_len
+            trimmed = rest.lstrip()
+            words = [w.casefold() for w in trimmed.split()]
+        if not trimmed or len(trimmed) < 2:
+            continue
+        key = re.sub(r"\s+", " ", trimmed).casefold()
+        if key not in _GROUP_ENTITY_STOPWORDS:
+            candidates.append((start, m.end(), key, 1))
+
+    # Keep highest priority then longest span without overlaps
+    candidates.sort(key=lambda item: (-item[3], -(item[1] - item[0]), item[0]))
+    accepted: list[tuple[int, int, str]] = []
+    for start, end, key, _ in candidates:
+        if any(not (end <= a_s or start >= a_e) for a_s, a_e, _ in accepted):
+            continue
+        accepted.append((start, end, key))
+    accepted.sort(key=lambda item: item[0])
+    return accepted
+
+
+def _extract_entity_number_bindings(
+    text: str,
+    toks: list[dict[str, Any]],
+) -> dict[str, Counter[tuple[str, str]]]:
+    """Bind extracted numeric tokens to local governing named group/entity mentions."""
+    if not text or not toks:
+        return {}
+    entities = _extract_group_entities(text)
+    if not entities:
+        return {}
+
+    def _eff_pol(tok: dict[str, Any]) -> str:
+        if tok["sign"] == "-" or tok["polarity"] == "negative":
+            return "negative"
+        if tok["sign"] == "+" or tok["polarity"] == "positive":
+            return "positive"
+        return "neutral"
+
+    cleaned = _strip_non_data_tokens(text)
+    spans = _subclause_spans(_build_clause_split_basis(text, cleaned))
+
+    # Collect local attribution segments (subclauses split further at peer separators / attribution markers)
+    local_segments: list[tuple[list[tuple[int, int, str]], list[dict[str, Any]]]] = []
+    peer_sep_re = re.compile(r"\s*(?:;\s*|,\s*(?:and\s+)?|\s+and\s+|\s+(?:vs\.?|versus|compared\s+(?:with|to)|relative\s+to)\s+)", re.IGNORECASE)
+
+    for s_idx, e_idx in spans:
+        seg_ents = [e for e in entities if s_idx <= e[0] and e[1] <= e_idx]
+        seg_toks = [t for t in toks if s_idx <= t["start"] < e_idx]
+        if not seg_ents or not seg_toks:
+            continue
+        sub_text = text[s_idx:e_idx]
+        # Only split on top-level separators (depth 0) where both sides carry an entity and a token
+        depth = 0
+        depths = [0] * (len(sub_text) + 1)
+        for idx_c, ch in enumerate(sub_text):
+            depths[idx_c] = depth
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}" and depth > 0:
+                depth -= 1
+        depths[len(sub_text)] = depth
+
+        cut_start = s_idx
+        for sm in peer_sep_re.finditer(sub_text):
+            if depths[sm.start()] != 0:
+                continue
+            sep_abs_s = s_idx + sm.start()
+            sep_abs_e = s_idx + sm.end()
+            if sep_abs_s <= cut_start:
+                continue
+            l_ents = [e for e in seg_ents if cut_start <= e[0] and e[1] <= sep_abs_s]
+            l_toks = [t for t in seg_toks if cut_start <= t["start"] < sep_abs_s]
+            r_ents = [e for e in seg_ents if sep_abs_e <= e[0] and e[1] <= e_idx]
+            r_toks = [t for t in seg_toks if sep_abs_e <= t["start"] < e_idx]
+            if l_ents and l_toks and r_ents and r_toks:
+                local_segments.append((cut_start, sep_abs_s, l_ents, l_toks))
+                cut_start = sep_abs_e
+        tail_ents = [e for e in seg_ents if cut_start <= e[0] and e[1] <= e_idx]
+        tail_toks = [t for t in seg_toks if cut_start <= t["start"] < e_idx]
+        if tail_ents and tail_toks:
+            local_segments.append((cut_start, e_idx, tail_ents, tail_toks))
+
+    _resp_re = re.compile(r"\brespectively\b", re.IGNORECASE)
+    _val_sep_re = re.compile(r"\s*(?:;\s*|,\s*(?:and\s+)?|\s+and\s+)\s*", re.IGNORECASE)
+
+    def _split_value_chunks(span_start: int, span_end: int, seg_toks: list[dict[str, Any]]) -> list[list[dict[str, Any]]] | None:
+        snippet = text[span_start:span_end]
+        d_cur = 0
+        d_map = [0] * (len(snippet) + 1)
+        for ic, ch in enumerate(snippet):
+            d_map[ic] = d_cur
+            if ch in "([{":
+                d_cur += 1
+            elif ch in ")]}" and d_cur > 0:
+                d_cur -= 1
+        d_map[len(snippet)] = d_cur
+        chunks: list[list[dict[str, Any]]] = []
+        c_pos = span_start
+        for vm in _val_sep_re.finditer(snippet):
+            if d_map[vm.start()] != 0:
+                continue
+            cut_abs = span_start + vm.start()
+            next_abs = span_start + vm.end()
+            part_toks = [t for t in seg_toks if c_pos <= t["start"] < cut_abs]
+            if part_toks:
+                chunks.append(part_toks)
+                c_pos = next_abs
+        tail_part = [t for t in seg_toks if c_pos <= t["start"] < span_end]
+        if tail_part:
+            chunks.append(tail_part)
+        return chunks if chunks else None
+
+    bindings: dict[str, Counter[tuple[str, str]]] = {}
+    for seg_s, seg_e, u_ents, u_toks in local_segments:
+        distinct_keys = list(dict.fromkeys(e[2] for e in u_ents))
+        if len(distinct_keys) == 1:
+            key = distinct_keys[0]
+            bucket = bindings.setdefault(key, Counter())
+            for t in u_toks:
+                bucket[(t["magnitude"], _eff_pol(t))] += 1
+        elif len(distinct_keys) >= 2:
+            seg_str = text[seg_s:seg_e]
+            resp_m = _resp_re.search(seg_str)
+            ordered_paired = False
+            # Handle ordered "... A and B ... v1 and v2, respectively" (or trailing entity list "... v1 and v2 for A and B, respectively")
+            if resp_m is not None and len(distinct_keys) == len(u_ents):
+                resp_abs = seg_s + resp_m.start()
+                if u_ents[-1][1] <= u_toks[0]["start"]:
+                    chunks = _split_value_chunks(u_toks[0]["start"], max(u_toks[-1]["end"], resp_abs), u_toks)
+                    if chunks is not None and len(chunks) == len(distinct_keys):
+                        for ekey, c_toks in zip(distinct_keys, chunks):
+                            bucket = bindings.setdefault(ekey, Counter())
+                            for t in c_toks:
+                                bucket[(t["magnitude"], _eff_pol(t))] += 1
+                        ordered_paired = True
+                    elif len(u_toks) == len(distinct_keys):
+                        for ekey, t in zip(distinct_keys, u_toks):
+                            bindings.setdefault(ekey, Counter())[(t["magnitude"], _eff_pol(t))] += 1
+                        ordered_paired = True
+                elif u_toks[-1]["end"] <= u_ents[0][0]:
+                    chunks = _split_value_chunks(u_toks[0]["start"], u_ents[0][0], u_toks)
+                    if chunks is not None and len(chunks) == len(distinct_keys):
+                        for ekey, c_toks in zip(distinct_keys, chunks):
+                            bucket = bindings.setdefault(ekey, Counter())
+                            for t in c_toks:
+                                bucket[(t["magnitude"], _eff_pol(t))] += 1
+                        ordered_paired = True
+                    elif len(u_toks) == len(distinct_keys):
+                        for ekey, t in zip(distinct_keys, u_toks):
+                            bindings.setdefault(ekey, Counter())[(t["magnitude"], _eff_pol(t))] += 1
+                        ordered_paired = True
+            if ordered_paired:
+                continue
+            # Partition at entity start boundaries only when >= 2 entities each have following tokens
+            seg_pairs: list[tuple[str, list[dict[str, Any]]]] = []
+            for idx_e, (es, _ee, ekey) in enumerate(u_ents):
+                next_es = u_ents[idx_e + 1][0] if idx_e + 1 < len(u_ents) else max(t["end"] for t in u_toks) + 1
+                sub_toks = [t for t in u_toks if es <= t["start"] < next_es]
+                if sub_toks:
+                    seg_pairs.append((ekey, sub_toks))
+            if len({k for k, _ in seg_pairs}) >= 2:
+                for ekey, sub_toks in seg_pairs:
+                    bucket = bindings.setdefault(ekey, Counter())
+                    for t in sub_toks:
+                        bucket[(t["magnitude"], _eff_pol(t))] += 1
+    return bindings
+
+
+def _detect_group_value_swaps(
+    before_text: str,
+    after_text: str,
+    before_toks: list[dict[str, Any]],
+    after_toks: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Detect swapped numeric bindings across two or more named groups/entities."""
+    b_bindings = _extract_entity_number_bindings(before_text, before_toks)
+    a_bindings = _extract_entity_number_bindings(after_text, after_toks)
+    shared = sorted(set(b_bindings) & set(a_bindings))
+    if len(shared) < 2:
+        return []
+
+    lost: dict[str, Counter[tuple[str, str]]] = {}
+    gained: dict[str, Counter[tuple[str, str]]] = {}
+    for ent in shared:
+        l_cnt = b_bindings[ent] - a_bindings[ent]
+        g_cnt = a_bindings[ent] - b_bindings[ent]
+        if l_cnt and g_cnt:
+            lost[ent] = l_cnt
+            gained[ent] = g_cnt
+
+    candidates = sorted(lost.keys())
+    if len(candidates) < 2:
+        return []
+
+    swaps: list[dict[str, Any]] = []
+    paired_entities: set[str] = set()
+    for i, e1 in enumerate(candidates):
+        for e2 in candidates[i + 1:]:
+            v1_pool = list((lost[e1] & gained[e2]).elements())
+            v2_pool = list((lost[e2] & gained[e1]).elements())
+            if not v1_pool or not v2_pool:
+                continue
+            v1 = v1_pool[0]
+            v2 = next((v for v in v2_pool if v != v1), None)
+            if v2 is not None:
+                paired_entities.update((e1, e2))
+                swaps.append(
+                    {
+                        "code": "GROUP_VALUE_SWAP",
+                        "entities": [e1, e2],
+                        "swapped_values": [v1[0], v2[0]],
+                        "detail": (
+                            f"Numeric values swapped between {e1!r} ({v1[0]} -> {v2[0]}) "
+                            f"and {e2!r} ({v2[0]} -> {v1[0]})."
+                        ),
+                    }
+                )
+
+    # Also detect 3+-entity cyclic swaps if no pairwise swap covered those entities
+    remaining = [e for e in candidates if e not in paired_entities]
+    if len(remaining) >= 3:
+        adj: dict[str, list[tuple[str, tuple[str, str]]]] = {e: [] for e in remaining}
+        for e1 in remaining:
+            for e2 in remaining:
+                if e1 == e2:
+                    continue
+                common = lost[e1] & gained[e2]
+                if common:
+                    adj[e1].append((e2, next(iter(common.elements()))))
+
+        visited: set[str] = set()
+
+        def _find_cycle(start: str, cur: str, path: list[tuple[str, str, tuple[str, str]]]) -> list[tuple[str, str, tuple[str, str]]] | None:
+            for nxt, val in adj[cur]:
+                edge = (cur, nxt, val)
+                if nxt == start and len(path) >= 2:
+                    cyc = path + [edge]
+                    if len({v for _, _, v in cyc}) >= 2:
+                        return cyc
+                elif nxt not in visited and len(path) < 6:
+                    visited.add(nxt)
+                    found = _find_cycle(start, nxt, path + [edge])
+                    if found:
+                        return found
+                    visited.remove(nxt)
+            return None
+
+        for s_ent in remaining:
+            visited = {s_ent}
+            cyc = _find_cycle(s_ent, s_ent, [])
+            if cyc:
+                swaps.append(
+                    {
+                        "code": "GROUP_VALUE_SWAP",
+                        "entities": [e for e, _, _ in cyc],
+                        "swapped_values": [v[0] for _, _, v in cyc],
+                        "detail": "Cyclic swap of numeric bindings across entities: "
+                        + ", ".join(f"{e1!r}->{e2!r}({v[0]})" for e1, e2, v in cyc),
+                    }
+                )
+                break
+    return swaps
+
+
 def verify_strict_preservation(
     before_text: str,
     after_text: str,
@@ -1186,6 +1526,7 @@ def verify_strict_preservation(
         ci_added = sorted((a_ci_counts - b_ci_counts).elements()) or sorted(set(a_ci_counts) - set(b_ci_counts))
         missing.extend(ci_missing)
         added.extend(ci_added)
+    group_swaps = _detect_group_value_swaps(before_text, after_text, before_toks, after_toks)
     meta_leaks = [m.group(0) for m in META_LEAKAGE_RE.finditer(after_text)]
 
     findings: list[dict[str, Any]] = []
@@ -1195,6 +1536,7 @@ def verify_strict_preservation(
         findings.append({"code": "NUM_MISSING_IN_STRICT_MODE", "tokens": missing})
     if added:
         findings.append({"code": "NUM_ADDED_IN_STRICT_MODE", "tokens": added})
+    findings.extend(group_swaps)
     if meta_leaks:
         findings.append({"code": "META_COMMENTARY_LEAKAGE", "matches": meta_leaks})
 

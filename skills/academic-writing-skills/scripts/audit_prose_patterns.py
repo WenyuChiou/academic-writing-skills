@@ -7,6 +7,7 @@ import argparse
 import json
 import math
 import re
+import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
@@ -31,10 +32,50 @@ DEFAULT_STOCK_PHRASES = {
     "in the realm of",
     "a myriad of",
     "delve into",
+    "obvious",
+    "obviously",
 }
 DEICTIC_OPENINGS = {"this", "these", "those", "such"}
 SHORT_TRANSITION_OPENINGS = {
     "additionally", "furthermore", "however", "moreover", "overall", "therefore",
+}
+TRANSITION_CRUTCH_OPENINGS = SHORT_TRANSITION_OPENINGS | {
+    "thus", "hence", "meanwhile", "conversely", "similarly",
+    "alternatively", "specifically", "notably", "importantly",
+}
+MULTIWORD_TRANSITION_RE = re.compile(
+    r"^\s*(?:taken\s+together|in\s+addition|by\s+contrast|in\s+contrast|building\s+on|beyond\s+[^,]{1,80},)\b",
+    re.IGNORECASE,
+)
+BY_VING_WE_RE = re.compile(
+    r"^\s*by\s+[a-z]+ing\b[^.!?]{0,80},\s*we\b",
+    re.IGNORECASE,
+)
+BLOCK_PREFIX_RE = re.compile(r"^\s*\[([A-Za-z]+\d+)\]\s*")
+NUMERIC_BRACKET_CITE_RE = re.compile(r"\[\s*\d+(?:\s*[,–—-]\s*\d+)*\s*\]")
+PAREN_STAT_RE = re.compile(
+    r"\(\s*(?:p\s*[<>=]\s*0?\.\d+|95%\s*CI\b[^)]*|n\s*=\s*[\d,]+[^)]*)\s*\)",
+    re.IGNORECASE,
+)
+CJK_CHAR_RE = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
+ASCII_WORD_RE = re.compile(r"[A-Za-z]+")
+PROSE_WORD_RE = re.compile(r"[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*")
+_SENTENCE_STARTER_WORDS = {
+    "a", "across", "additionally", "after", "all", "alternatively", "although",
+    "among", "an", "another", "appendix", "as", "based", "because", "before",
+    "between", "beyond", "both", "building", "by", "chapter", "conclusion",
+    "consequently", "conversely", "discussion", "during", "each", "either",
+    "equation", "equations", "even", "every", "few", "figure", "figures",
+    "finally", "first", "for", "from", "furthermore", "given", "he", "hence",
+    "here", "however", "if", "importantly", "in", "into", "it", "its", "many",
+    "meanwhile", "methods", "moreover", "most", "neither", "next", "no", "none",
+    "notably", "now", "of", "on", "one", "only", "or", "other", "our", "overall",
+    "results", "second", "section", "sections", "several", "she", "similarly",
+    "since", "some", "specifically", "subsequently", "such", "table", "tables",
+    "taken", "that", "the", "their", "then", "there", "therefore", "these",
+    "they", "third", "this", "those", "though", "three", "through", "thus", "to",
+    "two", "under", "unless", "unlike", "until", "we", "when", "where",
+    "whereas", "while", "with", "within", "without", "yet",
 }
 CJK_STOCK_PHRASES = (
     "在當今", "在当今", "值得注意的是", "綜上所述", "综上所述",
@@ -96,22 +137,98 @@ def normalized(text: str) -> str:
     return " ".join(tokens(text))
 
 
-def sentences(text: str) -> list[str]:
+def split_sentences_unified(text: str) -> list[str]:
+    """Split academic prose into sentences while handling scholarly and sentence-final abbreviations."""
     flattened = re.sub(r"\s+", " ", text).strip()
+    if not flattened:
+        return []
     protected = flattened
-    abbreviation_patterns = (
-        r"\bet al\.", r"\be\.g\.", r"\bi\.e\.", r"\bFig\.", r"\bFigs\.",
-        r"\bEq\.", r"\bEqs\.", r"\bDr\.", r"\bMr\.", r"\bMs\.",
-    )
-    for pattern in abbreviation_patterns:
+
+    # Always non-final Latin / relational abbreviations.
+    for pattern in (r"\be\.g\.", r"\bi\.e\.", r"\bvs\.", r"\bcf\."):
         protected = re.sub(
             pattern,
             lambda match: match.group(0).replace(".", "<DOT>"),
             protected,
             flags=re.IGNORECASE,
         )
+
+    # Personal titles always precede a name.
+    protected = re.sub(
+        r"\b(?:Dr|Mr|Ms)\.",
+        lambda match: match.group(0).replace(".", "<DOT>"),
+        protected,
+    )
+
+    # St. (Saint vs. sentence-final Street.)
+    def _protect_st(match: re.Match[str]) -> str:
+        nxt = match.group(1)
+        if nxt and nxt.casefold() in _SENTENCE_STARTER_WORDS:
+            return match.group(0)
+        return "St<DOT>" + match.group(0)[3:]
+
+    protected = re.sub(r"\bSt\.(?=\s+([A-Za-z]+))", _protect_st, protected)
+    protected = re.sub(r"\bSt\.(?!\s+[A-Z])", "St<DOT>", protected)
+
+    # Designator abbreviations followed by identifiers/numbers/lowercase continuations.
+    protected = re.sub(
+        r"\b(?:Secs?|Tabs?|Figs?|Eqs?|Ch|Refs?|Vol)\.(?=\s*(?:S?\d|\(|\[|[IVXLCDM]+\b|[A-Z](?![a-z])|[a-z]))",
+        lambda match: match.group(0).replace(".", "<DOT>"),
+        protected,
+    )
+    protected = re.sub(
+        r"\bvol\.(?=\s*\d)",
+        lambda match: match.group(0).replace(".", "<DOT>"),
+        protected,
+    )
+    # No./Nos. and p./pp. only protect when followed by a number, roman numeral, bracket, or identifier
+    # so sentences like "No. We disagree." still split cleanly.
+    protected = re.sub(
+        r"\bNos?\.(?=\s*(?:\d|\(|\[|S\d|[A-Z]\d|[ivxlcdm]+\b))",
+        lambda match: match.group(0).replace(".", "<DOT>"),
+        protected,
+    )
+    protected = re.sub(
+        r"\b[Pp]p?\.(?=\s*(?:\d|\(|\[|S\d|[A-Z]\d|[ivxlcdm]+\b))",
+        lambda match: match.group(0).replace(".", "<DOT>"),
+        protected,
+    )
+
+    # et al.: protect unless followed by a capitalized sentence-starter / new sentence token.
+    def _protect_et_al(match: re.Match[str]) -> str:
+        after = match.group(1)
+        if after and after[0].isupper():
+            return match.group(0)
+        return match.group(0).replace(".", "<DOT>")
+
+    protected = re.sub(
+        r"\bet\s+al\.(?:\s+([A-Za-z]+))?",
+        _protect_et_al,
+        protected,
+        flags=re.IGNORECASE,
+    )
+
+    # U.S., U.K., U.S.A.: keep final period unprotected when followed by a capitalized sentence starter.
+    def _protect_country_abbr(match: re.Match[str]) -> str:
+        abbr = match.group(1)
+        nxt = match.group(2)
+        if nxt and nxt[0].isupper() and nxt.casefold() in _SENTENCE_STARTER_WORDS:
+            inner = abbr[:-1].replace(".", "<DOT>") + "."
+            return inner + match.group(0)[len(abbr):]
+        return abbr.replace(".", "<DOT>") + match.group(0)[len(abbr):]
+
+    protected = re.sub(
+        r"\b(U\.(?:S\.(?:A\.)?|K\.))(?:\s+([A-Za-z]+))?",
+        _protect_country_abbr,
+        protected,
+    )
+
     items = [item.strip() for item in re.split(r"(?<=[.!?])\s+", protected) if item.strip()]
     return [item.replace("<DOT>", ".") for item in items]
+
+
+def sentences(text: str) -> list[str]:
+    return split_sentences_unified(text)
 
 
 def preferred_open_compounds(state: dict[str, Any]) -> list[str]:
@@ -133,6 +250,263 @@ def protected_phrases(state: dict[str, Any]) -> set[str]:
 
 def phrase_is_protected(phrase: str, protected: set[str]) -> bool:
     return any(item == phrase or item in phrase for item in protected)
+
+
+def _token_contained(container_phrase: str, inner_phrase: str) -> bool:
+    """Return True when inner_phrase appears at token boundaries inside container_phrase."""
+    if not container_phrase or not inner_phrase:
+        return False
+    return re.search(rf"(?<!\w){re.escape(inner_phrase)}(?!\w)", container_phrase) is not None
+
+
+def _is_cjk_dominant(text: str) -> bool:
+    cjk_count = len(CJK_CHAR_RE.findall(text))
+    ascii_count = len(ASCII_WORD_RE.findall(text))
+    return cjk_count > ascii_count
+
+
+def _extract_sentence_opener(sentence: str) -> tuple[str, str, str, str | None]:
+    """Return (literal_first, opener_class, syntactic_bucket, the_head) for an English sentence."""
+    cleaned = BLOCK_PREFIX_RE.sub("", sentence).strip()
+    raw_words = TOKEN_RE.findall(cleaned)
+    if not raw_words:
+        return "", "other", "other", None
+    first = raw_words[0].casefold().replace("’", "'")
+    if MULTIWORD_TRANSITION_RE.match(cleaned):
+        return first, "transition", "transition", None
+    if BY_VING_WE_RE.match(cleaned):
+        return first, "by_ving_we", "by_ving_we", None
+    if first == "we":
+        return "we", "we", "we", None
+    if first == "our":
+        return "our", "our", "our", None
+    if first == "the":
+        head = raw_words[1].casefold().replace("’", "'") if len(raw_words) >= 2 else ""
+        opener_class = f"the:{head}" if head else "the"
+        return "the", opener_class, "the", opener_class if head else None
+    if first in DEICTIC_OPENINGS:
+        return first, "deictic", "deictic", None
+    if first in TRANSITION_CRUTCH_OPENINGS:
+        return first, "transition", "transition", None
+    return first, first, first, None
+
+
+def _max_run(items: list[str], target: str | None = None) -> int:
+    best = 0
+    current = 0
+    prev: str | None = None
+    for item in items:
+        if not item:
+            current = 0
+            prev = None
+            continue
+        if target is not None:
+            if item == target:
+                current += 1
+                best = max(best, current)
+            else:
+                current = 0
+        else:
+            if item == prev:
+                current += 1
+            else:
+                prev = item
+                current = 1
+            best = max(best, current)
+    return best
+
+
+def _max_window_count(items: list[str], window: int = 4) -> tuple[int, str]:
+    if len(items) < window:
+        return 0, ""
+    best_count = 0
+    best_label = ""
+    for start in range(0, len(items) - window + 1):
+        counts = Counter(item for item in items[start:start + window] if item)
+        if not counts:
+            continue
+        label, count = counts.most_common(1)[0]
+        if count > best_count:
+            best_count = count
+            best_label = label
+    return best_count, best_label
+
+
+def _prose_word_count(sentence: str) -> int:
+    cleaned = BLOCK_PREFIX_RE.sub("", sentence)
+    cleaned = NUMERIC_BRACKET_CITE_RE.sub(" ", cleaned)
+    cleaned = PAREN_STAT_RE.sub(" ", cleaned)
+    return len(PROSE_WORD_RE.findall(cleaned))
+
+
+def _normalized_entropy(counts: Counter[str], total: int) -> float | None:
+    if total < 5:
+        return None
+    denom = math.log2(total)
+    if denom <= 0:
+        return None
+    entropy = 0.0
+    for count in counts.values():
+        if count > 0:
+            prob = count / total
+            entropy -= prob * math.log2(prob)
+    return entropy / denom
+
+
+def _masked_token_segments(text: str, protected: set[str]) -> list[list[str]]:
+    norm = normalized(text)
+    if not norm:
+        return []
+    masked = norm
+    for prot in sorted(protected, key=len, reverse=True):
+        masked = re.sub(rf"(?<!\w){re.escape(prot)}(?!\w)", " <PROT_SPLIT> ", masked)
+    segments: list[list[str]] = []
+    for part in masked.split("<PROT_SPLIT>"):
+        part_tokens = part.strip().split()
+        if part_tokens:
+            segments.append(part_tokens)
+    return segments
+
+
+def _longest_shared_content_span(
+    segs_a: list[list[str]],
+    segs_b: list[list[str]],
+    protected_words: set[str],
+) -> tuple[int, str]:
+    best_content = 0
+    best_phrase = ""
+    for seq_a in segs_a:
+        for seq_b in segs_b:
+            la, lb = len(seq_a), len(seq_b)
+            dp = [0] * (lb + 1)
+            for i in range(1, la + 1):
+                new_dp = [0] * (lb + 1)
+                for j in range(1, lb + 1):
+                    if seq_a[i - 1] == seq_b[j - 1]:
+                        length = dp[j - 1] + 1
+                        new_dp[j] = length
+                        sub = seq_a[i - length:i]
+                        content_cnt = sum(
+                            1 for word in sub if word not in STOPWORDS and word not in protected_words
+                        )
+                        if content_cnt > best_content or (
+                            content_cnt == best_content and len(sub) > len(best_phrase.split())
+                        ):
+                            best_content = content_cnt
+                            best_phrase = " ".join(sub)
+                dp = new_dp
+    return best_content, best_phrase
+
+
+def _analyze_paragraph_metrics(paragraph: str) -> dict[str, Any]:
+    para_sents = split_sentences_unified(paragraph)
+    literals: list[str] = []
+    opener_classes: list[str] = []
+    buckets: list[str] = []
+    the_heads: list[str] = []
+    word_counts: list[int] = []
+    for sent in para_sents:
+        lit, o_cls, bucket, the_head = _extract_sentence_opener(sent)
+        literals.append(lit)
+        opener_classes.append(o_cls)
+        buckets.append(bucket)
+        if the_head:
+            the_heads.append(the_head)
+        word_counts.append(_prose_word_count(sent))
+
+    n_sents = len(para_sents)
+    opener_counts = Counter(opener_classes)
+    bucket_counts = Counter(buckets)
+    the_head_counts = Counter(the_heads)
+    max_we_run = _max_run(literals, "we")
+    max_the_run = _max_run(literals, "the")
+    max_same_run = max(_max_run(buckets), max_we_run, max_the_run)
+    h_norm = _normalized_entropy(bucket_counts, n_sents)
+    win4_count, win4_label = _max_window_count(buckets, 4)
+    max_class_share = (max(bucket_counts.values()) / n_sents) if n_sents and bucket_counts else 0.0
+    mean_w = statistics.mean(word_counts) if word_counts else 0.0
+    stdev_w = statistics.stdev(word_counts) if len(word_counts) >= 2 else None
+    min_w = min(word_counts) if word_counts else 0
+    max_w = max(word_counts) if word_counts else 0
+    return {
+        "sentences": para_sents,
+        "sentence_count": n_sents,
+        "opener_counts": dict(sorted(opener_counts.items())),
+        "bucket_counts": dict(sorted(bucket_counts.items())),
+        "the_head_counts": dict(sorted(the_head_counts.items())),
+        "max_we_run": max_we_run,
+        "max_the_run": max_the_run,
+        "max_same_run": max_same_run,
+        "opener_entropy_norm": round(h_norm, 4) if h_norm is not None else None,
+        "win4_count": win4_count,
+        "win4_label": win4_label,
+        "max_class_share": round(max_class_share, 4),
+        "word_counts": word_counts,
+        "mean_words": round(mean_w, 2),
+        "sample_stdev": round(stdev_w, 2) if stdev_w is not None else None,
+        "min_words": min_w,
+        "max_words": max_w,
+    }
+
+
+def compute_prose_metrics(text: str, state: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Compute unified sentence-length and opener diversity metrics across non-CJK paragraphs."""
+    del state  # Reserved for future profile-parameterized metrics.
+    paragraphs = [p for p in re.split(r"\n\s*\n", text) if p.strip()]
+    all_word_counts: list[int] = []
+    agg_opener_counts: Counter[str] = Counter()
+    agg_bucket_counts: Counter[str] = Counter()
+    agg_the_head_counts: Counter[str] = Counter()
+    max_we_run = 0
+    max_the_run = 0
+    max_same_run = 0
+    cjk_skipped = 0
+    para_summaries: list[dict[str, Any]] = []
+
+    for idx, paragraph in enumerate(paragraphs, start=1):
+        if _is_cjk_dominant(paragraph):
+            cjk_skipped += 1
+            continue
+        pm = _analyze_paragraph_metrics(paragraph)
+        all_word_counts.extend(pm["word_counts"])
+        agg_opener_counts.update(pm["opener_counts"])
+        agg_bucket_counts.update(pm["bucket_counts"])
+        agg_the_head_counts.update(pm["the_head_counts"])
+        max_we_run = max(max_we_run, pm["max_we_run"])
+        max_the_run = max(max_the_run, pm["max_the_run"])
+        max_same_run = max(max_same_run, pm["max_same_run"])
+        para_summaries.append({
+            "paragraph": idx,
+            "sentence_count": pm["sentence_count"],
+            "word_counts": pm["word_counts"],
+            "mean_words": pm["mean_words"],
+            "sample_stdev": pm["sample_stdev"],
+            "max_we_run": pm["max_we_run"],
+            "max_the_run": pm["max_the_run"],
+            "max_same_run": pm["max_same_run"],
+            "opener_entropy_norm": pm["opener_entropy_norm"],
+        })
+
+    n_total = len(all_word_counts)
+    overall_entropy = _normalized_entropy(agg_bucket_counts, n_total)
+    overall_stdev = statistics.stdev(all_word_counts) if n_total >= 2 else None
+    return {
+        "sentence_count": n_total,
+        "word_counts": all_word_counts,
+        "mean_words": round(statistics.mean(all_word_counts), 2) if all_word_counts else 0.0,
+        "sample_stdev": round(overall_stdev, 2) if overall_stdev is not None else None,
+        "min_words": min(all_word_counts) if all_word_counts else 0,
+        "max_words": max(all_word_counts) if all_word_counts else 0,
+        "max_we_run": max_we_run,
+        "max_the_run": max_the_run,
+        "max_same_run": max_same_run,
+        "opener_entropy_norm": round(overall_entropy, 4) if overall_entropy is not None else None,
+        "opener_counts": dict(sorted(agg_opener_counts.items())),
+        "bucket_counts": dict(sorted(agg_bucket_counts.items())),
+        "the_head_counts": dict(sorted(agg_the_head_counts.items())),
+        "cjk_skipped_paragraphs": cjk_skipped,
+        "paragraphs": para_summaries,
+    }
 
 
 def procedural_frame_findings(text: str, artifact: str) -> list[dict[str, Any]]:
@@ -323,20 +697,159 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
         normalized(str(value)) for value in profile.get("discouraged_phrases", [])
     }
     lowered = normalized(text)
+    protected_spans: list[tuple[int, int]] = []
+    for prot in protected:
+        for match in re.finditer(rf"(?<!\w){re.escape(prot)}(?!\w)", lowered):
+            protected_spans.append((match.start(), match.end()))
+
     for phrase in sorted(item for item in stock_phrases if item):
-        count = len(re.findall(rf"(?<!\w){re.escape(phrase)}(?!\w)", lowered))
+        if phrase in protected or any(_token_contained(phrase, prot) for prot in protected):
+            continue
+        count = 0
+        for match in re.finditer(rf"(?<!\w){re.escape(phrase)}(?!\w)", lowered):
+            s, e = match.start(), match.end()
+            if any(ps <= s and e <= pe for ps, pe in protected_spans):
+                continue
+            count += 1
         if count:
             findings.append({
                 "code": "PROSE003", "artifact": artifact, "match": phrase,
                 "count": count, "message": "stock or project-discouraged phrase; inspect in context",
             })
+
+    raw_protected_cjk = {
+        str(val).strip()
+        for val in (
+            list(profile.get("protected_terms", []))
+            + list(profile.get("allowed_repetitions", []))
+            + [item.get("preferred", "") for item in state.get("terminology", [])]
+        )
+        if str(val).strip()
+    }
     for cjk_phrase in CJK_STOCK_PHRASES:
+        if any(cjk_phrase in rp for rp in raw_protected_cjk):
+            continue
         count = text.count(cjk_phrase)
         if count:
             findings.append({
                 "code": "PROSE003", "artifact": artifact, "match": cjk_phrase,
                 "count": count, "message": "stock or buzzword Chinese phrase; inspect in context",
             })
+
+    allow_parallel = {
+        str(val).strip().casefold()
+        for val in profile.get("allow_parallel_openers", [])
+        if str(val).strip()
+    }
+    min_opener_entropy = float(profile.get("min_opener_entropy", 0.55))
+    min_stdev = float(profile.get("min_sentence_length_stdev", 2.8))
+    paragraphs = re.split(r"\n\s*\n", text)
+    prev_para_non_cjk: str | None = None
+    for paragraph_index, paragraph in enumerate(paragraphs, start=1):
+        if not paragraph.strip():
+            prev_para_non_cjk = None
+            continue
+        if _is_cjk_dominant(paragraph):
+            prev_para_non_cjk = None
+            continue
+
+        pm = _analyze_paragraph_metrics(paragraph)
+        block_match = BLOCK_PREFIX_RE.match(paragraph)
+        block_label = block_match.group(1).casefold() if block_match else ""
+        label_keys = {
+            artifact.casefold(),
+            f"{artifact}:p{paragraph_index}".casefold(),
+            f"{artifact}#{paragraph_index}".casefold(),
+            f"p{paragraph_index}".casefold(),
+        }
+        if block_label:
+            label_keys.add(block_label)
+
+        if not (label_keys & allow_parallel):
+            is_balanced_cycle = pm["max_class_share"] <= 0.25 and pm["max_same_run"] == 1
+            if not is_balanced_cycle and pm["sentence_count"] >= 3:
+                reasons: list[str] = []
+                if pm["max_same_run"] >= 3:
+                    reasons.append(f"consecutive-run={pm['max_same_run']}")
+                if pm["win4_count"] >= 3:
+                    reasons.append(f"4-sent-window={pm['win4_count']} ({pm['win4_label']})")
+                if pm["opener_entropy_norm"] is not None and pm["opener_entropy_norm"] < min_opener_entropy:
+                    reasons.append(f"H_norm={pm['opener_entropy_norm']:.2f}<{min_opener_entropy:.2f}")
+                if reasons:
+                    findings.append({
+                        "code": "PROSE019",
+                        "severity": "diagnostic",
+                        "artifact": artifact,
+                        "paragraph": paragraph_index,
+                        "match": f"p{paragraph_index}: opener monotony",
+                        "count": max(pm["max_same_run"], pm["win4_count"], 1),
+                        "message": f"opener-monotony-diagnostic: {', '.join(reasons)}; vary grammatical subjects or Given-to-New leads",
+                        "metrics": {
+                            "max_we_run": pm["max_we_run"],
+                            "max_the_run": pm["max_the_run"],
+                            "max_same_run": pm["max_same_run"],
+                            "opener_entropy_norm": pm["opener_entropy_norm"],
+                            "opener_counts": pm["opener_counts"],
+                            "bucket_counts": pm["bucket_counts"],
+                            "the_head_counts": pm["the_head_counts"],
+                            "sentence_count": pm["sentence_count"],
+                        },
+                    })
+
+        if pm["sentence_count"] >= 5 and pm["sample_stdev"] is not None:
+            span = pm["max_words"] - pm["min_words"]
+            if pm["mean_words"] >= 16.0 and pm["sample_stdev"] < min_stdev and span < 8:
+                findings.append({
+                    "code": "PROSE020",
+                    "severity": "diagnostic",
+                    "artifact": artifact,
+                    "paragraph": paragraph_index,
+                    "match": f"p{paragraph_index}: cadence metronome",
+                    "count": pm["sentence_count"],
+                    "message": (
+                        f"cadence-diagnostic: uniform sentence length across {pm['sentence_count']} sentences "
+                        f"(mean={pm['mean_words']:.1f}, stdev={pm['sample_stdev']:.2f}, range={span}); "
+                        "mix shorter anchor sentences with analytical sentences"
+                    ),
+                    "metrics": {
+                        "sentence_count": pm["sentence_count"],
+                        "word_counts": pm["word_counts"],
+                        "mean_words": pm["mean_words"],
+                        "sample_stdev": pm["sample_stdev"],
+                        "min_words": pm["min_words"],
+                        "max_words": pm["max_words"],
+                    },
+                })
+
+        if prev_para_non_cjk is not None and pm["sentences"]:
+            first_sent = BLOCK_PREFIX_RE.sub("", pm["sentences"][0]).strip()
+            if re.match(r"^while\b", first_sent, re.IGNORECASE):
+                head_clause = first_sent.split(",", 1)[0]
+                while_clause = head_clause if ("," in first_sent and len(tokens(head_clause)) >= 5) else first_sent
+                while_segs = _masked_token_segments(while_clause, protected)
+                prev_segs = _masked_token_segments(prev_para_non_cjk, protected)
+                overlap_cnt, overlap_phrase = _longest_shared_content_span(
+                    while_segs, prev_segs, protected_words,
+                )
+                if overlap_cnt >= 5:
+                    findings.append({
+                        "code": "PROSE020",
+                        "severity": "diagnostic",
+                        "artifact": artifact,
+                        "paragraph": paragraph_index,
+                        "match": f"p{paragraph_index}: {overlap_phrase}",
+                        "count": overlap_cnt,
+                        "message": (
+                            f"cadence-diagnostic: While-clause echoes {overlap_cnt} content tokens verbatim "
+                            "from the preceding paragraph; compress into a brief functional contrast"
+                        ),
+                        "metrics": {
+                            "while_overlap_content_tokens": overlap_cnt,
+                            "paragraph": paragraph_index,
+                        },
+                    })
+
+        prev_para_non_cjk = paragraph
 
     phrase_words = max(4, int(profile.get("phrase_words", 5)))
     minimum = max(2, int(profile.get("phrase_min_occurrences", 3)))

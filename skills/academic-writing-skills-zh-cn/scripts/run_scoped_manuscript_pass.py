@@ -32,13 +32,20 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from audit_candidate_text import audit_candidate  # noqa: E402
+try:
+    from audit_candidate_text import compute_prose_diff  # noqa: E402
+except ImportError:
+    compute_prose_diff = None  # type: ignore[assignment]
 from audit_prose_patterns import audit_text as audit_prose_text  # noqa: E402
 from audit_text_consistency import audit_fragment  # noqa: E402
 from build_context_envelope import (  # noqa: E402
     _as_str_list,
     build_scoped_context_envelope,
+    compute_block_sha256,
+    compute_content_anchor,
     load_or_build_spine,
     locate_target_blocks,
+    resolve_block_selectors,
     validate_state_object,
 )
 from verify_delegate_numbers import (  # noqa: E402
@@ -107,6 +114,52 @@ DELEGATE_RESPONSE_SCHEMA: dict[str, Any] = {
     },
 }
 
+MULTI_BLOCK_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": [
+        "revised_blocks",
+        "declared_omitted_to_display",
+        "cross_section_sync_alerts",
+        "unverified_context_locks",
+    ],
+    "properties": {
+        "revised_blocks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["block_id", "revised_prose"],
+                "properties": {
+                    "block_id": {"type": "string"},
+                    "revised_prose": {"type": "string"},
+                },
+            },
+        },
+        "declared_omitted_to_display": DELEGATE_RESPONSE_SCHEMA["properties"]["declared_omitted_to_display"],
+        "cross_section_sync_alerts": DELEGATE_RESPONSE_SCHEMA["properties"]["cross_section_sync_alerts"],
+        "unverified_context_locks": DELEGATE_RESPONSE_SCHEMA["properties"]["unverified_context_locks"],
+    },
+}
+
+_OUTBOUND_PII_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("EMAIL", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
+    ("USER_HOME_PATH", re.compile(r"(?:[A-Za-z]:\\Users\\[^\\\s\"']+|/Users/[^/\s\"']+|/home/[^/\s\"']+)")),
+    ("API_TOKEN", re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})\b")),
+    ("PHONE_OR_SSN", re.compile(r"\b\d{3}-\d{2}-\d{4}\b|\+\d{1,3}[-.\s]\(?\d{2,4}\)?[-.\s]\d{3,4}[-.\s]\d{4}\b")),
+)
+
+
+def scan_outbound_pii(text: str) -> list[dict[str, str]]:
+    """Scan outbound packet text for email/PII/user-path leaks without echoing raw values."""
+    hits: list[dict[str, str]] = []
+    for category, pattern in _OUTBOUND_PII_PATTERNS:
+        for m in pattern.finditer(text):
+            val = m.group(0)
+            redacted = (val[:3] + "***" + val[-2:]) if len(val) > 6 else "***"
+            hits.append({"category": category, "redacted": redacted})
+    return hits
+
 BAD_FINISH_REASONS = {
     "print_timeout",
     "timeout",
@@ -142,11 +195,16 @@ def _word_count(text: str) -> int:
     return len(re.findall(r"\S+", text.strip()))
 
 
-def validate_delegate_reply_schema(payload: Any) -> list[str]:
-    """Deterministic stdlib validation of the 4-field Dual-Channel JSON contract."""
+def validate_delegate_reply_schema(payload: Any, expected_schema: str = "auto") -> list[str]:
+    """Deterministic stdlib validation of single-block or multi-block Dual-Channel JSON contract."""
     if not isinstance(payload, dict):
         return ["reply root must be a JSON object"]
-    required = set(DELEGATE_RESPONSE_SCHEMA["required"])
+    is_multiblock = (
+        expected_schema == "multi_block"
+        or (expected_schema == "auto" and "revised_blocks" in payload)
+    )
+    active_schema = MULTI_BLOCK_RESPONSE_SCHEMA if is_multiblock else DELEGATE_RESPONSE_SCHEMA
+    required = set(active_schema["required"])
     errors: list[str] = []
     missing = sorted(required - set(payload.keys()))
     extra = sorted(set(payload.keys()) - required)
@@ -154,11 +212,26 @@ def validate_delegate_reply_schema(payload: Any) -> list[str]:
         errors.append(f"missing required keys: {missing}")
     if extra:
         errors.append(f"unexpected keys not allowed: {extra}")
-    if "revised_target_prose" in payload and not isinstance(payload["revised_target_prose"], str):
-        errors.append("revised_target_prose must be a string")
-    if "revised_target_prose" in payload and isinstance(payload["revised_target_prose"], str):
-        if not payload["revised_target_prose"].strip():
-            errors.append("revised_target_prose must not be empty")
+    if is_multiblock:
+        if "revised_blocks" in payload:
+            rblocks = payload["revised_blocks"]
+            if not isinstance(rblocks, list):
+                errors.append("revised_blocks must be an array")
+            else:
+                for idx, item in enumerate(rblocks):
+                    if not isinstance(item, dict) or set(item.keys()) != {"block_id", "revised_prose"}:
+                        errors.append(f"revised_blocks[{idx}] must have exact keys block_id, revised_prose")
+                        continue
+                    if not isinstance(item["block_id"], str) or not item["block_id"].strip():
+                        errors.append(f"revised_blocks[{idx}].block_id must be a non-empty string")
+                    if not isinstance(item["revised_prose"], str) or not item["revised_prose"].strip():
+                        errors.append(f"revised_blocks[{idx}].revised_prose must be a non-empty string")
+    else:
+        if "revised_target_prose" in payload and not isinstance(payload["revised_target_prose"], str):
+            errors.append("revised_target_prose must be a string")
+        if "revised_target_prose" in payload and isinstance(payload["revised_target_prose"], str):
+            if not payload["revised_target_prose"].strip():
+                errors.append("revised_target_prose must not be empty")
 
     if "declared_omitted_to_display" in payload:
         arr = payload["declared_omitted_to_display"]
@@ -301,6 +374,7 @@ def assemble_backend_command(
             "--print",
             "--mode",
             "plan",
+            "--disable-slash-commands",
             "--output-format",
             agy_format,
             "--json-schema",
@@ -334,7 +408,15 @@ def assemble_backend_command(
         return cmd, True
 
     if backend == "claude":
-        inline_schema = json.dumps(DELEGATE_RESPONSE_SCHEMA, separators=(",", ":"))
+        schema_obj = DELEGATE_RESPONSE_SCHEMA
+        if schema_file.is_file():
+            try:
+                loaded_schema = json.loads(schema_file.read_text(encoding="utf-8"))
+                if isinstance(loaded_schema, dict):
+                    schema_obj = loaded_schema
+            except (OSError, json.JSONDecodeError):
+                pass
+        inline_schema = json.dumps(schema_obj, separators=(",", ":"))
         cmd = [
             "claude",
             "-p",
@@ -425,14 +507,14 @@ def parse_backend_output(
                 if "structured_output" in res_sub and res_sub["structured_output"] is not None:
                     candidate_payload = res_sub["structured_output"]
                     has_structured_output = True
-                elif not has_structured_output and "revised_target_prose" in res_sub:
+                elif not has_structured_output and ("revised_target_prose" in res_sub or "revised_blocks" in res_sub):
                     candidate_payload = res_sub
                 elif not has_structured_output and not isinstance(candidate_payload, dict) and isinstance(res_sub.get("response"), str) and res_sub["response"].strip():
                     candidate_payload = res_sub["response"]
             if "structured_output" in obj and obj["structured_output"] is not None:
                 candidate_payload = obj["structured_output"]
                 has_structured_output = True
-            elif not has_structured_output and "revised_target_prose" in obj:
+            elif not has_structured_output and ("revised_target_prose" in obj or "revised_blocks" in obj):
                 candidate_payload = obj
             elif not has_structured_output and not isinstance(candidate_payload, dict) and isinstance(obj.get("response"), str) and obj["response"].strip():
                 candidate_payload = obj["response"]
@@ -521,7 +603,7 @@ def parse_backend_output(
         if "structured_output" in wrapper and wrapper["structured_output"] is not None:
             so = wrapper["structured_output"]
             return _extract_json_object(so) if isinstance(so, str) else so
-        if "revised_target_prose" in wrapper:
+        if "revised_target_prose" in wrapper or "revised_blocks" in wrapper:
             return wrapper
         res = wrapper.get("result", "")
         if isinstance(res, dict):
@@ -551,6 +633,32 @@ def parse_backend_output(
         return _extract_json_object(raw_content)
 
     raise ValueError(f"Unsupported backend for output parsing: {backend}")
+
+
+def extract_observed_model(stdout_text: str) -> str:
+    """Parse observed model from stream-json `init['model']` when present, else 'unobservable'."""
+    if not stdout_text or not stdout_text.strip():
+        return "unobservable"
+    for ln in stdout_text.splitlines():
+        ln_s = ln.strip()
+        if not ln_s:
+            continue
+        try:
+            obj = json.loads(ln_s)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        if str(obj.get("type") or "").strip().lower() == "init":
+            m = obj.get("model")
+            if isinstance(m, str) and m.strip():
+                return m.strip()
+        init_sub = obj.get("init")
+        if isinstance(init_sub, dict):
+            m = init_sub.get("model")
+            if isinstance(m, str) and m.strip():
+                return m.strip()
+    return "unobservable"
 
 
 def build_compact_receipt_summary(
@@ -729,148 +837,89 @@ def _resolve_target_applicable_roles(
     return applicable
 
 
-def evaluate_delegate_reply(
-    reply_obj: Any,
-    before_text: str | None,
-    spine: dict[str, Any],
-    envelope_meta: dict[str, Any],
-    envelope_text: str,
-    companion_paths: list[Path],
-    state_path: Path | None,
-    verification_mode: str,
-    mode: str = "revise",
-    extra_source_texts: list[str] | None = None,
-    available_displays: dict[str, str] | None = None,
-    manuscript_path: Path | None = None,
-    target_role: str | None = None,
-    artifact_id: str | None = None,
-) -> dict[str, Any]:
-    for p in companion_paths:
-        if not p.is_file():
-            raise FileNotFoundError(f"Companion file not found: {p}")
-    state_obj: dict[str, Any] | None = None
-    if state_path is not None:
-        if not state_path.is_file():
-            raise FileNotFoundError(f"State file not found: {state_path}")
-        loaded_state = validate_state_object(json.loads(state_path.read_text(encoding="utf-8")), state_path)
-        norm_state = dict(loaded_state)
-        if norm_state.get("style_profile") is None and "style_profile" in norm_state:
-            norm_state["style_profile"] = {}
-        if isinstance(norm_state.get("style_profile"), dict):
-            raw_sp = norm_state["style_profile"]
-            sp_copy = {k: v for k, v in raw_sp.items() if v is not None}
-            for sp_list_k in ("protected_terms", "allowed_repetitions", "discouraged_phrases", "preferred_open_compounds"):
-                if sp_list_k in sp_copy:
-                    sp_copy[sp_list_k] = _as_str_list(sp_copy.get(sp_list_k))
-            norm_state["style_profile"] = sp_copy
-        for k_col in ("semantic_locks", "terminology", "facts", "artifacts"):
-            if norm_state.get(k_col) is None and k_col in norm_state:
-                norm_state[k_col] = []
-        if isinstance(norm_state.get("semantic_locks"), list):
-            norm_locks: list[dict[str, Any]] = []
-            for l_entry in norm_state["semantic_locks"]:
-                l_copy = dict(l_entry)
-                for str_k in ("id", "kind", "canonical"):
-                    if str_k in l_copy and l_copy[str_k] is None:
-                        l_copy[str_k] = ""
-                l_copy["forbidden_variants"] = _as_str_list(l_copy.get("forbidden_variants"))
-                if "required_roles" in l_copy:
-                    l_copy["required_roles"] = _as_str_list(l_copy.get("required_roles"))
-                norm_locks.append(l_copy)
-            norm_state["semantic_locks"] = norm_locks
-        if isinstance(norm_state.get("terminology"), list):
-            norm_terms: list[dict[str, Any]] = []
-            for t_entry in norm_state["terminology"]:
-                t_copy = dict(t_entry)
-                for str_k in ("id", "concept", "preferred", "status"):
-                    if str_k in t_copy and t_copy[str_k] is None:
-                        t_copy[str_k] = ""
-                merged_p = (
-                    _as_str_list(t_copy.get("prohibited"))
-                    + _as_str_list(t_copy.get("avoid"))
-                    + _as_str_list(t_copy.get("forbidden"))
-                )
-                t_copy["prohibited"] = list(dict.fromkeys(merged_p))
-                t_copy.pop("avoid", None)
-                t_copy.pop("forbidden", None)
-                if "scope_roles" in t_copy:
-                    t_copy["scope_roles"] = _as_str_list(t_copy.get("scope_roles"))
-                norm_terms.append(t_copy)
-            norm_state["terminology"] = norm_terms
-        if isinstance(norm_state.get("facts"), list):
-            norm_facts: list[dict[str, Any]] = []
-            for f_entry in norm_state["facts"]:
-                f_copy = dict(f_entry)
-                f_copy["forbidden_strings"] = _as_str_list(f_copy.get("forbidden_strings"))
-                f_copy["expected_strings"] = _as_str_list(f_copy.get("expected_strings"))
-                if "scope_roles" in f_copy:
-                    f_copy["scope_roles"] = _as_str_list(f_copy.get("scope_roles"))
-                norm_facts.append(f_copy)
-            norm_state["facts"] = norm_facts
-        if isinstance(norm_state.get("artifacts"), list):
-            norm_state["artifacts"] = [
-                {k: v for k, v in a_entry.items() if v is not None}
-                for a_entry in norm_state["artifacts"]
-            ]
-        state_obj = norm_state
-
-    schema_errors = validate_delegate_reply_schema(reply_obj)
-    if schema_errors:
-        return {
-            "status": "FAIL",
-            "schema_errors": schema_errors,
-            "numeric_verification": None,
-            "prose_audit": None,
-            "prose_findings": [],
-            "blocking_prose_codes": [],
-        }
-
-    revised_prose = reply_obj["revised_target_prose"]
-    omitted_list = reply_obj["declared_omitted_to_display"]
-    sync_alerts = reply_obj["cross_section_sync_alerts"]
-
-    if verification_mode == "strict_preservation":
-        if before_text is None:
-            raise ValueError("strict_preservation requires existing target text")
-        num_report = verify_strict_preservation(before_text, revised_prose)
-    else:
-        source_texts: list[str] = extract_authoritative_spine_texts(spine)
-        rel_slices = envelope_meta.get("relevant_display_slices")
-        if isinstance(rel_slices, dict):
-            source_texts.extend(str(v) for v in rel_slices.values())
-        if extra_source_texts:
-            source_texts.extend(extra_source_texts)
-        for p in companion_paths:
-            source_texts.append(read_source_file_text(p))
-        if not source_texts and envelope_text:
-            cut_m = re.search(r"\n8\.\s+IMMEDIATE NEIGHBORING CONTEXT", envelope_text)
-            source_texts.append(envelope_text[:cut_m.start()] if cut_m else envelope_text)
-        eff_displays = (
-            available_displays
-            if available_displays is not None
-            else build_available_displays(
-                spine=spine,
-                envelope_meta=envelope_meta,
-                source_paths=companion_paths,
-                extra_source_texts=extra_source_texts,
-                envelope_text=envelope_text,
+def _normalize_state_for_eval(state_path: Path | None) -> dict[str, Any] | None:
+    if state_path is None:
+        return None
+    if not state_path.is_file():
+        raise FileNotFoundError(f"State file not found: {state_path}")
+    loaded_state = validate_state_object(json.loads(state_path.read_text(encoding="utf-8")), state_path)
+    norm_state = dict(loaded_state)
+    if norm_state.get("style_profile") is None and "style_profile" in norm_state:
+        norm_state["style_profile"] = {}
+    if isinstance(norm_state.get("style_profile"), dict):
+        raw_sp = norm_state["style_profile"]
+        sp_copy = {k: v for k, v in raw_sp.items() if v is not None}
+        for sp_list_k in ("protected_terms", "allowed_repetitions", "discouraged_phrases", "preferred_open_compounds"):
+            if sp_list_k in sp_copy:
+                sp_copy[sp_list_k] = _as_str_list(sp_copy.get(sp_list_k))
+        norm_state["style_profile"] = sp_copy
+    for k_col in ("semantic_locks", "terminology", "facts", "artifacts"):
+        if norm_state.get(k_col) is None and k_col in norm_state:
+            norm_state[k_col] = []
+    if isinstance(norm_state.get("semantic_locks"), list):
+        norm_locks: list[dict[str, Any]] = []
+        for l_entry in norm_state["semantic_locks"]:
+            l_copy = dict(l_entry)
+            for str_k in ("id", "kind", "canonical"):
+                if str_k in l_copy and l_copy[str_k] is None:
+                    l_copy[str_k] = ""
+            l_copy["forbidden_variants"] = _as_str_list(l_copy.get("forbidden_variants"))
+            if "required_roles" in l_copy:
+                l_copy["required_roles"] = _as_str_list(l_copy.get("required_roles"))
+            norm_locks.append(l_copy)
+        norm_state["semantic_locks"] = norm_locks
+    if isinstance(norm_state.get("terminology"), list):
+        norm_terms: list[dict[str, Any]] = []
+        for t_entry in norm_state["terminology"]:
+            t_copy = dict(t_entry)
+            for str_k in ("id", "concept", "preferred", "status"):
+                if str_k in t_copy and t_copy[str_k] is None:
+                    t_copy[str_k] = ""
+            merged_p = (
+                _as_str_list(t_copy.get("prohibited"))
+                + _as_str_list(t_copy.get("avoid"))
+                + _as_str_list(t_copy.get("forbidden"))
             )
-        )
-        num_report = verify_curated_salience(
-            after_text=revised_prose,
-            source_texts=source_texts,
-            before_text=before_text,
-            declared_omitted_to_display=omitted_list,
-            downstream_dependencies=envelope_meta.get("downstream_dependencies", []),
-            cross_section_sync_alerts=sync_alerts,
-            available_displays=eff_displays,
-        )
+            t_copy["prohibited"] = list(dict.fromkeys(merged_p))
+            t_copy.pop("avoid", None)
+            t_copy.pop("forbidden", None)
+            if "scope_roles" in t_copy:
+                t_copy["scope_roles"] = _as_str_list(t_copy.get("scope_roles"))
+            norm_terms.append(t_copy)
+        norm_state["terminology"] = norm_terms
+    if isinstance(norm_state.get("facts"), list):
+        norm_facts: list[dict[str, Any]] = []
+        for f_entry in norm_state["facts"]:
+            f_copy = dict(f_entry)
+            f_copy["forbidden_strings"] = _as_str_list(f_copy.get("forbidden_strings"))
+            f_copy["expected_strings"] = _as_str_list(f_copy.get("expected_strings"))
+            if "scope_roles" in f_copy:
+                f_copy["scope_roles"] = _as_str_list(f_copy.get("scope_roles"))
+            norm_facts.append(f_copy)
+        norm_state["facts"] = norm_facts
+    if isinstance(norm_state.get("artifacts"), list):
+        norm_state["artifacts"] = [
+            {k: v for k, v in a_entry.items() if v is not None}
+            for a_entry in norm_state["artifacts"]
+        ]
+    return norm_state
 
-    eff_label = (
-        str(artifact_id).strip()
-        if artifact_id is not None and str(artifact_id).strip()
-        else "revised_target_prose"
-    )
+
+def _evaluate_prose_for_unit(
+    revised_prose: str,
+    before_text: str | None,
+    eff_label: str,
+    block_id: str | None,
+    state_obj: dict[str, Any] | None,
+    state_path: Path | None,
+    envelope_meta: dict[str, Any],
+    manuscript_path: Path | None,
+    target_role: str | None,
+    artifact_id: str | None,
+    verification_mode: str,
+    mode: str,
+) -> tuple[list[dict[str, Any]], list[str], list[str], dict[str, Any]]:
+    diff_state: dict[str, Any] = {}
     if state_obj is not None:
         applicable_roles = _resolve_target_applicable_roles(
             state_obj=state_obj,
@@ -913,6 +962,7 @@ def evaluate_delegate_reply(
                 return st
 
             scoped_state = _adapt_state_for_roles(applicable_roles)
+            diff_state = scoped_state
             has_unres_sec = bool(
                 target_role is None
                 and isinstance(envelope_meta, dict)
@@ -922,6 +972,7 @@ def evaluate_delegate_reply(
                 not (applicable_roles & MAIN_MANUSCRIPT_SECTION_ROLES) or has_unres_sec
             ):
                 broad_state = _adapt_state_for_roles(applicable_roles | MAIN_MANUSCRIPT_SECTION_ROLES)
+                diff_state = broad_state
                 prose_findings = audit_candidate(revised_prose, sentinel_id, broad_state)
                 blocking_frag = audit_fragment(revised_prose, sentinel_id, scoped_state)
                 blocking_counts = Counter(
@@ -948,6 +999,7 @@ def evaluate_delegate_reply(
                 a for a in (state_obj.get("artifacts") or [])
                 if a.get("id") != eff_label
             ]
+            diff_state = unresolved_state
             prose_findings = audit_candidate(revised_prose, eff_label, unresolved_state)
             unscoped_only_state = dict(unresolved_state)
             unscoped_only_state["semantic_locks"] = [
@@ -974,7 +1026,7 @@ def evaluate_delegate_reply(
     else:
         prose_findings = audit_prose_text(revised_prose, eff_label, {})
 
-    # Enforce PROSE018 only in curated_salience (proofread / strict_preservation preserves verified CI walls)
+    # Preserve 100% of existing blocking_set logic (PROSE019/PROSE020 are diagnostic telemetry only)
     enforce_numeric_salience = verification_mode != "strict_preservation" and mode not in {"proofread", "review"}
     blocking_set = {"PROSE016", "PROSE017", "PROSE018"} if enforce_numeric_salience else {"PROSE016", "PROSE017"}
     blocking_prose_codes = [
@@ -987,20 +1039,355 @@ def evaluate_delegate_reply(
             or (f["code"].startswith("CAND") and f["code"] != "CAND001")
         )
     ]
-    overall_ok = num_report["status"].startswith("PASS") and not blocking_prose_codes
-    overall_status = (
-        num_report["status"]
-        if overall_ok
-        else "FAIL"
+    diagnostic_prose_codes = [
+        f["code"]
+        for f in prose_findings
+        if f["code"] not in blocking_prose_codes
+        and (f.get("severity") == "diagnostic" or f["code"] in {"PROSE019", "PROSE020"})
+    ]
+    if compute_prose_diff is not None:
+        prose_diff = compute_prose_diff(before_text, revised_prose, eff_label, diff_state, block_id=block_id)
+    else:
+        after_f = audit_prose_text(revised_prose, eff_label, diff_state)
+        if before_text is None:
+            prose_diff = {
+                "label": eff_label,
+                "block_id": block_id,
+                "has_baseline": False,
+                "introduced": [],
+                "resolved": [],
+                "persisting": [],
+                "no_baseline": after_f,
+                "summary": {"introduced_count": 0, "resolved_count": 0, "persisting_count": 0, "no_baseline_count": len(after_f)},
+            }
+        else:
+            before_f = audit_prose_text(before_text, eff_label, diff_state)
+            b_keys = {(x.get("code"), x.get("match")) for x in before_f}
+            a_keys = {(x.get("code"), x.get("match")) for x in after_f}
+            intro = [x for x in after_f if (x.get("code"), x.get("match")) not in b_keys]
+            resv = [x for x in before_f if (x.get("code"), x.get("match")) not in a_keys]
+            pers = [x for x in after_f if (x.get("code"), x.get("match")) in b_keys]
+            prose_diff = {
+                "label": eff_label,
+                "block_id": block_id,
+                "has_baseline": True,
+                "introduced": intro,
+                "resolved": resv,
+                "persisting": pers,
+                "no_baseline": [],
+                "summary": {"introduced_count": len(intro), "resolved_count": len(resv), "persisting_count": len(pers), "no_baseline_count": 0},
+            }
+    return prose_findings, blocking_prose_codes, diagnostic_prose_codes, prose_diff
+
+
+def evaluate_delegate_reply(
+    reply_obj: Any,
+    before_text: str | None,
+    spine: dict[str, Any],
+    envelope_meta: dict[str, Any],
+    envelope_text: str,
+    companion_paths: list[Path],
+    state_path: Path | None,
+    verification_mode: str,
+    mode: str = "revise",
+    extra_source_texts: list[str] | None = None,
+    available_displays: dict[str, str] | None = None,
+    manuscript_path: Path | None = None,
+    target_role: str | None = None,
+    artifact_id: str | None = None,
+    expected_schema: str = "auto",
+    blocks_by_id: dict[str, dict[str, Any]] | None = None,
+    manifest_obj: dict[str, Any] | None = None,
+    stale_hash_ids: list[str] | None = None,
+    source_sha_mismatch: bool = False,
+    manifest_scope_mismatch: bool = False,
+    manifest_invalid: bool = False,
+) -> dict[str, Any]:
+    for p in companion_paths:
+        if not p.is_file():
+            raise FileNotFoundError(f"Companion file not found: {p}")
+    state_obj = _normalize_state_for_eval(state_path)
+
+    is_multiblock = (
+        expected_schema == "multi_block"
+        or (isinstance(reply_obj, dict) and "revised_blocks" in reply_obj)
+    )
+    schema_errors = validate_delegate_reply_schema(
+        reply_obj,
+        expected_schema="multi_block" if is_multiblock else "single_block",
+    )
+    if schema_errors:
+        return {
+            "status": "FAIL",
+            "schema_errors": schema_errors,
+            "numeric_verification": None,
+            "prose_audit": None,
+            "prose_findings": [],
+            "blocking_prose_codes": [],
+            "diagnostic_prose_codes": [],
+        }
+
+    omitted_list = reply_obj["declared_omitted_to_display"]
+    sync_alerts = reply_obj["cross_section_sync_alerts"]
+
+    source_texts: list[str] = []
+    eff_displays: dict[str, str] = {}
+    if verification_mode != "strict_preservation":
+        source_texts = extract_authoritative_spine_texts(spine)
+        rel_slices = envelope_meta.get("relevant_display_slices")
+        if isinstance(rel_slices, dict):
+            source_texts.extend(str(v) for v in rel_slices.values())
+        if extra_source_texts:
+            source_texts.extend(extra_source_texts)
+        for p in companion_paths:
+            source_texts.append(read_source_file_text(p))
+        if not source_texts and envelope_text:
+            cut_m = re.search(r"\n8\.\s+IMMEDIATE NEIGHBORING CONTEXT", envelope_text)
+            source_texts.append(envelope_text[:cut_m.start()] if cut_m else envelope_text)
+        eff_displays = (
+            available_displays
+            if available_displays is not None
+            else build_available_displays(
+                spine=spine,
+                envelope_meta=envelope_meta,
+                source_paths=companion_paths,
+                extra_source_texts=extra_source_texts,
+                envelope_text=envelope_text,
+            )
+        )
+
+    eff_label = (
+        str(artifact_id).strip()
+        if artifact_id is not None and str(artifact_id).strip()
+        else "revised_target_prose"
     )
 
-    return {
+    if is_multiblock:
+        current_manifest_blocks = list(envelope_meta.get("block_manifest") or [])
+        prior_manifest_blocks = (
+            list(manifest_obj.get("blocks") or [])
+            if isinstance(manifest_obj, dict) and isinstance(manifest_obj.get("blocks"), list)
+            else current_manifest_blocks
+        )
+        manifest_blocks = current_manifest_blocks if manifest_scope_mismatch else prior_manifest_blocks
+        mutable_ids = [m["block_id"] for m in manifest_blocks if m.get("mode") == "mutable"]
+        mutable_set = set(mutable_ids)
+        frozen_set = {
+            m["block_id"]
+            for m in (*prior_manifest_blocks, *current_manifest_blocks)
+            if m.get("mode") == "frozen"
+        }
+        manifest_by_id = {m["block_id"]: m for m in manifest_blocks if m.get("block_id")}
+
+        returned_items = reply_obj["revised_blocks"]
+        returned_counts = Counter(item["block_id"] for item in returned_items)
+        duplicate_ids = sorted(bid for bid, cnt in returned_counts.items() if cnt > 1)
+        returned_set = set(returned_counts.keys())
+        missing_ids = sorted(mutable_set - returned_set)
+        frozen_block_touched = sorted(returned_set & frozen_set)
+        extra_ids = sorted(returned_set - (mutable_set | frozen_set))
+        eff_stale_ids = sorted(set(stale_hash_ids or []))
+
+        manifest_errors: list[str] = []
+        if manifest_invalid:
+            manifest_errors.append("MANIFEST_INVALID")
+        if manifest_scope_mismatch:
+            manifest_errors.append("MANIFEST_SCOPE_MISMATCH")
+        if source_sha_mismatch:
+            manifest_errors.append("MANIFEST_SOURCE_SHA_MISMATCH")
+        if missing_ids:
+            manifest_errors.append("MISSING_BLOCK_IDS")
+        if duplicate_ids:
+            manifest_errors.append("DUPLICATE_BLOCK_IDS")
+        if eff_stale_ids:
+            manifest_errors.append("STALE_BLOCK_HASH")
+        if extra_ids:
+            manifest_errors.append("EXTRA_BLOCK_IDS")
+        if frozen_block_touched:
+            manifest_errors.append("FROZEN_BLOCK_TOUCHED")
+
+        block_results: list[dict[str, Any]] = []
+        all_prose_findings: list[dict[str, Any]] = []
+        all_blocking_codes: list[str] = []
+        all_diag_codes: list[str] = []
+        all_num_findings: list[dict[str, Any]] = []
+        seen_eval_ids: set[str] = set()
+
+        for item in returned_items:
+            bid = item["block_id"]
+            if bid in seen_eval_ids or bid not in mutable_set:
+                continue
+            seen_eval_ids.add(bid)
+            b_after = item["revised_prose"]
+            b_obj = (blocks_by_id or {}).get(bid)
+            b_before: str | None = None
+            if mode in {"revise", "proofread", "review"}:
+                if b_obj is not None:
+                    b_before = b_obj.get("text")
+                elif len(mutable_set) == 1:
+                    b_before = before_text
+
+            if verification_mode == "strict_preservation":
+                if b_before is None:
+                    raise ValueError(f"strict_preservation requires existing text for block {bid}")
+                b_num = verify_strict_preservation(b_before, b_after)
+            else:
+                b_num = verify_curated_salience(
+                    after_text=b_after,
+                    source_texts=source_texts,
+                    before_text=b_before,
+                    declared_omitted_to_display=omitted_list,
+                    downstream_dependencies=envelope_meta.get("downstream_dependencies", []),
+                    cross_section_sync_alerts=sync_alerts,
+                    available_displays=eff_displays,
+                )
+
+            b_role = target_role or (b_obj.get("section_role") if b_obj is not None else None)
+            b_findings, b_blocking, b_diag, b_diff = _evaluate_prose_for_unit(
+                revised_prose=b_after,
+                before_text=b_before,
+                eff_label=f"{eff_label}:{bid}" if artifact_id else bid,
+                block_id=bid,
+                state_obj=state_obj,
+                state_path=state_path,
+                envelope_meta=envelope_meta,
+                manuscript_path=manuscript_path,
+                target_role=b_role,
+                artifact_id=artifact_id,
+                verification_mode=verification_mode,
+                mode=mode,
+            )
+            for f in b_findings:
+                f.setdefault("block_id", bid)
+            for nf in b_num.get("findings", []):
+                nf_copy = dict(nf)
+                nf_copy.setdefault("block_id", bid)
+                all_num_findings.append(nf_copy)
+
+            b_ok = b_num["status"].startswith("PASS") and not b_blocking
+            m_entry = manifest_by_id.get(bid, {})
+            block_results.append(
+                {
+                    "block_id": bid,
+                    "status": b_num["status"] if b_ok else "FAIL",
+                    "before_sha256": m_entry.get("before_sha256"),
+                    "content_anchor": m_entry.get("content_anchor"),
+                    "numeric_verification": b_num,
+                    "prose_findings": b_findings,
+                    "blocking_prose_codes": b_blocking,
+                    "diagnostic_prose_codes": b_diag,
+                    "prose_diff": b_diff,
+                }
+            )
+            all_prose_findings.extend(b_findings)
+            all_blocking_codes.extend(b_blocking)
+            all_diag_codes.extend(b_diag)
+
+        agg_num_findings = [
+            *({"code": mcode} for mcode in manifest_errors),
+            *all_num_findings,
+        ]
+        blocks_ok = bool(block_results) and all(br["status"].startswith("PASS") for br in block_results)
+        overall_ok = (not manifest_errors) and blocks_ok and (not all_blocking_codes)
+        if overall_ok and any(br["status"] == "PASS_WITH_WARNINGS" for br in block_results):
+            overall_status = "PASS_WITH_WARNINGS"
+        elif overall_ok:
+            overall_status = "PASS"
+        else:
+            overall_status = "FAIL"
+
+        return {
+            "status": overall_status,
+            "response_mode": "multi_block",
+            "schema_errors": [],
+            "manifest_errors": manifest_errors,
+            "manifest_check": {
+                "manifest_invalid": manifest_invalid,
+                "source_sha_mismatch": source_sha_mismatch,
+                "scope_mismatch": manifest_scope_mismatch,
+                "missing_ids": missing_ids,
+                "duplicate_ids": duplicate_ids,
+                "stale_hash_ids": eff_stale_ids,
+                "extra_ids": extra_ids,
+                "frozen_block_touched": frozen_block_touched,
+            },
+            "block_results": block_results,
+            "numeric_verification": {
+                "status": "PASS" if (not manifest_errors and not all_num_findings) else (
+                    "PASS_WITH_WARNINGS" if (not manifest_errors and all(br["numeric_verification"]["status"].startswith("PASS") for br in block_results)) else "FAIL"
+                ),
+                "mode": verification_mode,
+                "findings": agg_num_findings,
+            },
+            "prose_findings": all_prose_findings,
+            "blocking_prose_codes": all_blocking_codes,
+            "diagnostic_prose_codes": all_diag_codes,
+            "prose_diff": [br["prose_diff"] for br in block_results],
+        }
+
+    # Single-block path (100% backward-compatible)
+    revised_prose = reply_obj["revised_target_prose"]
+    if verification_mode == "strict_preservation":
+        if before_text is None:
+            raise ValueError("strict_preservation requires existing target text")
+        num_report = verify_strict_preservation(before_text, revised_prose)
+    else:
+        num_report = verify_curated_salience(
+            after_text=revised_prose,
+            source_texts=source_texts,
+            before_text=before_text,
+            declared_omitted_to_display=omitted_list,
+            downstream_dependencies=envelope_meta.get("downstream_dependencies", []),
+            cross_section_sync_alerts=sync_alerts,
+            available_displays=eff_displays,
+        )
+
+    prose_findings, blocking_prose_codes, diagnostic_prose_codes, prose_diff = _evaluate_prose_for_unit(
+        revised_prose=revised_prose,
+        before_text=before_text,
+        eff_label=eff_label,
+        block_id=(envelope_meta.get("mutable_block_ids") or [None])[0] if len(envelope_meta.get("mutable_block_ids") or []) == 1 else None,
+        state_obj=state_obj,
+        state_path=state_path,
+        envelope_meta=envelope_meta,
+        manuscript_path=manuscript_path,
+        target_role=target_role,
+        artifact_id=artifact_id,
+        verification_mode=verification_mode,
+        mode=mode,
+    )
+
+    manifest_errors_single: list[str] = []
+    if manifest_invalid:
+        manifest_errors_single.append("MANIFEST_INVALID")
+    if manifest_scope_mismatch:
+        manifest_errors_single.append("MANIFEST_SCOPE_MISMATCH")
+    if source_sha_mismatch:
+        manifest_errors_single.append("MANIFEST_SOURCE_SHA_MISMATCH")
+    if stale_hash_ids:
+        manifest_errors_single.append("STALE_BLOCK_HASH")
+
+    overall_ok = num_report["status"].startswith("PASS") and not blocking_prose_codes and not manifest_errors_single
+    overall_status = num_report["status"] if overall_ok else "FAIL"
+
+    out: dict[str, Any] = {
         "status": overall_status,
         "schema_errors": [],
         "numeric_verification": num_report,
         "prose_findings": prose_findings,
         "blocking_prose_codes": blocking_prose_codes,
+        "diagnostic_prose_codes": diagnostic_prose_codes,
+        "prose_diff": prose_diff,
     }
+    if manifest_errors_single:
+        out["manifest_errors"] = manifest_errors_single
+        out["manifest_check"] = {
+            "manifest_invalid": manifest_invalid,
+            "source_sha_mismatch": source_sha_mismatch,
+            "scope_mismatch": manifest_scope_mismatch,
+            "stale_hash_ids": sorted(set(stale_hash_ids or [])),
+        }
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1011,7 +1398,9 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manuscript", type=Path, required=True, help="Path to .docx, .tex, or .md manuscript")
-    parser.add_argument("--target", required=True, help="Target section heading substring or block ID/range")
+    parser.add_argument("--target", default=None, help="Target section heading substring or block ID/range")
+    parser.add_argument("--target-blocks", default=None, help="Comma-separated block IDs or selectors (e.g., 'P002,P004')")
+    parser.add_argument("--frozen-blocks", default=None, help="Comma-separated frozen block IDs or selectors (read-only)")
     parser.add_argument(
         "--backend",
         choices=("agy", "codex", "claude", "command", "envelope-only"),
@@ -1028,9 +1417,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workdir", type=Path, required=True, help="Directory to store envelope, schema, and evidence_refs")
     parser.add_argument("--companion", type=Path, nargs="*", default=[], help="Optional companion CSV/TSV/SM files")
     parser.add_argument("--state", type=Path, default=None, help="Optional manuscript_state.json")
+    parser.add_argument("--ledger", type=Path, default=None, help="Optional .writing/<stem>.ledger.json (read-only)")
     parser.add_argument("--artifact-id", default=None, help="Optional artifact ID in manuscript_state.json")
     parser.add_argument("--paper-dir", type=Path, default=None, help="Optional .paper/ directory (read-only)")
     parser.add_argument("--max-tokens", type=int, default=4500, help="Hard packet token ceiling (default: 4500)")
+    parser.add_argument("--max-repairs", type=int, default=0, help="Optional max repair iterations (default: 0; zero unrequested auto-rewrites)")
+    parser.add_argument("--outbound-guard", action="store_true", help="Scan full outbound envelope packet for email/PII/path leaks before dispatch")
     parser.add_argument("--model", default=None, help="Optional model name forwarded to agy/codex/claude")
     parser.add_argument("--resume", default=None, help="Optional session/conversation ID to resume")
     parser.add_argument("--agy-format", choices=("json", "stream-json"), default="stream-json")
@@ -1049,6 +1441,12 @@ def main(argv: list[str] | None = None) -> int:
             timeout_seconds=args.timeout,
             max_tokens=args.max_tokens,
         )
+        if isinstance(args.max_repairs, bool) or args.max_repairs < 0:
+            raise ValueError("--max-repairs must be >= 0")
+        target_block_list = [s.strip() for s in args.target_blocks.split(",") if s.strip()] if args.target_blocks else None
+        frozen_block_list = [s.strip() for s in args.frozen_blocks.split(",") if s.strip()] if args.frozen_blocks else None
+        if args.target is None and not target_block_list:
+            raise ValueError("Either --target or --target-blocks is required")
         if args.verify_reply is not None and not args.verify_reply.is_file():
             raise FileNotFoundError(f"--verify-reply file not found: {args.verify_reply}")
         workdir = args.workdir.resolve()
@@ -1060,23 +1458,47 @@ def main(argv: list[str] | None = None) -> int:
             state_path=args.state,
             paper_dir=args.paper_dir,
             cache_file=workdir / "spine_cache.json",
+            ledger_path=args.ledger,
         )
-        target_indices = locate_target_blocks(blocks, args.target)
-        non_heading_blocks = [blocks[i] for i in target_indices if not blocks[i]["is_heading"]]
+        blocks_by_id = {b["id"]: b for b in blocks}
+        is_multiblock_request = bool(target_block_list)
+        eff_target_label = args.target if args.target is not None else ",".join(target_block_list or [])
+
+        if target_block_list:
+            target_indices = resolve_block_selectors(blocks, target_block_list)
+        else:
+            target_indices = locate_target_blocks(blocks, str(args.target))
+        frozen_indices_set = set(resolve_block_selectors(blocks, frozen_block_list)) if frozen_block_list else set()
+        mutable_indices = [i for i in target_indices if i not in frozen_indices_set]
+
+        non_heading_blocks = [blocks[i] for i in mutable_indices if not blocks[i]["is_heading"]]
         prose_blocks = [b for b in non_heading_blocks if b.get("kind") != "table"]
         embedded_table_texts = [
             (f"{b['caption']}\n{b['text']}" if b.get("caption") else b["text"])
-            for b in non_heading_blocks
+            for b in [blocks[i] for i in target_indices if not blocks[i]["is_heading"]]
             if b.get("kind") == "table"
         ]
-        eff_target_blocks = prose_blocks if prose_blocks else non_heading_blocks
+        eff_target_blocks = (
+            [blocks[i] for i in mutable_indices]
+            if is_multiblock_request
+            else (prose_blocks if prose_blocks else non_heading_blocks)
+        )
         before_text = "\n\n".join(b["text"] for b in eff_target_blocks) if args.mode in {"revise", "proofread", "review"} else None
 
-        schema_instruction = (
-            args.task.strip()
-            + "\nReturn ONLY valid JSON matching the attached 4-key Dual-Channel Schema: "
-            "{revised_target_prose, declared_omitted_to_display, cross_section_sync_alerts, unverified_context_locks}."
-        )
+        active_schema = MULTI_BLOCK_RESPONSE_SCHEMA if is_multiblock_request else DELEGATE_RESPONSE_SCHEMA
+        if is_multiblock_request:
+            schema_instruction = (
+                args.task.strip()
+                + "\nReturn ONLY valid JSON matching the attached 4-key Multi-Block Dual-Channel Schema: "
+                "{revised_blocks: [{block_id, revised_prose}], declared_omitted_to_display, cross_section_sync_alerts, unverified_context_locks}. "
+                "Include ONLY [MUTABLE] block_ids; do NOT include or modify [FROZEN — DO NOT MODIFY] blocks."
+            )
+        else:
+            schema_instruction = (
+                args.task.strip()
+                + "\nReturn ONLY valid JSON matching the attached 4-key Dual-Channel Schema: "
+                "{revised_target_prose, declared_omitted_to_display, cross_section_sync_alerts, unverified_context_locks}."
+            )
         envelope_text, env_meta = build_scoped_context_envelope(
             blocks,
             spine,
@@ -1084,6 +1506,8 @@ def main(argv: list[str] | None = None) -> int:
             task_instruction=schema_instruction,
             mode=args.mode,
             max_tokens=args.max_tokens,
+            target_blocks=target_block_list,
+            frozen_blocks=frozen_block_list,
         )
         if not env_meta["within_budget"]:
             print(
@@ -1099,19 +1523,95 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
 
+        if args.outbound_guard and args.verify_reply is None:
+            pii_hits = scan_outbound_pii(envelope_text)
+            if pii_hits:
+                cats = sorted({h["category"] for h in pii_hits})
+                raise BackendExecutionError(
+                    "OUTBOUND_PII_DETECTED",
+                    f"Outbound guard blocked dispatch: detected {len(pii_hits)} PII/path hit(s) across categories {cats}",
+                    exit_code=2,
+                )
+
         spine_file = workdir / "spine.json"
         envelope_file = workdir / "context_envelope.txt"
         schema_file = workdir / "delegate_response_schema.json"
+        manifest_file = workdir / "pass_manifest.json"
         raw_reply_file = workdir / "backend_raw_reply.json"
+
+        prior_manifest: dict[str, Any] | None = None
+        stale_hash_ids: list[str] = []
+        source_sha_mismatch = False
+        manifest_scope_mismatch = False
+        manifest_invalid = False
+        expected_response_mode = "multi_block" if is_multiblock_request else "single_block"
+        current_block_pairs = [
+            (m.get("block_id"), m.get("mode"))
+            for m in (env_meta.get("block_manifest") or [])
+            if isinstance(m, dict)
+        ]
+        if args.verify_reply is not None and manifest_file.is_file():
+            try:
+                loaded_m = json.loads(manifest_file.read_text(encoding="utf-8"))
+                if isinstance(loaded_m, dict) and isinstance(loaded_m.get("blocks"), list):
+                    prior_manifest = loaded_m
+                    source_sha_mismatch = prior_manifest.get("source_sha256") != spine["source_sha256"]
+                    prior_pairs = [
+                        (m.get("block_id"), m.get("mode"))
+                        for m in prior_manifest["blocks"]
+                        if isinstance(m, dict)
+                    ]
+                    manifest_scope_mismatch = (
+                        prior_manifest.get("target_locator") != eff_target_label
+                        or prior_manifest.get("response_mode") != expected_response_mode
+                        or prior_pairs != current_block_pairs
+                    )
+                    for m_entry in prior_manifest["blocks"]:
+                        if not isinstance(m_entry, dict):
+                            continue
+                        bid = m_entry.get("block_id")
+                        if not isinstance(bid, str):
+                            continue
+                        cur_b = blocks_by_id.get(bid)
+                        if cur_b is None or compute_block_sha256(cur_b["text"]) != m_entry.get("before_sha256"):
+                            stale_hash_ids.append(bid)
+                    if (
+                        not source_sha_mismatch
+                        and not stale_hash_ids
+                        and prior_manifest.get("envelope_inputs_sha256") != env_meta.get("envelope_inputs_sha256")
+                    ):
+                        manifest_scope_mismatch = True
+                else:
+                    manifest_invalid = True
+            except (OSError, json.JSONDecodeError):
+                prior_manifest = None
+                manifest_invalid = True
 
         spine_file.write_text(json.dumps({"meta": env_meta, "spine": spine}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         envelope_file.write_text(envelope_text, encoding="utf-8")
-        schema_file.write_text(json.dumps(DELEGATE_RESPONSE_SCHEMA, indent=2) + "\n", encoding="utf-8")
+        schema_file.write_text(json.dumps(active_schema, indent=2) + "\n", encoding="utf-8")
+
+        if prior_manifest is not None:
+            active_manifest = prior_manifest
+        elif manifest_invalid:
+            active_manifest = None
+        else:
+            active_manifest = {
+                "schema": "pass_manifest.v1",
+                "source_sha256": spine["source_sha256"],
+                "envelope_sha256": _sha256_file(envelope_file),
+                "envelope_inputs_sha256": env_meta.get("envelope_inputs_sha256"),
+                "target_locator": eff_target_label,
+                "response_mode": expected_response_mode,
+                "blocks": env_meta.get("block_manifest", []),
+            }
+            manifest_file.write_text(json.dumps(active_manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
         evidence_refs: dict[str, dict[str, str]] = {
             "spine": {"path": str(spine_file), "sha256": _sha256_file(spine_file)},
             "envelope": {"path": str(envelope_file), "sha256": _sha256_file(envelope_file)},
             "schema": {"path": str(schema_file), "sha256": _sha256_file(schema_file)},
+            "pass_manifest": {"path": str(manifest_file), "sha256": _sha256_file(manifest_file)},
         }
 
         eff_vmode = (
@@ -1119,12 +1619,14 @@ def main(argv: list[str] | None = None) -> int:
             if args.verification_mode == "auto"
             else args.verification_mode
         )
+        requested_model: str | None = args.model
+        observed_model = "unobservable"
 
         # Envelope-only preparation step (for native host subagents)
         if args.backend == "envelope-only" and args.verify_reply is None:
             summary = build_compact_receipt_summary(
                 status="ENVELOPE_READY",
-                target_locator=args.target,
+                target_locator=eff_target_label,
                 backend="envelope-only",
                 packet_tokens=env_meta["est_tokens"],
                 prose_words=0,
@@ -1137,6 +1639,10 @@ def main(argv: list[str] | None = None) -> int:
                 "status": "ENVELOPE_READY",
                 "backend": "envelope-only",
                 "verification_mode": eff_vmode,
+                "requested_model": requested_model,
+                "observed_model": observed_model,
+                "max_repairs": args.max_repairs,
+                "repairs_attempted": 0,
                 "task_packet_tokens": env_meta["est_tokens"],
                 "summary_words": _word_count(summary),
                 "summary": summary,
@@ -1170,6 +1676,8 @@ def main(argv: list[str] | None = None) -> int:
                 dry = {
                     "status": "DRY_RUN",
                     "backend": args.backend,
+                    "requested_model": requested_model,
+                    "observed_model": observed_model,
                     "command": cmd,
                     "pipe_stdin": pipe_stdin,
                     "task_packet_tokens": env_meta["est_tokens"],
@@ -1203,6 +1711,7 @@ def main(argv: list[str] | None = None) -> int:
 
             (workdir / "backend_stdout.log").write_text(proc.stdout or "", encoding="utf-8")
             (workdir / "backend_stderr.log").write_text(proc.stderr or "", encoding="utf-8")
+            observed_model = extract_observed_model(proc.stdout or "")
             reply_obj = parse_backend_output(
                 backend=args.backend,
                 returncode=proc.returncode,
@@ -1230,6 +1739,13 @@ def main(argv: list[str] | None = None) -> int:
             extra_source_texts=embedded_table_texts,
             manuscript_path=args.manuscript,
             artifact_id=args.artifact_id,
+            expected_schema="multi_block" if is_multiblock_request else "auto",
+            blocks_by_id=blocks_by_id,
+            manifest_obj=active_manifest,
+            stale_hash_ids=stale_hash_ids,
+            source_sha_mismatch=source_sha_mismatch,
+            manifest_scope_mismatch=manifest_scope_mismatch,
+            manifest_invalid=manifest_invalid,
         )
 
         verification_file = workdir / "verification_report.json"
@@ -1240,48 +1756,54 @@ def main(argv: list[str] | None = None) -> int:
         }
 
         raw_prose = reply_obj.get("revised_target_prose") if isinstance(reply_obj, dict) else None
+        raw_rblocks = reply_obj.get("revised_blocks") if isinstance(reply_obj, dict) else None
         raw_om = reply_obj.get("declared_omitted_to_display") if isinstance(reply_obj, dict) else None
         raw_sync = reply_obj.get("cross_section_sync_alerts") if isinstance(reply_obj, dict) else None
 
-        prose_text = raw_prose if isinstance(raw_prose, str) else ""
+        if isinstance(raw_prose, str):
+            prose_text = raw_prose
+        elif isinstance(raw_rblocks, list):
+            prose_parts = [
+                f"### [{rb.get('block_id', '?')}]\n{str(rb.get('revised_prose', '')).strip()}"
+                for rb in raw_rblocks
+                if isinstance(rb, dict) and isinstance(rb.get("revised_prose"), str) and rb["revised_prose"].strip()
+            ]
+            prose_text = "\n\n".join(prose_parts)
+        else:
+            prose_text = ""
         omitted_items = raw_om if isinstance(raw_om, list) else []
         sync_items = raw_sync if isinstance(raw_sync, list) else []
 
-        preview_md = workdir / "revised_target_preview.md"
-        if prose_text and not eval_report["schema_errors"]:
-            preview_lines = [prose_text.strip(), ""]
+        def _build_preview_lines(header_prefix: list[str] | None = None) -> list[str]:
+            lines_out: list[str] = list(header_prefix or [])
+            if prose_text:
+                lines_out.extend([prose_text.strip(), ""])
             if omitted_items:
                 unverified_pairs = {
                     (str(f.get("value_or_entity", "")), str(f.get("display_ref", "")))
                     for f in ((eval_report.get("numeric_verification") or {}).get("findings") or [])
                     if f.get("code") == "UNVERIFIED_OMISSION_DESTINATION"
                 }
-                preview_lines.append("## Display-Omission Reconciliation Ledger")
+                lines_out.append("## Display-Omission Reconciliation Ledger")
                 for om in omitted_items:
                     if isinstance(om, dict):
                         pair = (str(om.get("value_or_entity", "")).strip(), str(om.get("display_ref", "")).strip())
                         tag = " [UNVERIFIED_OMISSION_DESTINATION]" if pair in unverified_pairs else ""
-                        preview_lines.append(f"- `{om.get('value_or_entity')}` -> {om.get('display_ref')} ({om.get('rationale_tier')}){tag}")
-                preview_lines.append("")
+                        lines_out.append(f"- `{om.get('value_or_entity')}` -> {om.get('display_ref')} ({om.get('rationale_tier')}){tag}")
+                lines_out.append("")
             if sync_items or (eval_report.get("numeric_verification") or {}).get("class_b_downstream_sync_checklist"):
-                preview_lines.append("## Downstream Section Sync Checklist (Class A/B)")
+                lines_out.append("## Downstream Section Sync Checklist (Class A/B)")
                 for sa in sync_items:
                     if isinstance(sa, dict):
-                        preview_lines.append(f"- **[{sa.get('severity_class')}] {sa.get('affected_section')}**: {sa.get('issue')}")
+                        lines_out.append(f"- **[{sa.get('severity_class')}] {sa.get('affected_section')}**: {sa.get('issue')}")
                 for cb in (eval_report.get("numeric_verification") or {}).get("class_b_downstream_sync_checklist", []):
                     locs = ", ".join(
                         f"{loc.get('block_id')} ({loc.get('section_heading')})"
                         for loc in cb.get("downstream_locations", [])
                     )
-                    preview_lines.append(f"- **[CLASS_B_SYNC_REQUIRED] `{cb.get('pruned_item')}`**: referenced in {locs}")
-                preview_lines.append("")
-            preview_md.write_text("\n".join(preview_lines), encoding="utf-8")
-            evidence_refs["revised_preview_md"] = {
-                "path": str(preview_md),
-                "sha256": _sha256_file(preview_md),
-            }
-        else:
-            preview_md.unlink(missing_ok=True)
+                    lines_out.append(f"- **[CLASS_B_SYNC_REQUIRED] `{cb.get('pruned_item')}`**: referenced in {locs}")
+                lines_out.append("")
+            return lines_out
 
         finding_codes: list[str] = []
         if eval_report["schema_errors"]:
@@ -1290,9 +1812,35 @@ def main(argv: list[str] | None = None) -> int:
         finding_codes.extend(f["code"] for f in num_ver.get("findings", []))
         finding_codes.extend(eval_report.get("blocking_prose_codes", []))
 
+        preview_md = workdir / "revised_target_preview.md"
+        rejected_md = workdir / "rejected_candidate_preview.md"
+        if eval_report["status"].startswith("PASS") and not eval_report["schema_errors"] and prose_text:
+            preview_md.write_text("\n".join(_build_preview_lines()), encoding="utf-8")
+            rejected_md.unlink(missing_ok=True)
+            evidence_refs["revised_preview_md"] = {
+                "path": str(preview_md),
+                "sha256": _sha256_file(preview_md),
+            }
+        else:
+            preview_md.unlink(missing_ok=True)
+            rej_header = [
+                f"# Rejected Candidate Preview ({eval_report['status']})",
+                f"- Finding codes: {', '.join(finding_codes) if finding_codes else 'none'}",
+                "",
+            ]
+            if eval_report["schema_errors"]:
+                rej_header.append("## Schema Errors")
+                rej_header.extend(f"- {err}" for err in eval_report["schema_errors"])
+                rej_header.append("")
+            rejected_md.write_text("\n".join(_build_preview_lines(rej_header)), encoding="utf-8")
+            evidence_refs["rejected_preview_md"] = {
+                "path": str(rejected_md),
+                "sha256": _sha256_file(rejected_md),
+            }
+
         summary = build_compact_receipt_summary(
             status=eval_report["status"],
-            target_locator=args.target,
+            target_locator=eff_target_label,
             backend=args.backend,
             packet_tokens=env_meta["est_tokens"],
             prose_words=_word_count(prose_text),
@@ -1305,6 +1853,10 @@ def main(argv: list[str] | None = None) -> int:
             "status": eval_report["status"],
             "backend": args.backend,
             "verification_mode": eff_vmode,
+            "requested_model": requested_model,
+            "observed_model": observed_model,
+            "max_repairs": args.max_repairs,
+            "repairs_attempted": 0,
             "task_packet_tokens": env_meta["est_tokens"],
             "summary_words": _word_count(summary),
             "summary": summary,

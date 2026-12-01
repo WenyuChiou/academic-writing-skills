@@ -88,7 +88,8 @@ plainly instead (for example, *harder-hit* becomes *bears the larger loss*).
 ### Adverbs
 
 Usually delete: undeniably, remarkably, notably, crucially, importantly,
-ultimately, meticulously, markedly, substantially, considerably.
+ultimately, meticulously, markedly, substantially, considerably, obvious,
+obviously.
 
 Also delete when used as fillers (not when carrying technical content such as
 *statistically significantly* or *spatially explicitly*): essentially,
