@@ -11,6 +11,12 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-01
+
+### Fixed
+
+- **Multi-list YAML record loading in `scripts/build_context_envelope.py` (`_load_simple_yaml_records`):** fixed the PyYAML `dict` branch returning early on the first list-of-dicts key (e.g., `figures: []`), which caused subsequent `tables:` records to be dropped when `.paper/figures.yml` had an empty `figures:` list or both `figures:` and `tables:` populated. Now collects dict records across all list-of-dicts values and returns `[loaded]` only when no dict-record list key is present, mirrored byte-identically across `en`, `zh-TW`, and `zh-CN`.
+
 ## [1.7.0] - 2026-11-27
 
 ### Added
@@ -1096,7 +1102,8 @@ commit [`a04dee7`](https://github.com/WenyuChiou/academic-writing-skills/commit/
   conventions surface in some references; the core workflow is
   domain-neutral.
 
-[Unreleased]: https://github.com/WenyuChiou/academic-writing-skills/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/WenyuChiou/academic-writing-skills/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/WenyuChiou/academic-writing-skills/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/WenyuChiou/academic-writing-skills/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/WenyuChiou/academic-writing-skills/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/WenyuChiou/academic-writing-skills/compare/v1.4.3...v1.5.0
