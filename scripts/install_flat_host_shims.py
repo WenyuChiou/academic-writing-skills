@@ -28,6 +28,14 @@ DELEGATE_REQUIRED_SCRIPTS = (
     "audit_candidate_text.py",
     "audit_text_consistency.py",
     "audit_docx_structure.py",
+    "audit_companion_limits.py",
+    "audit_figure_style.py",
+    "audit_handoff.py",
+    "audit_manuscript_state.py",
+    "init_manuscript_state.py",
+    "init_writing_ledger.py",
+    "inspect_comment_targets.py",
+    "audit_revision_triad.py",
 )
 DELEGATE_REQUIRED_REFERENCES = (
     "state-and-authority.md",
@@ -36,41 +44,50 @@ DELEGATE_REQUIRED_REFERENCES = (
     "results-and-explanation.md",
     "execution-and-acceptance.md",
     "lifecycle-and-routing.md",
+    "banned_words.md",
+    "reviewer-response-workflow.md",
+    "figures-tables-and-supplements.md",
+    "overlay-contract.md",
 )
+DELEGATE_REQUIRED_ASSETS = ("manuscript_state_template.json",)
 MARKER_NAME = ".flat_shim_origin.json"
 
 DELEGATE_SKILL_MD = """---
 name: manuscript-delegate-pass
-description: Host- and model-agnostic Agent A -> Agent B scoped manuscript handoff and verification entry point powered by academic-writing-skills. Use when any primary session (Claude Code, Codex/GPT, Antigravity, OpenCode, Hermes Agent) delegates a bounded paragraph, subsection, or chapter check/revision to any subagent, plugin, or external CLI, enforcing a deterministic <= 4,500-token architecture spine, two-stage evidence-value salience, dual-channel JSON isolation, silent-timeout interception, and partitioned numeric + downstream Class B sync verification.
+description: Host- and model-agnostic Agent A -> Agent B scoped manuscript handoff and verification entry point powered by academic-writing-skills. Use when any primary session (Claude Code, Codex/GPT, Antigravity, OpenCode, Hermes Agent) delegates single or non-contiguous multi-block manuscript edits/checks to any subagent, plugin, or external CLI, enforcing a deterministic <= 4,500-token architecture spine, per-block SHA-256 prepare -> verify contracts, diagnostic opener/cadence prose checks, dual-channel JSON isolation, silent-timeout interception, and partitioned numeric + downstream Class B sync verification.
 ---
 
 # Manuscript Delegate Pass (`Agent A -> Agent B`)
 
 ## When to Use
 
-Use this lightweight, host-neutral entry point whenever a primary session (`Agent A`) delegates a scoped manuscript paragraph, subsection, or chapter pass to a secondary agent, plugin, or CLI (`Agent B`), or when preparing an isolated envelope for a host-native subagent. All scholarly rules, five-step Results guidance, and two-stage evidence-value triage inherit from `academic-writing-skills` (single source of truth).
+Use this lightweight, host-neutral entry point whenever a primary session (`Agent A`) delegates a bounded paragraph, non-contiguous multi-block batch (`--target-blocks` + `--frozen-blocks`), subsection, or chapter pass to a secondary agent, plugin, or CLI (`Agent B`), or when preparing an isolated envelope for a host-native subagent. All scholarly rules, five-step Results guidance, and two-stage evidence-value triage inherit from `academic-writing-skills` (single source of truth).
 
 ## Required Workflow
 
-1. **Never pass oral summaries or isolated snippets:** always build a deterministic `<= 4,500`-token architecture spine envelope from the active `.docx`, `.tex`, or `.md` manuscript (fusing companion CSVs, `manuscript_state.json`, and read-only `.paper/` memory when present):
+1. **Never pass oral summaries or isolated snippets:** always build a deterministic `<= 4,500`-token architecture spine envelope from the active `.docx`, `.tex`, or `.md` manuscript (fusing companion CSVs, optional `manuscript_state.json`, optional `.writing/<stem>.ledger.json`, and read-only `.paper/` memory when present):
    ```sh
    python scripts/build_context_envelope.py "<manuscript>" --target "<heading-or-Pxxx>" --mode revise --output "<workdir>/context_envelope.txt"
    ```
 2. **Dispatch or prepare via the pluggable runner (`scripts/run_scoped_manuscript_pass.py`):**
-   - Host-native subagent (`invoke_subagent`, `Agent`, or manual chat window):
+   - Host-native subagent or multi-block prepare -> verify (`invoke_subagent`, `Agent`, Codex orchestrators):
      ```sh
-     python scripts/run_scoped_manuscript_pass.py --manuscript "<manuscript>" --target "<target>" --backend envelope-only --workdir "<workdir>" --json
+     python scripts/run_scoped_manuscript_pass.py --manuscript "<manuscript>" --target-blocks "<block1,block2>" --frozen-blocks "<frozen_block>" --backend envelope-only --workdir "<workdir>" --json
      ```
-     Pass `<workdir>/context_envelope.txt` and `<workdir>/delegate_response_schema.json` to `Agent B`, then verify `Agent B`'s JSON reply:
+     Pass `<workdir>/context_envelope.txt`, `<workdir>/pass_manifest.json`, and `<workdir>/delegate_response_schema.json` to `Agent B`, then verify `Agent B`'s JSON reply offline (`--verify-reply` runs 100% locally):
      ```sh
-     python scripts/run_scoped_manuscript_pass.py --manuscript "<manuscript>" --target "<target>" --backend envelope-only --verify-reply "<reply.json>" --workdir "<workdir>" --json
+     python scripts/run_scoped_manuscript_pass.py --manuscript "<manuscript>" --target-blocks "<block1,block2>" --frozen-blocks "<frozen_block>" --backend envelope-only --verify-reply "<reply.json>" --workdir "<workdir>" --json
      ```
    - External CLI backends (`agy`, `codex`, `claude`, or custom `command` template):
      ```sh
      python scripts/run_scoped_manuscript_pass.py --manuscript "<manuscript>" --target "<target>" --backend agy --workdir "<workdir>" --json
      ```
+   - Standalone Before-vs-After differential prose check for external orchestrators:
+     ```sh
+     python scripts/audit_candidate_text.py --no-state --before "<before.txt>" "<after.txt>" --prose-diff --json
+     ```
 3. **Enforce Dual-Channel Isolation & Partitioned Verification before adoption:**
-   - Require `Agent B` to return `{revised_target_prose, declared_omitted_to_display, cross_section_sync_alerts, unverified_context_locks}` so editorial questions never leak into manuscript prose.
+   - Adopt `revised_target_preview.md` ONLY when `status` is `PASS*` (failed runs write `rejected_candidate_preview.md` instead).
    - Use `strict_preservation` for `proofread` / `Class D` passes and `curated_salience` for `draft` / substantive `revise` passes (`scripts/verify_delegate_numbers.py`).
    - Treat any pruned number or subscale hitting `Abstract`, `Highlights`, `Discussion`, or `Conclusion` as a `Class B` synchronization requirement before updating the manuscript.
 """
@@ -148,6 +165,12 @@ def _install_delegate_alias(repo_root: Path, dest_dir: Path, version: str, force
         if not src_ref.is_file():
             raise FileNotFoundError(f"missing required delegate reference: {src_ref}")
         shutil.copyfile(src_ref, dst / "references" / ref_name)
+        copied += 1
+    for asset_name in DELEGATE_REQUIRED_ASSETS:
+        src_asset = core_src / "assets" / asset_name
+        if not src_asset.is_file():
+            raise FileNotFoundError(f"missing required delegate asset: {src_asset}")
+        shutil.copyfile(src_asset, dst / "assets" / asset_name)
         copied += 1
 
     marker = {

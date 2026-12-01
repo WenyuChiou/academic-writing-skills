@@ -192,3 +192,7 @@ Retain the existing caption and note guidance as the single authority; these are
 check entries, not duplicate caption rules. Use the [overlay contract](overlay-contract.md)
 for current venue requirements and claim-level citation support. Mark unavailable
 raw evidence or rendered layout unverified rather than certifying it from a sample.
+When an explicit advisor or lab profile selects this group's extended overlay, it may
+opt into a 5-level decimal outline (`1.` through `1.1.1.1.1.`), 6-part or 9-part abstract
+sentence allocation, Results-ordered 3-paragraph conclusions, or `650–700`/`700–750` line
+targets without treating those profile preferences as universal core rules.

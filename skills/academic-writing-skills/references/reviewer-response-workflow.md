@@ -575,3 +575,7 @@ numbers and the explanation of the results:
 - [ ] New prose passes claim-evidence, claim-scope, terminology,
       forbidden-variant, repetition, stock-phrase, project-discouraged-phrase,
       and formatted-document checks.
+- [ ] Clean-with-labeled-comments and Track-Changes final deliverables match on
+      accepted visible text, preserve resolved/no-change comment ID mappings, and
+      pass optional `--mode clean-labeled` / `audit_revision_triad.py` structural
+      and `--stage final` response checks without relying on unverified parts.

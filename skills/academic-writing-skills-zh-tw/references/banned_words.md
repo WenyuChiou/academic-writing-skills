@@ -62,7 +62,8 @@ major, dramatic。其中有幾個詞在某些學科中屬於領域原生用語�
 ### 副詞
 
 通常刪除：undeniably, remarkably, notably, crucially, importantly,
-ultimately, meticulously, markedly, substantially, considerably。
+ultimately, meticulously, markedly, substantially, considerably, obvious,
+obviously。
 
 當用作贅詞時亦應刪除（但帶有技術性內容時不在此限，例如 *statistically significantly* 或 *spatially explicitly*）：essentially,
 fundamentally, inherently, particularly, specifically, effectively, largely,

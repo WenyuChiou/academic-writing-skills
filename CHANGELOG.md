@@ -11,6 +11,19 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-01
+
+### Added
+
+- **Non-Contiguous Multi-Block `prepare -> verify` Contract & Guarded Previews (`scripts/run_scoped_manuscript_pass.py`, `scripts/build_context_envelope.py`):** supports `--target-blocks` + `--frozen-blocks` with `pass_manifest.json` (`source_sha256`, `envelope_sha256`, per-block `before_sha256` and `content_anchor`), `MULTI_BLOCK_RESPONSE_SCHEMA`, offline `--verify-reply` reconciliation (`missing_ids`, `duplicate_ids`, `stale_hash_ids`, `extra_ids`, `frozen_block_touched`), per-block numeric/prose verification, `GROUP_VALUE_SWAP` entity-number binding detection in `verify_delegate_numbers.py`, `agy`-scoped `--disable-slash-commands` + `observed_model` telemetry, opt-in `--outbound-guard`, and fail-safe previews (`revised_target_preview.md` is emitted ONLY on `PASS*`, writing `rejected_candidate_preview.md` on failure).
+- **Calibrated Diagnostic Opener & Cadence Telemetry + Standalone Diff CLI (`scripts/audit_prose_patterns.py`, `scripts/audit_candidate_text.py`):** unifies scholarly sentence splitting via `split_sentences_unified()` (`See Sec. 2.`, `We used the U.S.`), adds calibrated non-blocking `PROSE019` (opener monotony & normalized entropy) and `PROSE020` (metronome cadence collapse & `While` cross-paragraph overlap) diagnostics with CJK-aware scoping, expands `PROSE003` with `"obvious"`/`"obviously"` (respecting `protected_phrases`), and exposes `audit_candidate_text.py --no-state --before <file> --prose-diff` + `compute_prose_diff()`.
+- **Opt-In Writing Outline & Principles Ledger (`scripts/init_writing_ledger.py`) & Layered Cache Keys (`scripts/build_context_envelope.py`):** provides explicit `.writing/<stem>.ledger.json` + readable `<stem>.outline.md` (separating `human_authored` vs `auto_snapshot`, active style caps, and lifecycle-managed `learned_anti_regression_rules` with `pass_history` isolated in `.writing/<stem>.history.jsonl`), preserving zero-file single-pass hygiene while separating `spine_inputs_sha256` from `envelope_inputs_sha256` and trimming optional style hints before scientific locks.
+- **Fail-Closed OOXML Verification & Journal Revision Triad Auditor (`scripts/audit_docx_structure.py`, `scripts/audit_companion_limits.py`, `scripts/audit_revision_triad.py`):** stops silent `ET.ParseError` skipping on corrupt `.docx` XML, adds `--mode {default,clean-submission,clean-labeled,track-changes}`, extends `audit_companion_limits.py` with `<m:oMath>` text, deleted paragraph mark merging, `Figure R#`/`Table R#` duplicate/order checks, and `extract_docx_accepted_report()` (`covered_parts` + `unverified_parts`), and introduces `audit_revision_triad.py` for normalized Clean/Response/Track-Change parity and `--stage final` response checks.
+
+### Changed
+
+- **Complete Flat Delegate Shim Dependencies & Adapter Stability (`scripts/install_flat_host_shims.py`, `docs/workspace-adapter.md`, trilingual references):** expands `DELEGATE_REQUIRED_SCRIPTS`, `DELEGATE_REQUIRED_REFERENCES`, and `manuscript_state_template.json` assets in `manuscript-delegate-pass`, updates trilingual `banned_words.md`, `professor-teaching-cases.md` (explicitly preserving advisor overlays as opt-in), and `reviewer-response-workflow.md`, and preserves `adapter_version: "1.0.0"` exact 6-operation compatibility.
+
 ## [1.7.0] - 2026-11-27
 
 ### Added
