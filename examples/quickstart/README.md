@@ -8,7 +8,7 @@ Try `academic-writing-skills` and `paper-review` on a synthetic coastal-sensor d
 python skills/academic-writing-skills/scripts/manuscript_check.py examples/quickstart/sample_draft.md --stage draft
 ```
 
-Expected: flags AI hype phrasing (`PROSE003`), formulaic connective framing (`PROSE012`), and inline numeric overload linked to Table 1 (`PROSE018`).
+Expected: flags AI hype phrasing (`PROSE003`) and inline numeric overload linked to Table 1 (`PROSE018`) as blocking findings, plus formulaic connective framing (`PROSE012`) as a contextual diagnostic signal.
 
 ## 2. Ask your AI coding agent or web chat to revise (prompt only)
 

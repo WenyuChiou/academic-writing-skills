@@ -1,6 +1,6 @@
 ---
 name: paper-review
-description: Conduct reviewer-style, evidence-safe reviews of academic manuscripts across disciplines using progressive method, domain, review-round, and optional reviewer overlays. Use when the user asks for a critique, scientific review, priority comments, top-to-bottom review, revision-round assessment, prior-comment regression check, or review memo rather than ordinary drafting. Infer the smallest applicable module set from the conversation and manuscript; ask only when unresolved domain or review-profile ambiguity would materially change the review. Includes optional psychometrics and SEM, computational and LLM, water and CNHS, flood and hydrodynamics, and explicit Ethan-style modules.
+description: Conduct reviewer-style, evidence-safe reviews of academic manuscripts across disciplines using progressive method, domain, review-round, and optional reviewer overlays. Use when the user asks for a critique, scientific review, priority comments, top-to-bottom review, revision-round assessment, prior-comment regression check, or review memo rather than ordinary drafting. Infer the smallest applicable module set from the conversation and manuscript; ask only when unresolved domain or review-profile ambiguity would materially change the review. Includes optional psychometrics and SEM, computational and LLM, water and CNHS, flood and hydrodynamics, and strict advisor or PI internal review modules.
 ---
 
 # Paper Review
@@ -42,7 +42,7 @@ Load:
 - [ai-llm-computational.md](references/ai-llm-computational.md) for simulations, ABM, coupled computational models, ML, GenAI, LLMs, synthetic respondents, or agent evaluation
 - [water-cnhs-uncertainty.md](references/water-cnhs-uncertainty.md) for water resources, coupled natural–human systems, water policy, frameworks, reviews, uncertainty, or equifinality
 - [flood-hydrodynamics-catastrophe.md](references/flood-hydrodynamics-catastrophe.md) for flood risk, catastrophe models, inundation, drainage, hydrodynamics, hazards, exposure, vulnerability, or loss
-- [ethan-style-overlay.md](references/ethan-style-overlay.md) only when the user explicitly requests Ethan-style review or establishes that lab review context
+- [advisor-strict-overlay.md](references/advisor-strict-overlay.md) only when the user explicitly requests advisor-strict internal review, establishes a specific lab review context, or supplies prior advisor or PI comments
 - [project-precedents.md](references/project-precedents.md) only after the exact named project is established and only together with an explicit relevant reviewer or lab context
 
 Load multiple modules for genuinely hybrid studies. A citation, keyword, or study-area mention alone does not establish a module. Treat named methods, thresholds, citations, and reporting practices inside modules as checks to evaluate, not assumptions that the manuscript must follow them.

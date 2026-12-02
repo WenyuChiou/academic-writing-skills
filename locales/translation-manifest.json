@@ -1,19 +1,19 @@
 {
   "schema_version": 1,
-  "source_revision": "e8bebcef31dcb646a1115b04e1148ef4e90c3469",
+  "source_revision": "49aeda92aa22862b6f350c2acf9840911b8342f5",
   "locales": [
     "zh-TW",
     "zh-CN"
   ],
-  "review_state": "v1.9.0 unified manuscript_check CLI, fail-closed apply_verified_pass write-back + --preset, CJK PROSE021/022 diagnostics, public neutrality, quickstart sandbox, and honest Turnitin/AI FAQ synced across EN, zh-TW, and zh-CN",
+  "review_state": "v2.0.0 slim core SKILL.md, calibrated manuscript_check.py severity, and de-personalized advisor-strict-overlay.md synced across EN, zh-TW, and zh-CN",
   "method": "Antigravity draft; parent located repairs; OpenCC tw2s with bounded locale glossary; not semantic approval",
   "translations": [
     {
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-tw/SKILL.md",
-      "source_sha256": "94b22e5e75d4dab6ce854e8c20b77b9461536f9ead5b6210d2a924342810630b",
-      "target_sha256": "8b48f1aa2fc05759017822bf4ca8b3ad1c1ff4b8a171417546e33a1972a7f69b"
+      "source_sha256": "ef0074681fb948d5d9100e8eb33fde720a76ee6ee9dbffb6bcf3bb1a3b9b7417",
+      "target_sha256": "303167b226b18915d5e627c8fad59a9dadbda7107d6a01fa27be0444a05dfe97"
     },
     {
       "locale": "zh-TW",
@@ -159,8 +159,8 @@
       "locale": "zh-TW",
       "source": "skills/paper-review/SKILL.md",
       "target": "skills/paper-review-zh-tw/SKILL.md",
-      "source_sha256": "7ab4cd21cb855f190764896a676fd18b7edf1da0e2c278ab2ca1439ee0bff81b",
-      "target_sha256": "af5f1aa2307df4e4c74967855c65d70b43fb368a36906d400320dd3bb206aa31"
+      "source_sha256": "2ae99136c5959e5da82e3e686ac911d1cf0fa1372af99ef3cd0b9205109b8f6b",
+      "target_sha256": "b534f9c81abb4202827988ad4c9bb78ccf83edc73c5bf8afe07291ff71b8cdaa"
     },
     {
       "locale": "zh-TW",
@@ -178,10 +178,10 @@
     },
     {
       "locale": "zh-TW",
-      "source": "skills/paper-review/references/ethan-style-overlay.md",
-      "target": "skills/paper-review-zh-tw/references/ethan-style-overlay.md",
-      "source_sha256": "8f9aec0f388304a39f487215292c13bcca090944ba2a96f9a03c603cf4b36347",
-      "target_sha256": "33c348c8b29f264416e3d405aecb023d1ba1d4a700794574274f53be2e0bb8c5"
+      "source": "skills/paper-review/references/advisor-strict-overlay.md",
+      "target": "skills/paper-review-zh-tw/references/advisor-strict-overlay.md",
+      "source_sha256": "ff5a1c38b0dc45ddb86368a47a9a7ef41c7bd7d0a15c88bddab8f41a26d4dcb0",
+      "target_sha256": "5c5d07b6f59b44380e84aadd1eb108d0aa9b5c33b2a461f322ddab4d766c7289"
     },
     {
       "locale": "zh-TW",
@@ -215,8 +215,8 @@
       "locale": "zh-TW",
       "source": "skills/paper-review/references/review-checklist-and-cases.md",
       "target": "skills/paper-review-zh-tw/references/review-checklist-and-cases.md",
-      "source_sha256": "f51b422c545f4f2e78d19fa38fdbb88067a1637e55ae2ef1069d2c378075a7f3",
-      "target_sha256": "11f83979a27e85c1628216c2bc7d3c5bdd8d12a8879c4f35b876b4daebe0e009"
+      "source_sha256": "d3dd16fafb834e58f94931b0ca541e65717e9c47c3c47f20e95c53e83429b56c",
+      "target_sha256": "bbfcd398abf4f1cd09b72aeba3e07fd62aab74dbe6f7923a97b37cbae1d7fb6e"
     },
     {
       "locale": "zh-TW",
@@ -236,8 +236,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-cn/SKILL.md",
-      "source_sha256": "94b22e5e75d4dab6ce854e8c20b77b9461536f9ead5b6210d2a924342810630b",
-      "target_sha256": "2e29306d0b57b7f15aa4d24cca3f3c752211a3aa611fac85eb08f35967c54f43"
+      "source_sha256": "ef0074681fb948d5d9100e8eb33fde720a76ee6ee9dbffb6bcf3bb1a3b9b7417",
+      "target_sha256": "1ec380aa27e97946fb0e34a5eaffd316c3da27f5f98303d17ec4dd38bde1d2e0"
     },
     {
       "locale": "zh-CN",
@@ -383,8 +383,8 @@
       "locale": "zh-CN",
       "source": "skills/paper-review/SKILL.md",
       "target": "skills/paper-review-zh-cn/SKILL.md",
-      "source_sha256": "7ab4cd21cb855f190764896a676fd18b7edf1da0e2c278ab2ca1439ee0bff81b",
-      "target_sha256": "c7c04cbbc62bd2ad3892edb4f5c6a113be9bd5e150c3df1ad991859f7d9e81c6"
+      "source_sha256": "2ae99136c5959e5da82e3e686ac911d1cf0fa1372af99ef3cd0b9205109b8f6b",
+      "target_sha256": "116490bb608a103b6fbf3a44e6971c46e94d4a6f81328c3eecd2a3cdc7c9fa1b"
     },
     {
       "locale": "zh-CN",
@@ -402,10 +402,10 @@
     },
     {
       "locale": "zh-CN",
-      "source": "skills/paper-review/references/ethan-style-overlay.md",
-      "target": "skills/paper-review-zh-cn/references/ethan-style-overlay.md",
-      "source_sha256": "8f9aec0f388304a39f487215292c13bcca090944ba2a96f9a03c603cf4b36347",
-      "target_sha256": "9e409242615014cb3a0d57a5be48634f7bf7a58dca9e2ee0ac24504050de0b57"
+      "source": "skills/paper-review/references/advisor-strict-overlay.md",
+      "target": "skills/paper-review-zh-cn/references/advisor-strict-overlay.md",
+      "source_sha256": "ff5a1c38b0dc45ddb86368a47a9a7ef41c7bd7d0a15c88bddab8f41a26d4dcb0",
+      "target_sha256": "296b888357b460de1b4f5303b5c915a16993322381477d5e931dc5abcd84d646"
     },
     {
       "locale": "zh-CN",
@@ -439,8 +439,8 @@
       "locale": "zh-CN",
       "source": "skills/paper-review/references/review-checklist-and-cases.md",
       "target": "skills/paper-review-zh-cn/references/review-checklist-and-cases.md",
-      "source_sha256": "f51b422c545f4f2e78d19fa38fdbb88067a1637e55ae2ef1069d2c378075a7f3",
-      "target_sha256": "13ee7770fe3dc3463d9427de62517f615a1918ef34fe3701ecb1557c253780d6"
+      "source_sha256": "d3dd16fafb834e58f94931b0ca541e65717e9c47c3c47f20e95c53e83429b56c",
+      "target_sha256": "95576812bd31f33630351cca0c309590dbc2bac70e3a7f096b9d201ce96db8ec"
     },
     {
       "locale": "zh-CN",
@@ -464,5 +464,6 @@
     "last_units_rechecked": 12,
     "receipt_sha256": "997d6c1c18b4c75099e5ab4bb249eb9b3e59a72fe64704b757fd367b83712c0a",
     "limit": "Source-unit comparison plus targeted current-field confirmation, not a fresh whole64-file reread or scientific verification of original guidance."
-  }
+  },
+  "source_version": "2.0.0"
 }

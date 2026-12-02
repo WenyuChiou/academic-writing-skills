@@ -55,9 +55,9 @@ CORE_SCRIPTS = {
     "verify_delegate_numbers.py",
 }
 REVIEW_REFERENCES = {
+    "advisor-strict-overlay.md",
     "ai-llm-computational.md",
     "display-notation-provenance.md",
-    "ethan-style-overlay.md",
     "flood-hydrodynamics-catastrophe.md",
     "overlay-contract.md",
     "project-precedents.md",
@@ -86,7 +86,7 @@ def frontmatter(path: Path) -> dict[str, str]:
 def test_plugin_manifest_marks_major_architecture_release():
     manifest = json.loads(read(ROOT / ".claude-plugin" / "plugin.json"))
     assert manifest["name"] == "academic-writing-skills"
-    assert manifest["version"] == "1.9.0"
+    assert manifest["version"] == "2.0.0"
     guide_version = re.search(
         r"plugin skill version `([^`]+)`", read(ROOT / "docs" / "workspace-adapter.md")
     )
@@ -395,11 +395,11 @@ def test_borders_and_citations_distinguish_source_from_requirement():
             "citation_rationale_not_parameter_validation"} <= ids
 
 
-def test_review_uses_progressive_modules_and_conditional_ethan_overlay():
+def test_review_uses_progressive_modules_and_conditional_advisor_overlay():
     skill = read(REVIEW / "SKILL.md")
     contract = read(REVIEW / "references" / "overlay-contract.md")
     precedents = read(REVIEW / "references" / "project-precedents.md")
-    ethan = read(REVIEW / "references" / "ethan-style-overlay.md")
+    advisor = read(REVIEW / "references" / "advisor-strict-overlay.md")
     psych = read(REVIEW / "references" / "quantitative-psychometrics-sem.md")
     ai = read(REVIEW / "references" / "ai-llm-computational.md")
     displays = read(REVIEW / "references" / "display-notation-provenance.md")
@@ -409,18 +409,18 @@ def test_review_uses_progressive_modules_and_conditional_ethan_overlay():
     assert "Ask one targeted question only when" in skill
     assert "Support New Domain Modules" in skill
     assert "display-notation-provenance.md" in skill
-    assert "only when the user explicitly requests Ethan-style review" in skill
-    assert "latest Ethan-edited draft" in ethan
-    assert "Keep the reviewer response" in ethan
-    assert "I revised" in ethan
-    assert "when specification choice is at issue" in ethan
-    assert "Do not perform a global terminology replacement" in ethan
-    assert "robustness, not" in ethan
-    assert "Update the reply to Ethan after the revision" in " ".join(ethan.split())
+    assert "only when the user explicitly requests advisor-strict internal review" in skill
+    assert "latest advisor-edited draft" in advisor
+    assert "Keep the reviewer response" in advisor
+    assert "I revised" in advisor
+    assert "when specification choice is at issue" in advisor
+    assert "Do not perform a global terminology replacement" in advisor
+    assert "robustness, not" in advisor
+    assert "Update the reply to the advisor after the revision" in " ".join(advisor.split())
     assert "Select the smallest sufficient set" in contract
     assert "Load this file only after" in precedents
     assert "Do not import sample sizes, funding, model versions" in precedents
-    assert "Do not claim to be Prof. Ethan Yang" in ethan
+    assert "Do not claim to be a specific named advisor or PI" in advisor
     assert "one significant path and one nonsignificant path" in psych
     assert "LLM consistency is not behavioral validity" in ai
     assert "Build an Equation and Notation Ledger" in displays
@@ -428,14 +428,15 @@ def test_review_uses_progressive_modules_and_conditional_ethan_overlay():
     assert "source data or model output -> transformation or equation" in displays
     assert "Never upgrade a thread to `RESOLVED`" in rounds
     assert "response letter or resolved comment thread" in skill
-    assert "acting as Prof. Ethan Yang" not in skill
+    assert "ethan" not in skill.lower()
+    assert "ethan" not in advisor.lower()
 
 
 def test_review_checklist_cases_are_routed_and_probes_registered():
     """Verify route/fixture integrity, not editorial or semantic performance."""
     reference = "review-checklist-and-cases.md"
     assert f"](references/{reference})" in read(REVIEW / "SKILL.md")
-    assert f"]({reference})" in read(REVIEW / "references" / "ethan-style-overlay.md")
+    assert f"]({reference})" in read(REVIEW / "references" / "advisor-strict-overlay.md")
     assert (REVIEW / "references" / reference).is_file()
     data = json.loads(read(ROOT / "evals" / "paper-review.json"))
     cases = {case["id"]: case for case in data["evals"]}

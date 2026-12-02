@@ -38,7 +38,11 @@ from audit_prose_patterns import audit_text as audit_prose_text, clean_latex_pro
 from audit_revision_triad import audit_revision_triad  # noqa: E402
 from audit_text_consistency import audit as audit_state_consistency  # noqa: E402
 
-DIAGNOSTIC_PROSE_CODES = frozenset({"PROSE019", "PROSE020", "PROSE021", "PROSE022"})
+DIAGNOSTIC_PROSE_CODES = frozenset({
+    "PROSE002", "PROSE004", "PROSE005", "PROSE006", "PROSE007", "PROSE008",
+    "PROSE009", "PROSE010", "PROSE012", "PROSE013", "PROSE014", "PROSE015",
+    "PROSE019", "PROSE020", "PROSE021", "PROSE022",
+})
 
 
 def _is_diagnostic(item: dict[str, Any]) -> bool:
@@ -315,7 +319,7 @@ def run_manuscript_check(
         "Resolve blocking findings, then re-run manuscript_check.py."
         if blocking
         else (
-            "Review diagnostic cadence/punctuation signals in context before final delivery."
+            "Review diagnostic style/cadence/punctuation signals in context before final delivery."
             if diagnostics
             else (
                 "Deterministic checks clean; proceed to four-pass / submission review."

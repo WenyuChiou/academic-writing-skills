@@ -5,30 +5,20 @@ description: "为学术论文建立研究定位与大纲、规划并修订相互
 
 > 本档为 academic-writing-skills 的简体中文指引。同一功能只需选一种语言入口；指引语言不改变作者指定的稿件或交付语言。程式、schema 与英文写作范例保留原文。
 
-
 <a id="academic-writing-skills"></a>
 # 学术写作技能
 
 <a id="governing-principle"></a>
 ## 指导原则
 
-保留作者的证据、原意与已确认且不可擅改的决定，同时使学术论证清晰、具可重现性、内部一致，且强度不超出证据所允许的范围。绝不可凭空捏造结果、机制、文献引用、元数据、分析或领域规范。
+保留作者的证据、原意与已锁定的决定，同时使学术论证清晰、可重现、内部一致，且强度不超出证据所允许的范围。绝不可凭空捏造结果、机制、文献引用、元数据、分析或领域规范。
 
-将稿件视为持续演进的证据系统，而非孤立的散文。遵循作者的写作顺序，但只要后续出现的证据改变了先前章节的内容，就应重新检视并修改该章节。
+将稿件视为持续演进的证据系统，而非孤立散文。遵循作者的写作顺序，但当后续证据改变先前章节时，应回头重开并修订之。
 
 <a id="route-the-task"></a>
 ## 任务分流
 
-首先确认：
-
-- 所要求的动作：规划、起草、审查、修订、校对或认证准备就绪状态
-- 产出物处理范围：句子、段落、小节、章节、完整稿件、补充材料或投稿文件
-- 变更影响与可用的验证来源（与产出物处理范围分开考量）
-- 稿件原型与研究设计
-- 生命周期阶段与审查成熟度
-- 权威来源、使用中文件与历史参考资料
-- 使用者已锁定的措辞、事实、术语与决定
-- 是否获准编辑，或该任务仅限于诊断
+编辑前先确认：所要求的动作（规划、起草、审查、修订、校对或认证就绪状态）；产出物范围（句子至投稿文件包），并将其与变更影响及可用验证来源分开评估；研究原型／设计与审查成熟度；使用中文件与历史参考资料；用户锁定的措辞／事实／术语／决定；以及获准编辑或仅限诊断。
 
 | 请求处理范围 | 默认模式 | 执行内容（其余跳过） |
 |---|---|---|
@@ -36,266 +26,123 @@ description: "为学术论文建立研究定位与大纲、规划并修订相互
 | 核心章节或单章编修 | 限定范围轻量模式（新草稿含蓝图） | 若跨章节起草或委派编辑则使用 `scripts/build_context_envelope.py`；不重跑全篇审查 |
 | 全文或修回投稿文件包 | 受管项目＋四轮审查 | 完整对齐、跨档同步、`scripts/manuscript_check.py` 与交付前检查 |
 
-对于有界限的文字工作，使用 **lightweight mode**。若涉及全篇稿件整合、随附文件协调或发布认证，则使用 **managed-project mode**；在该项目中进行局部工作时，重复使用现有的受管脉络。受管脉络并不会将单一段落的编辑扩大为全篇论文审查。请使用 [lifecycle-and-routing.md](references/lifecycle-and-routing.md)，依据所要求的动作、文字处理范围、变更影响以及来源可用性来分流检查项目。
+有界限的文字工作使用 **lightweight mode**；全文整合、随附文件协调或发布认证使用 **managed-project mode**。在受管项目中进行局部工作时沿用既有脉络，切勿将段落编修扩大为全篇审查。依 [lifecycle-and-routing.md](references/lifecycle-and-routing.md) 分流检查项目。
 
-**编辑范围 ≠ 脉络锚定范围（`Agent A → Agent B` 跨代理交接合约）：** 轻量模式限制的是*写入权限*，绝非切断*全篇架构脉络*。无论是单一代理检查或修改局部章节（如直接从 Results 开始检查），或由主控对话（`Agent A`）委派任何子代理、Plugin 或外部 CLI（`Agent B`）编修单一段落／小节，皆须通过 `scripts/build_context_envelope.py` 建立并传递确定性架构脊椎信封（或由 `scripts/run_scoped_manuscript_pass.py` 端到端执行），严禁仅传递手写口头摘要或孤立片段；写入范围仍锁死于目标单元，回传后须经 `scripts/verify_delegate_numbers.py` 与 `scripts/audit_candidate_text.py` 验收方可采纳。
+**编辑范围 ≠ 脉络锚定范围（`Agent A → Agent B` 跨代理交接合约）：** 轻量模式限制的是*写入权限*，绝非切断*全篇架构脉络*。无论检查或修改中段章节，或由主控对话（`Agent A`）委派子代理、Plugin 或外部 CLI（`Agent B`）编修局部单元，皆须通过 `scripts/build_context_envelope.py` 建立确定性脊椎信封（或执行 `scripts/run_scoped_manuscript_pass.py`），严禁仅传递手写摘要；写入仍锁定目标单元，回传后须经 `scripts/verify_delegate_numbers.py` 与 `scripts/audit_candidate_text.py` 验收方可采纳。
 
-在受管项目模式下，读取 [state-and-authority.md](references/state-and-authority.md) 并重复使用同等的项目记录。只有当持续协调确实需要记录且尚无任何记录时，才使用 `scripts/init_manuscript_state.py` 初始化项目状态范本。切勿为了单次编辑而建立项目机制，亦不可仅因进入新回合就重新初始化状态。
-
-当已提供项目术语，或持续写作需要共享词汇时，请使用 [state-and-authority.md](references/state-and-authority.md) 中的术语程序（包括该项目中的局部工作）。在撰写前请先阅读相关的已确认项目；新建议应与已确认的选择分开，并将已设定的扫描结果与词汇完整性区分开来。
+受管项目模式或项目术语作业请依 [state-and-authority.md](references/state-and-authority.md) 执行：沿用既有状态，仅在持续协调确实缺乏记录时运行 `scripts/init_manuscript_state.py`（切勿为单次编辑或新回合重建），动笔前先读已确认术语，新建议应与确认选择分离，并区分设定扫描与词汇完整性。
 
 <a id="confirm-venue-direction-format-and-style"></a>
 ## 确认发表管道方向、格式与风格
 
-针对以发表管道为导向的规划、实质重组、图表/参考文献格式化或投稿检查，首先确认目标期刊、文章类型、目标读者与出版阶段。使用 [overlay-contract.md](references/overlay-contract.md) 中的 **Venue Profile**，将科学方向、已核实的要求、风格范例与项目偏好区分开来。重复使用现有的设定档；在套用变更或不确定的官方要求前应先进行验证。仅限文法的编辑不会触发重新选择期刊或全套投稿文件审查。若尚未选定发表管道，请保留临时性建议，不可虚构符合规定。
+针对发表管道导向规划、实质重组、图表／文献格式或投稿检查，先确认目标期刊、文章类型、读者群与出版阶段，并运用 [overlay-contract.md](references/overlay-contract.md) 的 **Venue Profile**。沿用现行设定档、核实已变更之官方规范、未选定期刊时保持临时性建议，且勿因纯语法编修触发重选期刊。将 ABM 范例作为立足于来源的推理辅助，而非通用范本。
 
-将图表呈现指南与叠加契约中的 ABM 范例作为立足于来源的推理辅助工具，而非通用于期刊的范本或对原始论文的认证。
-
-针对扩展大纲的需求，请阅读 [professor-teaching-cases.md](references/professor-teaching-cases.md) 中的段落开头格式与详细架构骨干。优先遵循作者提供的范例；透过实际或提议的段落开头句使论点清晰易读，并在相关处附上引用与证据需求。若需要摘要、审稿意见回复或图表呈现示范，可使用其中的其他案例；不要载入所有范例，亦不可将仅限文法的编辑扩大为章节审查。
+针对扩展大纲或所要求的摘要／审稿回复／图表呈现示范，参阅 [professor-teaching-cases.md](references/professor-teaching-cases.md)（优先遵循作者范例；以附有引文与证据需求的清晰主题句串连论点）；切勿一次载入全部范例或将纯语法编辑扩大为章节审查。
 
 <a id="follow-the-manuscript-lifecycle"></a>
 ## 遵循稿件生命周期
 
-将工作对应到此生命周期，但不强求最终文章的顺序必须与写作顺序一致：
+将工作对应至生命周期（不强求成文顺序等同写作顺序）：(1) 项目权威来源、原型与发表管道；(2) 扩展大纲、Introduction、缺口、问题与贡献；(3) 背景、资料、理论与 Methods；(4) 依核实分析／图表／证据建构 Results；(5) Discussion、替代解释、意涵、限制与未来工作；(6) 依稳定证据图谱归纳 Conclusion；(7) 重建标题、Abstract、highlights 与总结；(8) 调和参考文献、平行 SM、元数据与投稿文件；(9) 通过针对具体交付物的发布检查。
 
-1. 确立项目权威来源、稿件原型与预期发表管道
-2. 发展扩展大纲、引言（Introduction）、研究缺口、研究问题与预计贡献
-3. 发展研究背景、资料、理论与方法（Methods）
-4. 依据已核实的分析、图、表或来源证据建构研究结果（Results）
-5. 发展讨论（Discussion）、替代解释、意涵、研究限制与未来工作
-6. 依据已稳定的证据图谱综合归纳结论（Conclusion）
-7. 依据当前稿件重新建构标题、摘要（Abstract）、亮点（highlights）与总结
-8. 调和参考文献、平行发展的补充材料、元数据与投稿文件
-9. 通过针对具体交付物的发布检查
+每阶段皆须检验**由上而下**（缺口 → 问题 → 方法 → 预期证据）与**由下而上**（证据 → 结果 → 解读 → 贡献与总结主张）双向对齐，并参阅 [lifecycle-and-routing.md](references/lifecycle-and-routing.md) 的关卡、成熟度与变更影响类别。仅依当前读者功能或相依项目选择性载入指南：
 
-在每个阶段，测试双向对齐的相关部分：
+- [introduction-and-study-context.md](references/introduction-and-study-context.md)：章节功能与配置，不设固定段数（局部语言编辑改用散文检查）。
+- [methods-and-assumptions.md](references/methods-and-assumptions.md)：区分规则／数值出处、应用假设与验证证据；假设性范例仅供推理辅助。
+- [results-and-explanation.md](references/results-and-explanation.md)：面向非领域读者的五步结果弧线、由大到小与由浅至深推进、图表引导、立即点出「so what」、假设／`SQ`／目标扣合、实证与程式设定机制之区分、跨图表重写前之[共同答案规划](references/results-and-explanation.md#plan-the-joint-answer-before-rewriting)，以及针对拟议解读的现行证据核对。
+- [discussion-and-limitations.md](references/discussion-and-limitations.md)：解读与延伸分析模式、敏感度边界与特定限制优先原则。
+- [conclusion-and-abstract.md](references/conclusion-and-abstract.md)：动笔前先回溯研究目标、工作、比较层级与范围；保留作者清晰措辞并区分研究主体定位与发现。
+- [figures-tables-and-supplements.md](references/figures-tables-and-supplements.md)：最终尺寸清晰度、图注／注记、平行 SM、编号与项目格式。
 
-- **由上而下（top-down）：** 目的或缺口 → 问题或目标 → 方法 → 预期证据
-- **由下而上（bottom-up）：** 来源证据 → 结果 → 解读 → 贡献与总结主张
-
-阅读 [lifecycle-and-routing.md](references/lifecycle-and-routing.md) 以了解阶段关卡、审查成熟度、非 IMRAD 分流与变更影响类别。
-
-规划、起草或重组引言或研究背景章节时，请阅读 [introduction-and-study-context.md](references/introduction-and-study-context.md)。它指导章节功能与内容配置，而非规定固定的段落数量或强制性的文章结构。有界限的语言编辑则改用局部文本检查。
-
-规划或撰写方法（Methods），或是实质厘清某一设定的来源、理论依据或假设状态时，请阅读 [methods-and-assumptions.md](references/methods-and-assumptions.md)。应将数值或规则的出处，与其应用假设以及验证证据区分开来。将假设性范例作为推理辅助，而非已核实的研究事实。
-
-仅在有特定读者功能需求或受影响的相依项目时，才载入其余指南：
-
-- [results-and-explanation.md](references/results-and-explanation.md)：面向非领域读者的五步引导式结果弧线（目的 → 图表解说 → 核心指标与数字 → 立即点出 So What → 由大到小、由浅至深扣回假设／`SQ`／研究总目标），并区分有证据支持与仅由程式设定的机制。
-- [discussion-and-limitations.md](references/discussion-and-limitations.md)：解读或延伸分析模式、敏感度边界，以及特定限制优先的研究限制。
-- [conclusion-and-abstract.md](references/conclusion-and-abstract.md)：在起草总结前，先厘清当前研究目标、工作、比较层级与处理范围；保留作者清晰的措辞，并将研究主体定位与研究发现区分开来。
-- [figures-tables-and-supplements.md](references/figures-tables-and-supplements.md)：最终尺寸清晰度、图表说明/注记、平行补充材料（SM）、编号与项目格式。
-
-若实质性 Results 任务跨越共同回答同一研究问题的图表或小节，请在修改个别段落前使用[共同答案规划](references/results-and-explanation.md#plan-the-joint-answer-before-rewriting)。局部选取范围可能需要读取相关来源，但不因此扩大编辑权限。
-
-对顾问、审稿人或外部 AI 提出的结果诠释（含回复审稿意见时），采用 [results-and-explanation.md](references/results-and-explanation.md) 的现行证据核对。
-
-在每章完成或进行实质章节修订时，请执行 [lifecycle-and-routing.md](references/lifecycle-and-routing.md) 中的章节结尾盲点检查。此检查点为必备；请依据设计、内容与证据选择诊断问题。切勿针对仅限文法的编辑执行完整章节审查，亦不可声称已彻底穷尽发掘所有未知的未知。
+在章节完成或实质修订时执行 [lifecycle-and-routing.md](references/lifecycle-and-routing.md) 的条件式章节结尾盲点检查（纯语法编辑不执行，且不声称穷尽未知的未知）。限定范围的读取不扩张编辑权限。
 
 <a id="draft-from-explicit-writing-contracts"></a>
 ## 依据明确的写作契约起草
 
-在起草大纲、章节或段落前，先确认其读者功能、核心主张或问题、获授权的证据、推论界线，以及与相邻内容的连结。对于段落，请使用以下精简契约：
+起草前先订明读者功能、最窄可防守主张、获授权证据与数值价值（以[证据价值分流](references/results-and-explanation.md#pre-writing-evidence-value-triage-and-displayprose-division-of-labor)区分正文与图表／SM 分工）、不臆测机制的展开，以及段落桥接；并依范围执行 [universal-integrity.md](references/universal-integrity.md) 的草稿前逻辑检查。
 
-1. 功能：该段落必须达成的目的
-2. 主张：范围最窄且有充分依据的核心论点
-3. 证据与数值价值：支持该论点的来源、结果、文献引用或推理——动笔前先区分哪些发现值得写入正文、哪些应留存图表／SM，以及何时需要报出精确数字（参见[证据价值分流](references/results-and-explanation.md#pre-writing-evidence-value-triage-and-displayprose-division-of-labor)）
-4. 开展：如何在不增添机制的前提下解释该证据
-5. 桥接：引导至下一段落的关联为何
+针对**全新 Introduction、多段落核心章节起草或实质性章节重组**（排除纯语法修正、单段局部修订及明确要求立即产出全文者），先输出**草稿前对齐蓝图（Pre-Draft Alignment Blueprint）**并**暂停等待作者确认**：
 
-在起草或进行实质改写之前，请执行 [universal-integrity.md](references/universal-integrity.md) 中的草稿前逻辑检查：同时检查段落内部的推进与相邻段落之间的关系。检查深度应与所要求的处理范围相符；局部编辑不需要重新规划整个章节。
+1. **首句式延伸大纲：** 以编号主题句呈现从宏观问题、分流文献综述到研究缺口与回应的完整逻辑链。
+2. **段落蓝图表（`WHAT / WHY / HOW`）：** 逐段列出读者功能（`WHAT`）、设立理由（`WHY`）、分析推进（`HOW`）、最窄核心主张、获授权证据、推论界线／不主张事项与衔接关系；Results 章节一并标明对照假设／`SQ/RQ`／总目标之由大到小、由浅至深阶梯与两阶段证据价值分流。
+3. **目标期刊语境与跨领域术语首次引导表：** 锁定目标读者，列出借用的跨学科、AI／LLM 或统计术语之首次出现位置、功能角色与数值方向；删除非必要行话。
 
-针对**全新的引言（Introduction）、多段落核心章节起草或实质性章节重组**（不包含仅限语法修正、单段落局部修订，以及用户明确指示立即产出完整正文的情况），请先输出**草稿前对齐蓝图（Pre-Draft Alignment Blueprint）**并**暂停等待作者确认**，再撰写完整段落：
+若作者要求过载实证草稿改写预览（`Mode R`），产出不改动原档的 `.md` 预览稿，并附图表省略对账单与下游（`Abstract`、`Highlights`、`Discussion`、`Conclusion`）`Class B` 同步清单；数值精简仅适用于 `plan`、`draft` 或获授权的实质 `revise`（`proofread` 与定稿保留已核实数值）。若段落功能、证据或位置未过关，切勿仅润饰语气使其显得流畅。
 
-1. **首句式延伸大纲：** 以编号主题句呈现从宏观背景、分流文献综述到研究缺口与本研究回应的完整逻辑链。
-2. **段落蓝图表（`WHAT / WHY / HOW`）：** 针对每个规划段落列出其读者功能（`WHAT`）、设立理由（`WHY`）、分析推进方式（`HOW`）、最精炼的核心主张、获授权的证据、推论边界／不主张事项，以及与下一段的衔接关系；撰写 Results 章节时，一并标明“由大到小、由浅至深”如何推进并扣回研究假设、`SQ/RQ` 或论文总目标，并附上精简两阶段证据价值分流表。
-3. **目标期刊语境与跨领域术语首次引导表：** 锁定目标期刊的核心读者立场，列出所有借用的跨学科、AI／LLM 或统计术语及其首次出现位置、功能角色与数值方向说明；删除非必要且无法解释清楚的行话。
-
-若作者直接要求针对过载实证草稿产出改写预览（`Mode R`），请产出不改动原档的 `.md` 预览稿，并附上移交图表省略对账单与下游章节（`Abstract`、`Highlights`、`Discussion`、`Conclusion`）`Class B` 同步清单；数值精简仅适用于 `plan`、`draft` 或获授权的实质 `revise`（`proofread` 与已锁定定稿默认保留验证数值）。
-
-唯有在契约与信息顺序连贯时方可起草。起草完成后，将段落与契约进行对照，并重读其前一段与后一段。若段落的功能、证据或配置有误，切勿仅将文字润饰得流畅。
-
-针对由批注或选取范围驱动的编辑，首先套用 [comment-scoped-revision.md](references/comment-scoped-revision.md)：验证原始/当前选取的文字与完整讨论串，将阅读处理范围与编辑处理范围分开，并比对精确的候选文字与授权边界。评估原始疑虑是否已解决时，应与措辞是否改变分开考量。切勿以整段文字取代选取范围，亦不可仅因定位点为标题而将更广泛的明确指示视为仅限标题的工作。
-
-进行实质起草或格式化文件编辑时，请**在起草前**阅读 [execution-and-acceptance.md](references/execution-and-acceptance.md)。运用其读者路径以及图表说明/本文/补充材料（SM）的配置，并在首次交付前执行其依处理范围界定的检查。在处理附属子群组或模型细节之前，先保留作者的主要比较；这并非规定通用的比较顺序。
-
-使用该指南的阶段检核表，将大纲、草稿前规划、编辑后检查、章节结尾与全面审查连结至具体记录。保持局部交付简明扼要，并在章节/全面审查边界处扩充记录；重复使用共享的项目状态，而非另建一套词汇表或检核表系统。
-
-在首次交付前与任何实质修订后，将句与句之间的读者连贯性列为高优先级的验收关卡。对于过程描述，使用 [workflow handoff test](references/prose-and-citation-editing.md#workflow-handoff-test)；将读者发现与扫描结果区分开来。对于研究限制的叙述，亦须套用 [discussion-and-limitations.md](references/discussion-and-limitations.md) 中的限制与缺陷分类：描述有记录的边界及其后果；修正可修复的错误，而非将其重新包装为研究限制。在仅限文法的局部编辑中，毋须引入此项扩展关卡。
-
-同时确认目标读者可能具备的知识。对于跨领域论文与审稿意见回复，假设读者了解较广泛的研究领域，但不知道该研究的内部术语、模型顺序、资料转换或早期的起草历程。请在需要之处提供该读者所需的最低限度背景脉络；切勿让读者必须从后续文字中拼凑重构。
-
-针对明确要求的独立可读性审查、高度依赖概念的实质章节，或重复出现理解困难的情况，请载入 [independent-reader-review.md](references/independent-reader-review.md)。使用其具特定处理范围的冷读者（cold-reader）程序与实际范例，以捕捉首次使用却未说明的术语；切勿对仅限文法的编辑强加多代理人审查，亦不可将 AI 读者角色呈现为人类验证。
+- **批注／选取范围编修：** 依 [comment-scoped-revision.md](references/comment-scoped-revision.md) 核对选取范围与讨论串，区分阅读与编辑范围、比对授权边界、分开评估疑虑解答与字面改动，切勿将选区扩大为整段或将标题定位的广义指示缩为仅改标题。
+- **实质起草或格式化文件编修：** 起草前先读 [execution-and-acceptance.md](references/execution-and-acceptance.md)，依读者路径与图注／本文／SM 配置执行，优先保留作者主要比较，并维持与项目状态互通的阶段记录（局部精简、章节／全面审查边界扩充）。
+- **读者连贯与跨领域可读性：** 将句间连贯列为首次交付前与任何实质修订后的高优先关卡；套用 [workflow handoff test](references/prose-and-citation-editing.md#workflow-handoff-test) 与 [discussion-and-limitations.md](references/discussion-and-limitations.md) 的限制／缺陷分类（纯语法局部编辑跳过扩展关卡）。于首次出现处补足最小必要脉络，并在明确要求独立可读性审查、概念密集章节或反复理解卡关时载入 [independent-reader-review.md](references/independent-reader-review.md)（切勿将 AI 读者充当人类验证）。
 
 <a id="apply-universal-integrity-gates"></a>
 ## 套用通用诚信关卡
 
-务必在所要求的处理范围与直接受影响的相依项目内考量这些关卡。判断其适用性；切勿针对每次局部编辑都重跑每项全篇论文检查：
+依所要求范围与直接相依性评估适用关卡，勿因局部编辑重跑全文检查：
 
-1. **权威来源：** 事实须源自已确认的来源；切勿从格式或旧草稿推断作者角色、资助来源、样本大小或方法。
-2. **契约：** 保留已确认且不可擅改的研究缺口、任务、研究问题、结果、贡献以及明确的不主张事项，除非使用者授权进行语意变更。
-3. **对齐：** 将受影响的问题或目标连结至其方法、证据、实质答案与推论界线；在全篇论文审查时检查完整的对齐图谱。
-4. **方法–证据诚信：** 须提供足够细节以理解证据是如何产生，以及哪些假设限制了推论。
-5. **主张处理范围：** 区分方向、幅度、不确定性、显著性、等价性、因果关系、机制、预测与通用性。
-6. **跨产出物同步：** 将重大变更传播至每个受影响的章节与随附产出物。
-7. **版本诚信：** 确认单一使用中的发布版本，并将其与历史参考资料区分开来。
-8. **发布诚信：** 当仍有高严重性阻碍问题或未解决的必要来源时，绝不可使用 `FINAL`、`VERIFIED` 或 `SUBMISSION_READY`。
-9. **散文诚信：** 保持一个概念对应单一术语，使用 [prose-and-citation-editing.md](references/prose-and-citation-editing.md) 检查跨领域理解度与名词串清晰度，区分必要的技术性重复与可避免的文字重复，并在不使用同义词轮替来掩饰重复的情况下验证段落间的流畅度。
+1. **权威来源与契约：** 事实仅取自已确认来源（不从版式或旧草稿推断）；除非授权语义变更，保留已锁定的缺口、任务、问题、结果、贡献与不主张事项。
+2. **对齐与方法–证据：** 将受影响问题连结至方法、证据、实质答案与假设边界。
+3. **主张处理范围：** 严格区分方向、幅度、不确定性、显著性、等价性、因果、机制、预测与通用性。
+4. **跨产出物、版本与发布：** 传播重大变更至所有受影响文件；确立单一使用中版本；存在高风险阻碍或未解必要来源时，绝不使用 `FINAL`、`VERIFIED` 或 `SUBMISSION_READY`。
+5. **散文诚信：** 保持一概念一术语，依 [prose-and-citation-editing.md](references/prose-and-citation-editing.md) 核查跨领域理解与名词串清晰度，区分必要技术重复与可避免重复，且不使用同义词轮替掩盖重复。
 
-阅读 [universal-integrity.md](references/universal-integrity.md) 以了解段落、摘要、结论、证据、术语、文献引用与四轮审查规则。
+完整段落、摘要、结论、引文与四轮规则见 [universal-integrity.md](references/universal-integrity.md)。
 
-<a id="select-study-design-adapters"></a>
-## 选择研究设计配接器
+<a id="select-study-design-adapters-and-overlays"></a>
+## 选择研究设计配接器与叠加规则
 
-依据研究设计而非学科标签来选择配接器。仅载入 [study-design-adapters.md](references/study-design-adapters.md) 的相关部分：
+依研究设计而非学科标签载入 [study-design-adapters.md](references/study-design-adapters.md) 的适用章节（量化／问卷、实验／准实验、质性、混合方法、计算／模拟、AI/LLM、证据整合／统合分析、理论／方法／资料论文）；混合设计应组合套用，并将检查视为待证据回答的问题。
 
-- 量化观察或问卷调查研究
-- 实验或准实验
-- 质性研究
-- 混合方法
-- 计算模型或模拟
-- 基于 AI/LLM 的研究
-- 证据整合、综述或统合分析（meta-analyses）
-- 理论型、概念型、架构型、方法型或资料型论文
-
-当研究设计确实属于混合型时，可组合使用配接器。将配接器检查视为需要稿件证据的问题，而非默认该方法被错误使用的假设。
-
-<a id="compose-external-overlays-safely"></a>
-## 安全地组合外部叠加规则
-
-将提供的领域技能、审稿评分规准、教授检核表、报告标准或期刊指南作为叠加层套用。套用前请先阅读 [overlay-contract.md](references/overlay-contract.md)。
-
-将叠加规则保持分类为：
-
-- 研究设计要求
-- 领域惯例或技术检查
-- 审稿者偏好或语调
-- 发表管道要求
-- 项目特定事实或决定
-
-切勿将叠加规则提升为通用规则。当叠加规则与证据、作者指示、伦理或可成立的推论相冲突时，应保留证据并回报该冲突。解释 “why” 的要求并不代表获准引入缺乏支持的机制。
-
-<a id="apply-optional-project-overlays"></a>
-## 套用选用项目叠加规则
-
-当稿件文件夹、研究团队指引或用户明确提供项目状态／实验室审查叠加规则时，仅载入该份已确认的叠加规则并与通用诚信关卡一并运作；将项目文件名称、作者偏好与优先级规则保留在叠加层内。
-
-在声称已应用具名叠加层之前，先确认它确实已安装或随附。若未提供，使用现有具权威性的项目记录完成限定范围工作，切勿自行编造团队规则。
+套用任何领域技能、审稿规准、指导教授清单、报告标准或期刊指南前，先读 [overlay-contract.md](references/overlay-contract.md) 并将规则归类为研究设计要求、领域惯例、审稿者偏好／语调、发表要求或项目特定事实。切勿将叠加规则升格为通用规则；若与证据、作者指示或伦理冲突，应保留证据并回报冲突。已确认的项目／实验室叠加规则仅可与上述通用关卡并用（将文件名、偏好与分级方案隔离于叠加层内），声称已套用前须先确认实际存在，且不得自行捏造未提供的团队规则。
 
 <a id="handle-reviewer-responses"></a>
 ## 处理审稿意见回复
 
-针对反驳信（rebuttal letters）、审稿意见回复文件，或指导教授编辑过的回复草稿之修订，请阅读
-[reviewer-response-workflow.md](references/reviewer-response-workflow.md)。
-将其批注帐则、回复顺序、证据、交叉参照与格式化文件检查，与使用中的稿件状态及任何提供的实验室范例一并运用。应将面向审稿人的文字、稿件或补充材料变更，以及给指导教授的内部回复区分开来。高层次的综合回复可引导至后续细节，但针对问题的首次实质回复必须说明变更、证据、解读、对稿件的影响，以及回答该审稿意见所需的其余边界。
+针对反驳信、审稿回复或指导教授编修后的回复草稿，依 [reviewer-response-workflow.md](references/reviewer-response-workflow.md) 核对意见账本、回复顺序、证据、交叉参照与格式检查，并区分审稿人回复、稿件／SM 修改与给指导教授的内部回复。首次实质回复须涵盖变更内容、证据、解读、对稿件影响与尚余边界。
 
 <a id="control-material-changes"></a>
 ## 管控重大变更
 
-在编辑之前，将每项提议的变更分类：
+编辑前为每项变更分类：
 
-- **A 类 — 语意契约：** 研究缺口、任务、研究问题、结果、贡献、因果或验证研究定位
-- **B 类 — 证据或方法：** 资料、样本、模型、分析、数值、图、表、研究限制
-- **C 类 — 元数据：** 作者、所属机构、资助来源、角色、声明、代码储存库连结
-- **D 类 — 表面层次：** 文法、标点、格式、不涉及科学变更的局部清晰度
+- **Class A — 语义契约：** 缺口、任务、问题、结果、贡献、因果或验证定位（重开全链与所有总结）
+- **Class B — 证据或方法：** 资料、样本、模型、分析、数值、图表与研究限制（重开受影响方法、结果、视觉、SM 与总结）
+- **Class C — 元数据：** 作者、机构、资助、角色、声明与连结（重开全部投稿产出物与元数据）
+- **Class D — 表面层次：** 不改动科学意义的语法、标点、排版与局部清晰度（需局部语义差异与格式检查）
 
-在宣布编辑完成前，先执行对应的影响扫描。A 类变更通常会重新检视整个证据链与所有总结。B 类变更会重新检视受影响的方法、结果、解读、图表、补充材料与总结。C 类变更会重新检视每项投稿产出物与元数据栏位。D 类变更则需要进行局部语意差异比较与格式化文件检查。
-
-未经受保护脉络检查与变更后差异比对前，切勿跨方程式、功能变数代码、文献引用、XML 或元数据进行全域替换。
+跨方程式、功能变数、引文、XML 或元数据进行全域替换前，必先执行受保护脉络检查与变更后差异比对。
 
 <a id="use-deterministic-audits-as-evidence-not-judgment"></a>
 ## 将确定性审查作为证据而非评判
 
-对于受管项目，在相关时使用随附的指令码：
+受管流程在适用时运行随附指令码（所有相符项皆须在脉络中判读；指令码通过绝不取代实质阅读）：
 
-- `scripts/manuscript_check.py`：统一单一入口体检工具，按扩展名与 `--stage` 自动串跑散文、`.docx` OOXML、表格／图注、LaTeX／BibTeX、状态一致性与修回三件套核查
-- `scripts/audit_manuscript_state.py`：验证状态完整性、来源连结、问题对齐、维度覆盖率与发布阻碍问题
-- `scripts/audit_text_consistency.py`：从支援的文件中撷取文字，并扫描已注册的锁定字串、禁用异体词与事实冲突
-- `scripts/audit_prose_patterns.py`：回报完全重复、重复开头与片语、陈腔滥调、候选的非技术字词过度使用，以及关联图表之行内数值过载（`PROSE018`），但不声明 AI 撰写
-- `scripts/audit_candidate_text.py`：依据使用中的项目术语、禁用异体词与散文设定档扫描提议的精确段落，并记录其杂凑值
-- `scripts/build_context_envelope.py`：抽取确定性论文架构脊椎与受限上下文信封（含只读融合 `.paper/` 与项目状态，以及下游实证依赖锁），供局部或跨代理编修使用
-- `scripts/verify_delegate_numbers.py`：验证 `strict_preservation` 或 `curated_salience` 数值溯源、正负号方向、分区省略对账，以及 `Class B` 下游孤儿警示
-- `scripts/run_scoped_manuscript_pass.py`：跨可插拔后端（`agy`、`codex`、`claude`、`command`、`envelope-only`）执行或复核受控跨代理编修，具备双通道 JSON 隔离与静默超时拦截
-- `scripts/apply_verified_pass.py`：严格失败关闭回写器，将通过 `PASS*` 验证的委派编修写回 `.docx`（默认为修订追踪）、`.tex` 或 `.md`
-- `scripts/init_writing_ledger.py`：初始化选用的 `.writing/<stem>.ledger.json` 与可读大纲 `<stem>.outline.md`
-- `scripts/audit_revision_triad.py`：核对 Clean Revision、Track-Change Final 与 Response Document 的一致性（`working-draft` 或 `final`）
-- `scripts/audit_handoff.py`：可选择性验证依处理范围而定的覆盖记录与精确文件杂凑；`COVERAGE_COMPLETE` 并非编辑或科学认证
-- `scripts/audit_docx_structure.py`：使用精确标签名称检查 Word OOXML，以检视修订追踪、修订者、批注、与父项连结的回复、回复者、功能变数与预留位置
-- `scripts/audit_companion_limits.py`：检查 Highlights 字符上限（`<= 85`）、摘要字数、独立图注与正文图注同步、负金额符号顺序（`-$40K`）、CSV `available`/`NA` 矛盾、离散子量表步长退化、LaTeX/BibTeX（`COMP007`–`COMP008` 检查 `booktabs` 框线与 `.tex`/`.bib` 引用同步），以及 Word 表格规范（`COMP009` 竖线／`w:tblHeader`）
-- `scripts/audit_figure_style.py`：静态扫描 Matplotlib 绘图码与 PNG 宽度，侦测图内标题、图内图例、`Microsoft JhengHei` 裸字形 `<=` 陷阱、相邻刻度碰撞与成对子图 Y 轴尺度不一致
-- `scripts/run_regression_tests.py`：针对随附的失败案例验证审查工具
+- `scripts/manuscript_check.py`：统一单一入口体检工具，按扩展名与 `--stage` 自动串跑散文、`.docx` OOXML、表格／图注、LaTeX／BibTeX、状态一致性与三件套核查
+- `scripts/audit_manuscript_state.py`：验证状态完整性、来源连结、问题对齐、维度覆盖率与发布阻碍
+- `scripts/audit_text_consistency.py`：撷取支援格式文本并扫描已锁定字串、禁用异体词与事实冲突
+- `scripts/audit_prose_patterns.py`：检报完全重复、句首／片语重复、陈腔滥调、非技术字词过度使用与图表关联行内数值过载（`PROSE018`），不声称 AI 撰写
+- `scripts/audit_candidate_text.py`：依项目术语、禁用异体词与散文设定档扫描提议段落并记录杂凑值
+- `scripts/build_context_envelope.py`：抽取确定性架构脊椎与受限脉络信封（含只读 `.paper/`、状态与下游依赖锁）
+- `scripts/verify_delegate_numbers.py`：验证 `strict_preservation` 或 `curated_salience` 数值溯源、正负号、省略对账与 `Class B` 下游孤儿警示
+- `scripts/run_scoped_manuscript_pass.py`：执行／验证跨代理编修（`agy`、`codex`、`claude`、`command`、`envelope-only`）并提供双通道 JSON 隔离
+- `scripts/apply_verified_pass.py`：失败关闭回写器，将通过 `PASS*` 验证的编修写入 `.docx`（默认修订追踪）、`.tex` 或 `.md`
+- `scripts/init_writing_ledger.py` 与 `scripts/audit_handoff.py`：选用之 `.writing/<stem>.ledger.json`／`<stem>.outline.md` 与范围杂凑记录（`COVERAGE_COMPLETE` ≠ 编辑认证）
+- `scripts/audit_revision_triad.py`：核对 Clean Revision、Track-Change Final 与 Response Document 一致性（`working-draft` 或 `final`）
+- `scripts/audit_docx_structure.py`：依精确 OOXML 标签检查修订追踪、修订者、批注、父项回复连结、功能变数与预留位置
+- `scripts/audit_companion_limits.py`：检查 Highlights（`<= 85` 字符）、Abstract 字数、图注同步、`-$40K` 符号、CSV `available`/`NA`、子量表步长与 `COMP007`–`COMP009`
+- `scripts/audit_figure_style.py`：检查 Matplotlib 绘图码与 PNG 宽度，侦测图内标题／图例、字形陷阱、刻度碰撞与轴尺度漂移
+- `scripts/run_regression_tests.py`：以随附失败案例验证各审查指令码
 
-将指令码的发现视为诊断结果。在编辑之前，先在脉络中检视每个相符项。完全无误的指令码报告绝不能取代实质阅读。
+<a id="gate-the-exact-candidate-and-run-four-passes"></a>
+## 交付前把关具体候选文字并执行四轮审查
 
-<a id="gate-the-exact-candidate-before-delivery"></a>
-## 交付前对具体候选文字进行关卡把关
+最后一次措辞更动后冻结具体交付文本（切勿以旧草稿或无关历史代检），对照写作契约、锁定语义、相邻段落、引文与文献表、术语、禁用异体词、重复与陈腔滥调（散文流畅／破折号／双向引文核对参阅 [prose-and-citation-editing.md](references/prose-and-citation-editing.md)；实质章节、摘要、反驳或禁用词审计并参阅 [banned_words.md](references/banned_words.md)，一律视作脉络诊断），在脉络中解决或记录作者核准之保留理由并记下杂凑值。于首次交付前依 [execution-and-acceptance.md](references/execution-and-acceptance.md) 记录可读性、图注、版面、发表规范与编辑／回复身分；过关后的任何编辑均使结果失效，且未检具体文本前切勿回报 `academic-writing-skills-zh-cn` 已通过。
 
-在完成最后一次措辞变更后，冻结即将交付的精确段落或产出物。重复使用相关的使用中状态项目与适用的叠加规则（包括受管项目中的局部工作）。切勿仅因随附文件存在就载入无关的项目历史记录或对其进行审查。接着，依据所要求的动作与变更影响所需的深度：
-
-1. 将精确的候选文字与其写作契约、已确认且不可擅改的语意、证据以及相邻段落进行对照；
-2. 依据其主张与参考文献清单，检查新增、移除或语意受影响的文献引用；实质段落审查亦须检查保留下来的主张–文献引用支持，而仅限文法的工作则保留未变更且已核实的支持，并说明任何验证限制；
-3. 对精确的候选文字本身执行术语、禁用异体词、重复、陈腔滥调以及项目不建议片语的检查；
-4. 在脉络中检视并解决每项确定性发现，或记录经作者核准保留的明确理由；以及
-5. 记录检查了哪一个候选版本，若有确定性候选审查工具可用，则使用其杂凑值。
-
-在**初稿首次交付**之前，使用 [execution-and-acceptance.md](references/execution-and-acceptance.md) 记录读者理解、累积推进，以及每个受影响的图表说明、已储存版面、发表管道格式依据与新编辑/回复身分的具体且具明确位置的发现。保持轻量记录行内呈现或重复使用现有项目记录；JSON 为选填。缺失或无法进行的检查仍属未完成，而非已通过。语言扫描 `PASS` 绝不能替代这些检查。临时草稿可在注明明确限制的情况下交付，但不得作为已完整检查或符合期刊规定的产出物交付。
-
-进行散文修订时，请选取 [prose-and-citation-editing.md](references/prose-and-citation-editing.md) 中适用的功能性检查：转折词、保留功能的精简性、自然学术散文、主张–文献引用对齐、可观察到的陈腔滥调或类似 AI 的特征，以及破折号/连字号风格。标点符号编辑需要的是保持原意，而非重新进行文献审查。将诊断结果视为引导判断的提示，而非通用禁令或作者身分侦测。
-
-审计参考文献或变更编号引用时，即使未要求润稿，也使用 [prose-and-citation-editing.md](references/prose-and-citation-editing.md) 的双向核对。
-
-针对实质稿件章节、摘要、反驳信或明确的禁用词审查，亦须依据 [banned_words.md](references/banned_words.md) 检查精确的候选文字。将每个相符项视为脉络诊断，而非自动删除或 AI 撰写的证据，并优先套用任何项目特定的写作契约或术语覆写设定。
-
-通过此关卡后的任何编辑都会使其结果失效。在宣布措辞为已检查、定稿、润饰完毕或可直接贴上之前，必须重跑每个受影响的候选文字检查。若仅审查了早期草稿、周围稿件或未变更的来源产出物，绝不可回报 `academic-writing-skills-zh-cn` 已通过。
-
-<a id="conduct-four-distinct-passes"></a>
-## 执行四轮独立审查
-
-针对全篇论文或投稿文件审查，请完成由上至下的四轮审查。针对实质小节或章节修订，将这几轮审查套用至该单元及其受影响的相依项目；有界限的语言编辑则使用局部候选关卡：
-
-1. **论点与结构：** 读者功能、目的、研究问题、组织结构、段落开头与贡献。
-2. **证据与处理范围：** 方法、资料、结果、图、表、文献引用、不确定性、主张强度与跨文件传播。
-3. **学术写作：** 清晰度、自然主词、术语、必要与可避免的重复之区分、句首多样性、可观察到的陈腔滥调、段落连贯性、句法、时态、语态与符号标记。切勿仅凭风格就将文本标记为 AI 生成。
-4. **交付诚信：** 总结、参考文献、编号、元数据、精确文件名称、修订追踪、视觉呈现与发布阻碍问题。将修改后的散文大声朗读，或模拟一般口语朗读。若某个句子由研究人员说出口显得不自然，或其意义必须重读才能理解，请修正其句法、指涉对象或信息顺序，但不可使学术语言流于随意。
-
-若后续轮次发现重大问题，请修复该问题，并重跑每个受影响的上游与下游检查。切勿将较早的审查认证为最新状态。
+全篇或投稿文件包审查（或实质章节及其受影响相依项目）须完成四轮独立审查：(1) **论点与结构**、(2) **证据与处理范围**、(3) **学术写作**（勿仅凭风格推断 AI 生成）与 (4) **交付诚信**（含口语朗读测试）；后续若修订重大问题，须重跑受影响之上游与下游检查。
 
 <a id="end-every-check-with-a-functional-completeness-retrospective"></a>
 ## 每次检查皆以功能完整性回顾作结
 
-在每次审查、修订轮次、稽核或发布检查之后，回报完成之前，请明确重新检视任务的功能覆盖情况。询问：
+回报完成前须于约定范围内逐项检视：(1) 生命周期阶段与产出物全数涵盖；(2) 锁定语义与权威来源受尊重；(3) 问题、方法、结果、解读、限制与总结维持对齐；(4) 适用配接器与叠加层已执行且未泛化；(5) 上下游与随附文件影响扫描完成；(6) 列出未知事项、不可得来源、豁免与阻碍；(7) 说明确定性／结构／视觉检查及限制；(8) 受检者为具体交付物本身；(9) 编辑后精确候选通过适用设定档或已记保留理由；(10) 实质多产出物或投稿前工作皆已通过 [execution-and-acceptance.md](references/execution-and-acceptance.md) 的**十项防漏核查清单**。明确标示 **已检查**、**不适用**、**超出所要求的处理范围** 或 **来源无法取得/未核实**；负空间测试、严重度与就绪标准见 [reviewer-red-team-and-release.md](references/reviewer-red-team-and-release.md)。
 
-1. 该工作是否涵盖所要求的生命周期阶段以及处理范围内的每项产出物？
-2. 是否保留了已确认且不可擅改的语意并咨询了正确的权威来源？
-3. 每个受影响的问题、方法、结果、解读、研究限制与总结是否保持对齐？
-4. 所有相关的研究设计配接器与叠加层是否皆已执行，且未演变成通用假设？
-5. 变更影响扫描是否涵盖了上游、下游与随附文件相依性？
-6. 是否仍存在任何未知事项、无法取得的来源、待解决问题、豁免事项或高严重性阻碍问题？
-7. 是否在适用之处运用了确定性、结构性与视觉检查，并说明了其限制？
-8. 受检验的是否为具体交付物本身，而非中间副本？
-9. 编辑后的精确候选版本是否通过了适用的项目设定档，且所有发现是否皆已解决或已具名理由明确保留？
-10. 针对实质性多产出物或投稿前核查工作，是否均已通过 [execution-and-acceptance.md](references/execution-and-acceptance.md) 中的**十项防漏核查清单**（样本与运行次数闭合、分母与新旧构念对齐、复合条件跨章节限缩传播、补充材料拟合限制对称披露、附属文件字数／字符数／图注一致性，以及逐页视觉检查）？
+<a id="work-with-formatted-files-and-report-the-outcome"></a>
+## 处理格式化文件并回报成果
 
-将这些问题套用至约定的处理范围，而非所有可能的产出物。若必填答案为「否」或「未知」，请在安全且符合处理范围内继续进行工作，或回报该限制。请区分 **已检查**、**不适用**、**超出所要求的处理范围** 与 **来源无法取得/未核实**；被排除的检查并不等于已通过。切勿将此回顾简化为通用的 “all checks passed.”
-
-阅读 [reviewer-red-team-and-release.md](references/reviewer-red-team-and-release.md) 以了解负空间测试、问题严重度、就绪标准与最终报告格式。
-
-<a id="work-with-formatted-files"></a>
-## 处理格式化文件
-
-若 Word（`.docx`）、LaTeX（`.tex`／`.bib`）或 Markdown（`.md`）交付涵盖数据表或图表，请按 [figures-tables-and-supplements.md](references/figures-tables-and-supplements.md) 的输出格式规范执行、在适用处运行 `scripts/audit_companion_limits.py`，并将渲染检查结果纳入[格式化文件验收](references/execution-and-acceptance.md)的记录。未影响表格或分页的局部文字修改，不会触发整套文件的逐表审查。
-
-文件格式操作与视觉验证请使用专门的文件、试算表、简报或 PDF 技能。本技能规范学术诚信；它不能取代特定格式的版面呈现、修订追踪或 OOXML 工作流程。
-
-<a id="report-the-outcome"></a>
-## 回报成果
-
-以就绪状态与剩余阻碍问题为开头。仅回报实际执行的检查。说明：
-
-- 变更了什么以及保留了什么
-- 科学意义、证据、数值、文献引用或元数据是否有变更
-- 哪些产出物与生命周期关卡已检查、不适用、超出处理范围或未核实
-- 未解决的问题、无法取得的来源或明确的豁免事项
-- 功能完整性回顾的结果
-
-当证据仅支持部分或有条件的审查时，切勿称稿件已定稿。
+含数据表或图表之交付须遵循 [figures-tables-and-supplements.md](references/figures-tables-and-supplements.md)、运行 `scripts/audit_companion_limits.py` 并将渲染检查纳入 [execution-and-acceptance.md](references/execution-and-acceptance.md)（文件操作与逐页视觉验证使用专属文件／表格／简报／PDF 技能；纯局部文字编辑不触发整套逐表审查）。报告开头先陈述就绪状态与阻碍，并列明变更与保留内容、Class A–D 对语义／证据／数值／引文／元数据之影响、已核查与未核实项目、未解豁免及回顾结果——证据仅支持部分审查时绝不称已定稿。

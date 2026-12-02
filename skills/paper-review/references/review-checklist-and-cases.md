@@ -27,7 +27,7 @@ when applicable; this is not a new form or a checklist for every sentence.
 
 ### Conditional group-code mapping
 
-When the supplied Ethan-style rubric uses these codes, the following are concise
+When a supplied advisor-strict or research-group rubric uses these codes, the following are concise
 check entries, not a replacement for the supplied source. Apply only relevant
 entries and distinguish actual requirements from preferences.
 

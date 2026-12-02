@@ -121,7 +121,7 @@ release blockers；只有實際檔案全部支持時，才能標示 SUBMISSION_R
   loss；
 - prior-comment 與 revision-round regression checks。
 
-單一 keyword 或 study-area mention 不足以啟用模組。Ethan-style 或
+單一 keyword 或 study-area mention 不足以啟用模組。Advisor-strict 或
 project-precedent overlay 只有在相關 context 被明確要求或確認時才會使用。
 
 ## 長期專案

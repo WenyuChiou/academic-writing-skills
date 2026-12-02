@@ -1,6 +1,6 @@
 ---
 name: paper-review-zh-cn
-description: "运用渐进式的方法、领域、审稿轮次与选用的审稿人叠加层，对各学科的学术稿件进行符合审稿人风格且具证据安全性的检视。当使用者要求评论、科学审查、优先修改意见、由上至下的全面审阅、修改轮次评估、针对先前意见的回归检查或审查备忘录（而非一般起草）时使用。从对话与稿件中推断出最小适用模块集；仅在未解决的领域或审查规范歧义会对审查造成实质影响时方才提问。包含选用的心理计量与 SEM、计算与大型语言模型、水资源与 CNHS、洪水与水动力学，以及明确的 Ethan 风格模块。"
+description: "运用渐进式的方法、领域、审稿轮次与选用的审稿人叠加层，对各学科的学术稿件进行符合审稿人风格且具证据安全性的检视。当使用者要求评论、科学审查、优先修改意见、由上至下的全面审阅、修改轮次评估、针对先前意见的回归检查或审查备忘录（而非一般起草）时使用。从对话与稿件中推断出最小适用模块集；仅在未解决的领域或审查规范歧义会对审查造成实质影响时方才提问。包含选用的心理计量与 SEM、计算与大型语言模型、水资源与 CNHS、洪水与水动力学，以及选用的严格指导教授或 PI 内部审查模块。"
 ---
 
 > 本档为 paper-review 的简体中文指引。同一功能只需选一种语言入口；指引语言不改变作者指定的稿件或交付语言。程式、schema 与英文写作范例保留原文。
@@ -49,7 +49,7 @@ description: "运用渐进式的方法、领域、审稿轮次与选用的审稿
 - 若涉及模拟、ABM、耦合计算模型、机器学习、生成式 AI、大型语言模型、合成受试者或代理人评估，载入 [ai-llm-computational.md](references/ai-llm-computational.md)
 - 若涉及水资源、人与自然耦合系统、水资源政策、架构、文献回顾、不确定性或equifinality，载入 [water-cnhs-uncertainty.md](references/water-cnhs-uncertainty.md)
 - 若涉及洪水风险、巨灾模型、淹水、排水、水动力学、危害、暴露度、脆弱度或损失，载入 [flood-hydrodynamics-catastrophe.md](references/flood-hydrodynamics-catastrophe.md)
-- 仅在使用者明确要求 Ethan 风格审查或确立该实验室审查情境时，载入 [ethan-style-overlay.md](references/ethan-style-overlay.md)
+- 仅在使用者明确要求严格指导教授（advisor-strict）内部审查、确立特定实验室审查情境或提供先前的指导教授／PI 意见时，载入 [advisor-strict-overlay.md](references/advisor-strict-overlay.md)
 - 仅在确立确切具名项目后，且仅在伴随明确相关审稿人或实验室情境时，载入 [project-precedents.md](references/project-precedents.md)
 
 针对真正的混合型研究，应载入多个模块。单凭引用、关键字或研究区域的提及，并不足以构成载入模块的依据。将模块内具名的方法、门槛值、引用与报告常规视为待评估的检核项目，而非认定稿件必须盲目遵循的假设。

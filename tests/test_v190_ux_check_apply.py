@@ -309,9 +309,49 @@ def test_public_neutrality_quickstart_and_readme_faq():
 
     qs_report = run_manuscript_check(qs_dir / "sample_draft.md", stage="draft")
     assert qs_report["status"] == "FINDINGS"
+    assert any(f["code"] == "PROSE003" for f in qs_report["blocking_findings"])
+    assert any(f["code"] == "PROSE018" for f in qs_report["blocking_findings"])
+    assert any(f["code"] == "PROSE012" for f in qs_report["diagnostic_findings"])
 
     for readme_name in ("README.md", "README.zh-TW.md", "README.zh-CN.md"):
         content = (ROOT / readme_name).read_text(encoding="utf-8")
         assert "Turnitin" in content, readme_name
         assert "manuscript_check.py" in content, readme_name
-        assert "v1.9.0" in content, readme_name
+        assert "v2.0.0" in content, readme_name
+
+
+def test_v200_slim_skill_severity_calibration_and_neutral_overlay(tmp_path: Path):
+    # 1. Core SKILL.md slimmed across EN / zh-TW / zh-CN (<= 205 lines)
+    for rel in (
+        "skills/academic-writing-skills/SKILL.md",
+        "skills/academic-writing-skills-zh-tw/SKILL.md",
+        "skills/academic-writing-skills-zh-cn/SKILL.md",
+    ):
+        lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
+        assert len(lines) <= 205, (rel, len(lines))
+
+    # 2. Functional em-dash (PROSE007) and connective (PROSE012) are non-blocking diagnostics (exit 0)
+    stylistic_md = tmp_path / "stylistic.md"
+    stylistic_md.write_text(
+        "# 1. Methods\n\nWe evaluated the basin gauge\u2014which remained calibrated after storm peak\u2014across three events.\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPTS_DIR / "manuscript_check.py"), str(stylistic_md), "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    report = json.loads(proc.stdout)
+    assert report["status"] == "PASS_WITH_DIAGNOSTICS"
+    assert report["blocking_count"] == 0
+    assert any(f["code"] == "PROSE007" for f in report["diagnostic_findings"])
+
+    # 3. De-personalized overlay across skills, docs, evals, and READMEs
+    for area in ("skills", "docs", "evals"):
+        for path in (ROOT / area).rglob("*"):
+            if path.is_file() and path.suffix in {".md", ".py", ".json", ".yaml", ".yml"}:
+                assert "ethan" not in path.read_text(encoding="utf-8").lower(), path
+    for readme_name in ("README.md", "README.zh-TW.md", "README.zh-CN.md"):
+        assert "ethan" not in (ROOT / readme_name).read_text(encoding="utf-8").lower(), readme_name
