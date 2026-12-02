@@ -1,13 +1,13 @@
 # Academic Writing Skills
 
-[![plugin version](https://img.shields.io/badge/plugin-v1.8.0-blue.svg)](./CHANGELOG.md)
+[![plugin version](https://img.shields.io/badge/plugin-v1.9.0-blue.svg)](./CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 本项目是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
 
-从大纲到修回文件，协助建立研究论证、连贯地逐段撰写，并核对目前证据能支持哪些主张。
+**把论文写得更有说服力，且每个结论都锁定真实证据。** 从研究架构、逐段草稿、四轮审稿查漏到修回回复与 `.docx`／`.tex` 同步，一套搞定——单段修改零配置文件，整篇稿件可一键体检。
 
-可搭配 **Codex**、**Claude Code**、**Antigravity**、**OpenCode**、**Hermes Agent**，以及其他支援 Agent Skills 格式的 AI agents 使用。可用工具与整合功能依 host 而定。
+可搭配 **Codex**、**Claude Code**、**Antigravity**、**OpenCode**、**Hermes Agent** 及其他支持 Agent Skills 格式的 AI 工具使用（网页版 ChatGPT／Claude.ai 也可直接上传 `SKILL.md`）。可用工具与集成功能依 host 而定。
 
 [English](./README.md) | [繁體中文](./README.zh-TW.md) | 简体中文
 
@@ -62,22 +62,26 @@
 
 检查深度依任务调整。单句文法修改不会启动所有阶段，也不要求建立新的管理文件。跨文件的修改则需回查受影响的摘要、文献与补充材料。
 
-## 安装与使用
+## 安装与快速上手
 
-**安装版本：** 这份源代码已含四个中文入口。marketplace 跟踪 `main`，更新后请确认实际安装的 plugin 版本。
-GitHub release、catalog 版本信息与本地 cache 分别更新。
-手动安装时，请复制选定的 skill 文件夹到 host 支持的位置，并保留其中的 references、scripts 与 assets。
+想先试跑再决定？直接打开 **[3 分钟体验示例](./examples/quickstart/README.md)**，或按您的环境安装：
 
-Claude Code 可透过 ai-research-skills marketplace 安装：
+- **Claude Code：**
+  ```bash
+  claude plugin marketplace add WenyuChiou/ai-research-skills
+  claude plugin install academic-writing-skills@ai-research-skills --scope user
+  ```
+  *（更新命令：`claude plugin update academic-writing-skills@ai-research-skills`。）*
 
-```bash
-claude plugin marketplace add WenyuChiou/ai-research-skills
-claude plugin install academic-writing-skills@ai-research-skills --scope user
-```
+- **Antigravity：** 将本仓库 clone 到 `~/.agents/skills/academic-writing-skills`，运行 `python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales`，自动生成单层入口（`academic-writing-flat`、`paper-review`、多语言入口与 `manuscript-delegate-pass`）。
+- **Codex / OpenCode / Hermes Agent：** 将 `skills/` 下选定的文件夹（连同 `references/`、`scripts/` 与 `assets/`）复制到 `.agents/skills/`、`.opencode/skills/` 或 `~/.hermes/skills/`。
+- **网页版 ChatGPT / Claude.ai（免装 CLI）：** 直接把 `skills/academic-writing-skills-zh-cn/SKILL.md`（或英文版）连同草稿、大纲或审稿意见一起上传对话即可。
+- **一键整篇体检命令（`.docx` / `.tex` / `.md`）：**
+  ```bash
+  python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft
+  ```
 
-更新指令：`claude plugin update academic-writing-skills@ai-research-skills`。
-
-**Antigravity** 可将 `skills/` 下选定的文件夹放入项目 `.agents/skills/`、`~/.agents/skills/` 或 `~/.gemini/config/skills/`；若将整份 repo 直接 clone 于 `~/.agents/skills/academic-writing-skills`，可执行 `python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales` 自动建立单层探索目录（`academic-writing-flat`、`paper-review`、多语系入口，以及宿主中立的 `manuscript-delegate-pass` 委派入口）。Codex 或 ChatGPT 可使用可用的 skill／plugin 介面。其他 Agent Skills clients 可将 `skills/` 下选定功能与语言的资料夹放入支援的位置：OpenCode 使用 `.agents/skills/` 或 `.opencode/skills/`，Hermes Agent 使用 `~/.hermes/skills/`。
+本源码已含繁／简体中文入口（**安装版本：** marketplace 跟踪 `main`，GitHub release 与本地缓存分别更新，更新后请确认实际安装版本）。如需配置课题组规范，可参考模板 [examples/lab-overlay-template.md](./examples/lab-overlay-template.md)。
 
 ## 直接试用
 
@@ -150,6 +154,12 @@ claude plugin install academic-writing-skills@ai-research-skills --scope user
 | **4. 数据表：** 全框竖线、`$-40K`、缺 `N` 与区间范围<br>![三线表修改前](./docs/images/examples/ex4_table_before_zh-CN.png) | **4. 学术三线表：** 明确 `N`、`95% CI` 与新旧题项注释（`booktabs`／Word）<br>![三线表修改后](./docs/images/examples/ex4_table_after_zh-CN.png) |
 
 同步支持 **LaTeX**（`.tex`／`.bib`、`booktabs` 与矢量 `.pdf` 图档）、**Word**（`.docx` OOXML 三线表与修订追踪）及 **Markdown** 交付输出。
+
+## 常见问题（FAQ）
+
+- **套用这个 skill 能降低 Turnitin 或 AI 检测率吗？** **不能，也不以此为目标。** 本工具专注于清除空洞 AI 套话并把关论证、引用与数值准确性；然而由 LLM 改写后的流畅学术段落，在神经网络或网页 AI 检测器上仍可能出现高 AI 分数。
+- **会不会编造文献或直接覆盖我的 Word 原稿？** **不会。** 缺少证据时会明确标示为未核实；若使用安全回写工具（`scripts/apply_verified_pass.py`），必须先通过 `PASS*` 验证与 SHA-256 比对，默认只输出新文件 `<stem>.revised.docx` 并保留 Word 修订追踪。
+- **支持中文论文、非 IMRAD 领域，或只想改一小段吗？** **都支持。** 内置繁／简体中文入口与中文散文诊断（`PROSE021`/`PROSE022`）、8 种研究设计适配器；只改一两段时全程零配置文件。
 
 ## 适用界线与进一步说明
 

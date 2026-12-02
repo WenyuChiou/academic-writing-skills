@@ -1,0 +1,412 @@
+#!/usr/bin/env python3
+"""Unified one-command manuscript doctor for .docx, .tex, .md, and .txt files.
+
+Automatically routes prose, structural OOXML, table/caption, LaTeX/BibTeX,
+state/consistency, and revision-triad audits by file extension and --stage.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+from typing import Any
+from xml.etree import ElementTree as ET
+import zipfile
+
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from audit_companion_limits import (  # noqa: E402
+    check_abstract,
+    check_caption_duplicates_and_order,
+    check_caption_sync,
+    check_csv_table,
+    check_docx_tables,
+    check_highlights,
+    check_latex_citations,
+    check_latex_tables,
+    check_text_formatting,
+    extract_caption_occurrences,
+    extract_docx_accepted_report,
+)
+from audit_docx_structure import inspect as inspect_docx  # noqa: E402
+from audit_manuscript_state import audit as audit_state_records, load_state  # noqa: E402
+from audit_prose_patterns import audit_text as audit_prose_text, clean_latex_prose  # noqa: E402
+from audit_revision_triad import audit_revision_triad  # noqa: E402
+from audit_text_consistency import audit as audit_state_consistency  # noqa: E402
+
+DIAGNOSTIC_PROSE_CODES = frozenset({"PROSE019", "PROSE020", "PROSE021", "PROSE022"})
+
+
+def _is_diagnostic(item: dict[str, Any]) -> bool:
+    return item.get("severity") == "diagnostic" or item.get("code") in DIAGNOSTIC_PROSE_CODES
+
+
+def _append_findings(
+    items: list[dict[str, Any]],
+    blocking: list[dict[str, Any]],
+    diagnostics: list[dict[str, Any]],
+) -> None:
+    for item in items:
+        if _is_diagnostic(item):
+            diagnostics.append(item)
+        else:
+            blocking.append(item)
+
+
+def run_manuscript_check(
+    manuscript: Path,
+    *,
+    stage: str = "draft",
+    state_path: Path | None = None,
+    companions: list[Path] | None = None,
+    response_path: Path | None = None,
+    tracked_path: Path | None = None,
+    bib_path: Path | None = None,
+    highlights_path: Path | None = None,
+    abstract_path: Path | None = None,
+) -> dict[str, Any]:
+    """Run applicable deterministic manuscript checks and return a unified report."""
+    ms_path = manuscript.expanduser().resolve()
+    if not ms_path.is_file():
+        return {
+            "status": "ERROR",
+            "manuscript": str(ms_path),
+            "stage": stage,
+            "error": f"Manuscript file not found: {ms_path}",
+            "checks_run": [],
+            "blocking_findings": [],
+            "diagnostic_findings": [],
+        }
+
+    for extra_label, extra_path in (
+        ("state", state_path),
+        ("response", response_path),
+        ("tracked", tracked_path),
+        ("bib", bib_path),
+        ("highlights", highlights_path),
+        ("abstract", abstract_path),
+    ):
+        if extra_path is not None and not extra_path.expanduser().resolve().is_file():
+            return {
+                "status": "ERROR",
+                "manuscript": str(ms_path),
+                "stage": stage,
+                "error": f"--{extra_label} file not found: {extra_path}",
+                "checks_run": [],
+                "blocking_findings": [],
+                "diagnostic_findings": [],
+            }
+
+    companion_paths = [p.expanduser().resolve() for p in (companions or [])]
+    for comp in companion_paths:
+        if not comp.is_file():
+            return {
+                "status": "ERROR",
+                "manuscript": str(ms_path),
+                "stage": stage,
+                "error": f"Companion file not found: {comp}",
+                "checks_run": [],
+                "blocking_findings": [],
+                "diagnostic_findings": [],
+            }
+
+    checks_run: list[str] = []
+    blocking: list[dict[str, Any]] = []
+    diagnostics: list[dict[str, Any]] = []
+    metadata: dict[str, Any] = {}
+    state_obj: dict[str, Any] = {}
+
+    if state_path is not None:
+        resolved_state = state_path.expanduser().resolve()
+        try:
+            state_obj = load_state(resolved_state)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            return {
+                "status": "ERROR",
+                "manuscript": str(ms_path),
+                "stage": stage,
+                "error": f"Invalid state JSON ({resolved_state}): {exc}",
+                "checks_run": checks_run,
+                "blocking_findings": [],
+                "diagnostic_findings": [],
+            }
+        checks_run.extend(["state", "consistency"])
+        state_findings = audit_state_records(state_obj, resolved_state.parent)
+        for sf in state_findings:
+            if sf.get("blocker"):
+                blocking.append(sf)
+            else:
+                diagnostics.append(sf)
+        _append_findings(audit_state_consistency(state_obj, resolved_state.parent), blocking, diagnostics)
+
+    suffix = ms_path.suffix.lower()
+    artifact_label = ms_path.name
+    prose_text = ""
+
+    if suffix == ".docx":
+        try:
+            docx_report = inspect_docx(ms_path)
+            accepted_report = extract_docx_accepted_report(ms_path)
+            table_findings = check_docx_tables(ms_path)
+            caption_findings = check_caption_duplicates_and_order(extract_caption_occurrences(ms_path))
+        except (OSError, zipfile.BadZipFile, ET.ParseError) as exc:
+            return {
+                "status": "ERROR",
+                "manuscript": str(ms_path),
+                "stage": stage,
+                "error": f"Unreadable or corrupt .docx: {exc}",
+                "checks_run": checks_run,
+                "blocking_findings": [],
+                "diagnostic_findings": [],
+            }
+
+        if docx_report["xml_parse_errors"] or docx_report["missing_required_parts"]:
+            return {
+                "status": "ERROR",
+                "manuscript": str(ms_path),
+                "stage": stage,
+                "error": "Corrupt .docx OOXML parts detected",
+                "xml_parse_errors": docx_report["xml_parse_errors"],
+                "missing_required_parts": docx_report["missing_required_parts"],
+                "checks_run": checks_run,
+                "blocking_findings": [],
+                "diagnostic_findings": [],
+            }
+
+        checks_run.extend(["docx_structure", "docx_tables", "caption_order", "prose"])
+        metadata["docx"] = {
+            "tracked_changes": docx_report["tracked_changes"],
+            "comments": docx_report["counts"]["comments"],
+            "placeholders": len(docx_report["placeholders"]),
+            "unverified_parts": accepted_report["unverified_parts"],
+        }
+        tracked_total = (
+            docx_report["tracked_changes"]
+            + docx_report.get("rPrChange_count", 0)
+            + docx_report.get("pPrChange_count", 0)
+        )
+        if stage == "submission" and tracked_total > 0:
+            blocking.append({
+                "code": "DOCX001",
+                "artifact": artifact_label,
+                "message": f"Clean submission check found {tracked_total} unaccepted tracked change(s)",
+            })
+        if stage == "submission" and docx_report["counts"]["comments"] > 0:
+            blocking.append({
+                "code": "DOCX002",
+                "artifact": artifact_label,
+                "message": f"Clean submission check found {docx_report['counts']['comments']} unresolved comment(s)",
+            })
+        if docx_report["placeholders"]:
+            blocking.append({
+                "code": "DOCX003",
+                "artifact": artifact_label,
+                "message": f"Manuscript contains placeholder marker(s): {', '.join(docx_report['placeholders'][:5])}",
+            })
+        if docx_report["orphan_reply_para_ids"] or docx_report["orphan_parent_para_ids"]:
+            blocking.append({
+                "code": "DOCX004",
+                "artifact": artifact_label,
+                "message": "Broken parent-linked comment replies in word/commentsExtended.xml",
+            })
+        if docx_report["comment_anchors"]["invalid_anchor_ids"]:
+            blocking.append({
+                "code": "DOCX005",
+                "artifact": artifact_label,
+                "message": f"Invalid comment anchors: {', '.join(docx_report['comment_anchors']['invalid_anchor_ids'])}",
+            })
+
+        _append_findings(table_findings, blocking, diagnostics)
+        _append_findings(caption_findings, blocking, diagnostics)
+        prose_text = "\n\n".join(accepted_report["paragraphs"])
+
+    elif suffix == ".tex":
+        try:
+            raw_tex = ms_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            return {
+                "status": "ERROR",
+                "manuscript": str(ms_path),
+                "stage": stage,
+                "error": f"Unreadable .tex file: {exc}",
+                "checks_run": checks_run,
+                "blocking_findings": [],
+                "diagnostic_findings": [],
+            }
+        checks_run.extend(["prose", "text_formatting", "latex_tables", "caption_order"])
+        prose_text = clean_latex_prose(raw_tex)
+        _append_findings(check_text_formatting(ms_path), blocking, diagnostics)
+        _append_findings(check_latex_tables(ms_path), blocking, diagnostics)
+        _append_findings(check_caption_duplicates_and_order(extract_caption_occurrences(ms_path)), blocking, diagnostics)
+        if bib_path is not None:
+            checks_run.append("latex_citations")
+            _append_findings(check_latex_citations([ms_path], [bib_path.expanduser().resolve()]), blocking, diagnostics)
+
+    else:
+        try:
+            prose_text = ms_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            return {
+                "status": "ERROR",
+                "manuscript": str(ms_path),
+                "stage": stage,
+                "error": f"Unreadable text file: {exc}",
+                "checks_run": checks_run,
+                "blocking_findings": [],
+                "diagnostic_findings": [],
+            }
+        checks_run.extend(["prose", "text_formatting", "caption_order"])
+        _append_findings(check_text_formatting(ms_path), blocking, diagnostics)
+        _append_findings(check_caption_duplicates_and_order(extract_caption_occurrences(ms_path)), blocking, diagnostics)
+
+    if prose_text.strip():
+        _append_findings(audit_prose_text(prose_text, artifact_label, state_obj), blocking, diagnostics)
+
+    if highlights_path is not None:
+        checks_run.append("highlights")
+        _append_findings(check_highlights(highlights_path.expanduser().resolve()), blocking, diagnostics)
+    if abstract_path is not None:
+        checks_run.append("abstract")
+        _append_findings(check_abstract(abstract_path.expanduser().resolve()), blocking, diagnostics)
+
+    for comp in companion_paths:
+        csuf = comp.suffix.lower()
+        if csuf == ".csv":
+            checks_run.append(f"csv:{comp.name}")
+            _append_findings(check_csv_table(comp), blocking, diagnostics)
+        elif csuf == ".docx":
+            checks_run.append(f"companion_docx:{comp.name}")
+            _append_findings(check_docx_tables(comp), blocking, diagnostics)
+            _append_findings(check_caption_sync(ms_path, comp), blocking, diagnostics)
+        else:
+            checks_run.append(f"companion_text:{comp.name}")
+            _append_findings(check_text_formatting(comp), blocking, diagnostics)
+            _append_findings(check_caption_sync(ms_path, comp), blocking, diagnostics)
+
+    if response_path is not None:
+        checks_run.append("revision_triad")
+        triad_stage = "final" if stage == "submission" else "working-draft"
+        triad = audit_revision_triad(
+            clean_revision=ms_path if suffix == ".docx" else None,
+            track_change_final=tracked_path.expanduser().resolve() if tracked_path else None,
+            response_doc=response_path.expanduser().resolve(),
+            stage=triad_stage,
+        )
+        for err in triad.get("errors", []):
+            blocking.append({
+                "code": "TRIAD_ERROR",
+                "artifact": err.get("artifact", response_path.name),
+                "message": err.get("error", "Revision triad inspection error"),
+            })
+        _append_findings(triad.get("findings", []), blocking, diagnostics)
+
+    if blocking:
+        status = "FINDINGS"
+    elif diagnostics:
+        status = "PASS_WITH_DIAGNOSTICS"
+    else:
+        status = "PASS"
+
+    recommended_next = (
+        "Resolve blocking findings, then re-run manuscript_check.py."
+        if blocking
+        else (
+            "Review diagnostic cadence/punctuation signals in context before final delivery."
+            if diagnostics
+            else (
+                "Deterministic checks clean; proceed to four-pass / submission review."
+                if stage != "submission"
+                else "Deterministic checks clean; run final visual page-by-page inspection before upload."
+            )
+        )
+    )
+
+    return {
+        "status": status,
+        "manuscript": str(ms_path),
+        "stage": stage,
+        "checks_run": checks_run,
+        "blocking_count": len(blocking),
+        "diagnostic_count": len(diagnostics),
+        "blocking_findings": blocking,
+        "diagnostic_findings": diagnostics,
+        "metadata": metadata,
+        "recommended_next": recommended_next,
+    }
+
+
+def _format_human_summary(report: dict[str, Any]) -> str:
+    if report["status"] == "ERROR":
+        return f"ERROR: {report.get('error', 'Unknown error')}"
+    lines = [
+        f"STATUS: {report['status']}",
+        f"Manuscript: {report['manuscript']} (stage={report['stage']})",
+        f"Checks run: {', '.join(report['checks_run'])}",
+        f"Summary: {report['blocking_count']} blocking finding(s), {report['diagnostic_count']} diagnostic signal(s)",
+    ]
+    if report["blocking_findings"]:
+        lines.append("")
+        lines.append("Blocking findings (top 10):")
+        for item in report["blocking_findings"][:10]:
+            art = item.get("artifact", "")
+            mt = item.get("match", "")
+            loc = f"{art} | {mt}" if (art and mt and mt not in art) else (art or mt)
+            lines.append(f"  - [{item.get('code', 'FINDING')}] {item.get('message', '')} ({loc})")
+    if report["diagnostic_findings"]:
+        lines.append("")
+        lines.append("Diagnostics (top 10, inspect in context):")
+        for item in report["diagnostic_findings"][:10]:
+            loc = item.get("match") or item.get("artifact", "")
+            lines.append(f"  - [{item.get('code', 'DIAG')}] {item.get('message', '')} ({loc})")
+    lines.append("")
+    lines.append(f"Next: {report['recommended_next']}")
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manuscript", type=Path, help="Path to .docx, .tex, .md, or .txt manuscript")
+    parser.add_argument("--stage", choices=("draft", "revision", "submission"), default="draft")
+    parser.add_argument("--state", type=Path, default=None, help="Optional manuscript_state.json")
+    parser.add_argument("--companion", type=Path, nargs="*", default=[], help="Optional companion CSV/SM/caption files")
+    parser.add_argument("--response", type=Path, default=None, help="Optional response-to-reviewers .docx/.md")
+    parser.add_argument("--tracked", type=Path, default=None, help="Optional track-changes .docx for triad checks")
+    parser.add_argument("--bib", type=Path, default=None, help="Optional .bib file for .tex citation reconciliation")
+    parser.add_argument("--highlights", type=Path, default=None, help="Optional Highlights file")
+    parser.add_argument("--abstract", type=Path, default=None, help="Optional standalone Abstract file")
+    parser.add_argument("--json", action="store_true", dest="as_json", help="Emit structured JSON report")
+    args = parser.parse_args(argv)
+
+    report = run_manuscript_check(
+        args.manuscript,
+        stage=args.stage,
+        state_path=args.state,
+        companions=args.companion,
+        response_path=args.response,
+        tracked_path=args.tracked,
+        bib_path=args.bib,
+        highlights_path=args.highlights,
+        abstract_path=args.abstract,
+    )
+    if args.as_json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print(_format_human_summary(report))
+    if report["status"] == "ERROR":
+        return 2
+    if report["status"] == "FINDINGS":
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

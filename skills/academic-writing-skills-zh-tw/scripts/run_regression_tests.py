@@ -5416,6 +5416,28 @@ def main() -> int:
             f"COORD_DISPLAY_LOCATOR_BODY ReDoS or extraction guard failed: elapsed={redos_elapsed:.4f}s, toks={redos_toks}",
         )
 
+        # PROSE021 (CJK half-width punctuation mix) & PROSE022 (CJK readability)
+        cjk_punct_bad = "本研究分析了主要樣本,並進一步比較了實驗組與對照組之差異。此外:結果也相當一致。"
+        cjk_punct_codes = [f["code"] for f in audit_prose_text(cjk_punct_bad, "zh.md", {})]
+        cjk_clean = "本研究分析了主要樣本，並利用（Smith et al., 2020）與 https://example.com:8080/a 核對數值 1,200 與比例 3:2。"
+        cjk_clean_codes = [f["code"] for f in audit_prose_text(cjk_clean, "zh.md", {})]
+        cjk_long = "這是一段沒有斷句的中文實驗描述" + "內容" * 40 + "而且仍在同一句裡延伸說明實驗邊界與推論限制。"
+        cjk_long_codes = [f["code"] for f in audit_prose_text(cjk_long, "zh.md", {})]
+        cjk_de_stack = "這是一種具有高度的結構的模型的參數的估計方法。"
+        cjk_de_codes = [f["code"] for f in audit_prose_text(cjk_de_stack, "zh.md", {})]
+        en_only = "This study analyzed primary samples, compared treatments, and verified calibration ratios across groups."
+        en_only_codes = [f["code"] for f in audit_prose_text(en_only, "en.md", {})]
+        require(
+            "PROSE021" in cjk_punct_codes
+            and "PROSE021" not in cjk_clean_codes
+            and "PROSE022" not in cjk_clean_codes
+            and "PROSE022" in cjk_long_codes
+            and "PROSE022" in cjk_de_codes
+            and "PROSE021" not in en_only_codes
+            and "PROSE022" not in en_only_codes,
+            f"PROSE021/PROSE022 check failed: punct={cjk_punct_codes}, clean={cjk_clean_codes}, long={cjk_long_codes}, de={cjk_de_codes}",
+        )
+
         tests.append("Round-4..6 strict-mode polarity, destination-verified omissions, state/OMML/numPr/LaTeX-ref, and empirical-year regressions")
 
     print(json.dumps({"status": "PASS", "tests": tests}, indent=2))

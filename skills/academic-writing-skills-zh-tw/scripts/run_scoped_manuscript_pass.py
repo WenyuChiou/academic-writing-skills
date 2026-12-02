@@ -1407,11 +1407,17 @@ def main(argv: list[str] | None = None) -> int:
         default="envelope-only",
         help="Agent B execution backend",
     )
-    parser.add_argument("--mode", choices=("plan", "draft", "revise", "proofread", "review"), default="revise")
+    parser.add_argument(
+        "--preset",
+        choices=("proofread", "revise", "multiblock"),
+        default=None,
+        help="Optional workflow preset setting default --mode and --verification-mode",
+    )
+    parser.add_argument("--mode", choices=("plan", "draft", "revise", "proofread", "review"), default=None)
     parser.add_argument(
         "--verification-mode",
         choices=("auto", "strict_preservation", "curated_salience"),
-        default="auto",
+        default=None,
     )
     parser.add_argument("--task", default="Revise ONLY the authorized target unit using the architecture spine and two-stage evidence-salience contract.")
     parser.add_argument("--workdir", type=Path, required=True, help="Directory to store envelope, schema, and evidence_refs")
@@ -1433,6 +1439,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run-command", action="store_true", help="Emit assembled envelope + CLI command without executing backend")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit machine-readable JSON receipt")
     args = parser.parse_args(argv)
+
+    preset_defaults = {
+        "proofread": ("proofread", "strict_preservation"),
+        "revise": ("revise", "curated_salience"),
+        "multiblock": ("revise", "curated_salience"),
+    }
+    if args.preset is not None:
+        preset_mode, preset_vmode = preset_defaults[args.preset]
+        if args.mode is None:
+            args.mode = preset_mode
+        if args.verification_mode is None:
+            args.verification_mode = preset_vmode
+    if args.mode is None:
+        args.mode = "revise"
+    if args.verification_mode is None:
+        args.verification_mode = "auto"
 
     try:
         _validate_cli_identifiers(

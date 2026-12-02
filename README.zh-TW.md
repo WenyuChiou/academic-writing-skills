@@ -1,13 +1,13 @@
 # Academic Writing Skills
 
-[![plugin version](https://img.shields.io/badge/plugin-v1.8.0-blue.svg)](./CHANGELOG.md)
+[![plugin version](https://img.shields.io/badge/plugin-v1.9.0-blue.svg)](./CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 本專案是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
 
-從大綱到修回文件，協助建立研究論證、連貫地逐段撰寫，並核對目前證據能支持哪些主張。
+**把論文寫得更有說服力，且每個結論都鎖定真實證據。** 從研究架構、逐段草稿、四輪審稿抓漏到修回回覆與 `.docx`／`.tex` 同步，全部一套搞定——單段修改零設定檔，整篇稿件可一鍵體檢。
 
-可搭配 **Codex**、**Claude Code**、**Antigravity**、**OpenCode**、**Hermes Agent**，以及其他支援 Agent Skills 格式的 AI agents 使用。可用工具與整合功能依 host 而定。
+可搭配 **Codex**、**Claude Code**、**Antigravity**、**OpenCode**、**Hermes Agent** 及其他支援 Agent Skills 格式的 AI 工具使用（網頁版 ChatGPT／Claude.ai 亦可直接上傳 `SKILL.md`）。可用工具與整合功能依 host 而定。
 
 [English](./README.md) | 繁體中文 | [简体中文](./README.zh-CN.md)
 
@@ -62,22 +62,25 @@
 
 檢查深度依任務調整。單句文法修改不會啟動所有階段，也不要求建立新的管理檔案。跨檔案的修改則需回查受影響的摘要、文獻與補充資料。
 
-## 安裝與使用
+## 安裝與快速上手
 
-**安裝版本：** 這份原始碼已含四個中文入口。marketplace 追蹤 `main`，更新後請確認實際安裝的 plugin 版本。
-GitHub release、catalog 版本資訊與本機 cache 分別更新。
-手動安裝時，請複製選定的 skill 資料夾到 host 支援的位置，並保留其中的 references、scripts 與 assets。
+想先試跑再決定？直接開 **[3 分鐘體驗範例](./examples/quickstart/README.md)**，或依您的環境安裝：
 
-Claude Code 可透過 ai-research-skills marketplace 安裝：
+- **Claude Code：**
+  ```bash
+  claude plugin marketplace add WenyuChiou/ai-research-skills
+  claude plugin install academic-writing-skills@ai-research-skills --scope user
+  ```
+  *（更新指令：`claude plugin update academic-writing-skills@ai-research-skills`。）*
+- **Antigravity：** 將本 repo clone 到 `~/.agents/skills/academic-writing-skills`，執行 `python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales`，自動產生單層入口（`academic-writing-flat`、`paper-review`、多語系入口與 `manuscript-delegate-pass`）。
+- **Codex / OpenCode / Hermes Agent：** 將 `skills/` 下選定的資料夾（連同 `references/`、`scripts/` 與 `assets/`）複製至 `.agents/skills/`、`.opencode/skills/` 或 `~/.hermes/skills/`。
+- **網頁版 ChatGPT / Claude.ai（免裝 CLI）：** 直接把 `skills/academic-writing-skills-zh-tw/SKILL.md`（或英文版）連同您的草稿、大綱或審稿意見一起上傳對話即可。
+- **一鍵整篇體檢指令（`.docx` / `.tex` / `.md`）：**
+  ```bash
+  python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft
+  ```
 
-```bash
-claude plugin marketplace add WenyuChiou/ai-research-skills
-claude plugin install academic-writing-skills@ai-research-skills --scope user
-```
-
-更新指令：`claude plugin update academic-writing-skills@ai-research-skills`。
-
-**Antigravity** 可將 `skills/` 下選定的資料夾放入專案 `.agents/skills/`、`~/.agents/skills/` 或 `~/.gemini/config/skills/`；若將整份 repo 直接 clone 於 `~/.agents/skills/academic-writing-skills`，可執行 `python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales` 自動建立單層探索目錄（`academic-writing-flat`、`paper-review`、多語系入口，以及宿主中立的 `manuscript-delegate-pass` 委派入口）。Codex 或 ChatGPT 可使用可用的 skill／plugin 介面。其他 Agent Skills clients 可將 `skills/` 下選定功能與語言的資料夾放入支援的位置：OpenCode 使用 `.agents/skills/` 或 `.opencode/skills/`，Hermes Agent 使用 `~/.hermes/skills/`。
+本來源樹已內含繁／簡中文入口；更新後請確認實際安裝版本（marketplace、GitHub release 與本機 cache 分別更新）。若需設定實驗室規範，可參考範本 [examples/lab-overlay-template.md](./examples/lab-overlay-template.md)。
 
 ## 直接試用
 
@@ -150,6 +153,12 @@ claude plugin install academic-writing-skills@ai-research-skills --scope user
 | **4. 資料表：** 滿版直框線、`$-40K`、缺 `N` 與區間範圍<br>![三線表修改前](./docs/images/examples/ex4_table_before_zh-TW.png) | **4. 學術三線表：** 明確 `N`、`95% CI` 與新舊題項註記（`booktabs`／Word）<br>![三線表修改後](./docs/images/examples/ex4_table_after_zh-TW.png) |
 
 同步支援 **LaTeX**（`.tex`／`.bib`、`booktabs` 與向量 `.pdf` 圖檔）、**Word**（`.docx` OOXML 三線表與追蹤修訂）及 **Markdown** 交付輸出。
+
+## 常見問題（FAQ）
+
+- **套用這個 skill 能降低 Turnitin 或 AI 偵測率嗎？** **不能，也不以此為目標。** 本工具專門消除空洞 AI 八股詞並把關論證、引用與數值正確性；然而由 LLM 改寫後的流暢學術段落，在神經網路或網頁 AI 偵測器上仍可能出現高 AI 分數。
+- **會不會亂編文獻或直接蓋掉我的 Word 原稿？** **不會。** 缺少證據時會明確標示為未核實；若使用安全回寫工具（`scripts/apply_verified_pass.py`），必須先通過 `PASS*` 驗證與 SHA-256 比對，預設只輸出新檔 `<stem>.revised.docx` 並保留 Word 追蹤修訂。
+- **支援中文論文、非 IMRAD 領域，或只想改一小段嗎？** **都支援。** 內含繁／簡中文入口與中文散文診斷（`PROSE021`/`PROSE022`）、8 種研究設計配接器；只改一兩段時全程零設定檔。
 
 ## 適用界線與進一步說明
 

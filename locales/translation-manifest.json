@@ -1,19 +1,19 @@
 {
   "schema_version": 1,
-  "source_revision": "1077a61452232af0e9b22041b980da4d9073dd53",
+  "source_revision": "e8bebcef31dcb646a1115b04e1148ef4e90c3469",
   "locales": [
     "zh-TW",
     "zh-CN"
   ],
-  "review_state": "v1.8.0 multi-block prepare->verify, fail-closed OOXML/triad checker, calibrated PROSE019/PROSE020 diagnostics, opt-in writing ledger, and advisor-overlay separation synced across EN, zh-TW, and zh-CN; verified by check_localizations and pytest",
+  "review_state": "v1.9.0 unified manuscript_check CLI, fail-closed apply_verified_pass write-back + --preset, CJK PROSE021/022 diagnostics, public neutrality, quickstart sandbox, and honest Turnitin/AI FAQ synced across EN, zh-TW, and zh-CN",
   "method": "Antigravity draft; parent located repairs; OpenCC tw2s with bounded locale glossary; not semantic approval",
   "translations": [
     {
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-tw/SKILL.md",
-      "source_sha256": "84981bf2cc85944f58d99be4212482b314fdc36488c0630cdb8d9dff3ce56a36",
-      "target_sha256": "4f848922f6c941f2c0bd9da590c314df2fe43a0175dc5ed2e0973b6e1dd26c41"
+      "source_sha256": "94b22e5e75d4dab6ce854e8c20b77b9461536f9ead5b6210d2a924342810630b",
+      "target_sha256": "8b48f1aa2fc05759017822bf4ca8b3ad1c1ff4b8a171417546e33a1972a7f69b"
     },
     {
       "locale": "zh-TW",
@@ -236,8 +236,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-cn/SKILL.md",
-      "source_sha256": "84981bf2cc85944f58d99be4212482b314fdc36488c0630cdb8d9dff3ce56a36",
-      "target_sha256": "6d355b2ec0c3579569b55833db0e2d170a55770d6048ff936c08d63ea13d7ca6"
+      "source_sha256": "94b22e5e75d4dab6ce854e8c20b77b9461536f9ead5b6210d2a924342810630b",
+      "target_sha256": "2e29306d0b57b7f15aa4d24cca3f3c752211a3aa611fac85eb08f35967c54f43"
     },
     {
       "locale": "zh-CN",

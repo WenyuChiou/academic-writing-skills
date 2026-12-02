@@ -11,6 +11,19 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-02
+
+### Added
+
+- **One-Command Manuscript Doctor (`scripts/manuscript_check.py`):** automatically dispatches prose, `.docx` OOXML, table/caption hygiene (`COMP009`), LaTeX/BibTeX (`COMP007`/`COMP008`), companion CSV/caption sync, state/consistency, and revision-triad audits by file extension and `--stage {draft,revision,submission}` with concise 1-page summaries and structured `--json` output.
+- **Fail-Closed Delegated Write-Back (`scripts/apply_verified_pass.py`) & `--preset` Runner (`scripts/run_scoped_manuscript_pass.py`):** completes the `Agent A -> Agent B` loop after `PASS*` receipts; verifies source and per-block SHA-256 hashes, blocks frozen-block or unsafe inline OOXML overwrites (`UNSAFE_INLINE_XML`), emits `<stem>.revised.docx` with Word Track Changes by default (`--docx-mode clean-replace` / `--in-place` / `--dry-run` optional), and re-verifies written `.docx` packages via `audit_docx_structure.py`.
+- **CJK Academic Prose Diagnostics (`PROSE021`, `PROSE022` in `scripts/audit_prose_patterns.py`):** non-blocking diagnostics flagging half-width ASCII punctuation mixed into Chinese prose (`PROSE021`, excluding URLs, inline code, numbers, and parenthetical citations) and overly long unbroken sentences (`>= 85` chars) or dense `"的"` nominal chains (`>= 4` in `<= 35` chars, `PROSE022`).
+- **Public Onboarding Sandbox & House-Rule Template (`examples/quickstart/`, `examples/lab-overlay-template.md`):** provides a 3-minute zero-risk sandbox manuscript + reviewer comments and a reusable lab-overlay template.
+
+### Changed
+
+- **User-First Entry & Public Neutrality (`SKILL.md`, `README*.md`, `docs/USER_GUIDE*.md`, `scripts/install_flat_host_shims.py`):** added a 3-row Start Small scope-to-ceremony table, replaced private project-name references in public `SKILL.md` with generic optional overlay guidance, documented Web ChatGPT/Claude.ai no-CLI usage and an honest Turnitin/AI-detector FAQ across all three READMEs, fixed Traditional-char leaks in `README.zh-CN.md`, indexed `manuscript_check.py` / `apply_verified_pass.py` / `init_writing_ledger.py` / `audit_revision_triad.py`, and bundled the new scripts into `manuscript-delegate-pass`.
+
 ## [1.8.0] - 2026-12-01
 
 ### Added

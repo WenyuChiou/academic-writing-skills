@@ -30,6 +30,12 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 - 使用者已鎖定的措辭、事實、術語與決定
 - 是否獲准編輯，或該任務僅限於診斷
 
+| 請求處理範圍 | 預設模式 | 執行內容（其餘跳過） |
+|---|---|---|
+| 單句或單段落修改 | 零設定輕量模式 | 僅修訂要求區段；檢查局部語意、連貫與已引用術語；不產生設定檔 |
+| 核心章節或單章編修 | 限定範圍輕量模式（新草稿含藍圖） | 若跨章節起草或委派編輯則使用 `scripts/build_context_envelope.py`；不重跑全篇審查 |
+| 全文或修回投稿文件包 | 受管專案＋四輪審查 | 完整對齊、跨檔同步、`scripts/manuscript_check.py` 與交付前檢查 |
+
 對於有界限的文字工作，使用 **lightweight mode**。若涉及全篇稿件整合、隨附檔案協調或發布認證，則使用 **managed-project mode**；在該專案中進行局部工作時，重複使用現有的受管脈絡。受管脈絡並不會將單一段落的編輯擴大為全篇論文審查。請使用 [lifecycle-and-routing.md](references/lifecycle-and-routing.md)，依據所要求的動作、文字處理範圍、變更影響以及來源可用性來分流檢查項目。
 
 **編輯範圍 ≠ 脈絡錨定範圍（`Agent A → Agent B` 跨代理交接合約）：** 輕量模式限制的是*寫入權限*，絕非切斷*全篇架構脈絡*。無論是單一代理檢查或修改局部章節（如直接從 Results 開始檢查），或由主控對話（`Agent A`）委派任何子代理、Plugin 或外部 CLI（`Agent B`）編修單一段落／小節，皆須透過 `scripts/build_context_envelope.py` 建立並傳遞確定性架構脊椎信封（或由 `scripts/run_scoped_manuscript_pass.py` 端到端執行），嚴禁僅傳遞手寫口頭摘要或孤立片段；寫入範圍仍鎖死於目標單元，回傳後須經 `scripts/verify_delegate_numbers.py` 與 `scripts/audit_candidate_text.py` 驗收方可採納。
@@ -169,12 +175,12 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 
 切勿將疊加規則提升為通用規則。當疊加規則與證據、作者指示、倫理或可成立的推論相衝突時，應保留證據並回報該衝突。解釋 “why” 的要求並不代表獲准引入缺乏支持的機制。
 
-<a id="apply-registered-project-workflows"></a>
-## 套用已註冊的專案工作流程
+<a id="apply-optional-project-overlays"></a>
+## 套用選用專案疊加規則
 
-當專案、資料夾、稿件或使用者需求識別出 **Survey paper**、**PiDS** 或 **WC_vX** 稿件時，請使用已安裝的 `survey-paper-wcvx` 技能作為專案狀態與審查輪次疊加層，並與這些通用誠信關卡一併運作。將該專案的檔案名稱、作者身分、優先級機制與版本規則保留在專案疊加層內。
+當稿件資料夾、研究團隊指引或使用者明確提供專案狀態／實驗室審查疊加規則時，僅載入該份已確認的疊加規則並與通用誠信關卡一併運作；將專案檔案名稱、作者偏好與優先級規則保留在疊加層內。
 
-在聲稱已套用具名疊加層之前，確認它確實可用。若不存在，使用所提供且具權威的專案紀錄完成限定範圍的工作，並揭露缺少該疊加層；不捏造其規則，也不據此斷言先前失誤的原因。
+在聲稱已套用具名疊加層之前，先確認它確實已安裝或隨附。若未提供，使用現有具權威性的專案紀錄完成限定範圍工作，切勿自行編造團隊規則。
 
 <a id="handle-reviewer-responses"></a>
 ## 處理審稿意見回覆
@@ -202,6 +208,7 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 
 對於受管專案，在相關時使用隨附的指令碼：
 
+- `scripts/manuscript_check.py`：統一單一入口體檢工具，依副檔名與 `--stage` 自動串跑散文、`.docx` OOXML、表格／圖說、LaTeX／BibTeX、狀態一致性與修回三件套檢核
 - `scripts/audit_manuscript_state.py`：驗證狀態完整性、來源連結、問題對齊、維度覆蓋率與發布阻礙問題
 - `scripts/audit_text_consistency.py`：從支援的檔案中擷取文字，並掃描已註冊的鎖定字串、禁用異體詞與事實衝突
 - `scripts/audit_prose_patterns.py`：回報完全重複、重複開頭與片語、陳腔濫調、候選的非技術字詞過度使用，以及關聯圖表之行內數值過載（`PROSE018`），但不聲明 AI 撰寫
@@ -209,6 +216,9 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 - `scripts/build_context_envelope.py`：抽取確定性論文架構脊椎與受限上下文信封（含唯讀融合 `.paper/` 與專案狀態，以及下游實證依賴鎖），供局部或跨代理編修使用
 - `scripts/verify_delegate_numbers.py`：驗證 `strict_preservation` 或 `curated_salience` 數值溯源、正負號方向、分區省略對帳，以及 `Class B` 下游孤兒警示
 - `scripts/run_scoped_manuscript_pass.py`：跨可插拔後端（`agy`、`codex`、`claude`、`command`、`envelope-only`）執行或複核受控跨代理編修，具備雙通道 JSON 隔離與靜默逾時攔截
+- `scripts/apply_verified_pass.py`：嚴格失敗關閉回寫器，將通過 `PASS*` 驗證的委派編修寫回 `.docx`（預設為追蹤修訂）、`.tex` 或 `.md`
+- `scripts/init_writing_ledger.py`：初始化選用的 `.writing/<stem>.ledger.json` 與可讀大綱 `<stem>.outline.md`
+- `scripts/audit_revision_triad.py`：核對 Clean Revision、Track-Change Final 與 Response Document 的一致性（`working-draft` 或 `final`）
 - `scripts/audit_handoff.py`：可選擇性驗證依處理範圍而定的覆蓋記錄與精確檔案雜湊；`COVERAGE_COMPLETE` 並非編輯或科學認證
 - `scripts/audit_docx_structure.py`：使用精確標籤名稱檢查 Word OOXML，以檢視修訂追蹤、修訂者、批註、與父項連結的回覆、回覆者、功能變數與預留位置
 - `scripts/audit_companion_limits.py`：檢查 Highlights 字元上限（`<= 85`）、摘要字數、獨立圖說與正文圖說同步、負金額符號順序（`-$40K`）、CSV `available`/`NA` 矛盾、離散子量表步長退化、LaTeX/BibTeX（`COMP007`–`COMP008` 檢查 `booktabs` 框線與 `.tex`/`.bib` 引用同步），以及 Word 表格規範（`COMP009` 垂直格線／`w:tblHeader`）
