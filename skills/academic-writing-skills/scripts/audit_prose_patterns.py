@@ -259,6 +259,92 @@ def _token_contained(container_phrase: str, inner_phrase: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(inner_phrase)}(?!\w)", container_phrase) is not None
 
 
+_CJK_HALF_PUNCT_MIX_RE = re.compile(r"[\u3400-\u9fff][,;:?!]|[,;:?!][\u3400-\u9fff]")
+_CJK_URL_RE = re.compile(r"https?://\S+")
+_CJK_INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+_CJK_MD_LINK_RE = re.compile(r"\[([^\]\n]+)\]\([^)\n]+\)")
+_CJK_PAREN_CITE_RE = re.compile(r"\([^()\n]*(?:[12]\d{3}|et\s+al\.)[^()\n]*\)")
+_CJK_NUM_RATIO_RE = re.compile(r"\d+(?:\.\d+)?[,:]\d+(?:\.\d+)?")
+
+
+def _check_cjk_paragraph_diagnostics(
+    paragraph: str,
+    artifact: str,
+    paragraph_index: int,
+) -> list[dict[str, Any]]:
+    """Flag CJK half-width punctuation mixing (PROSE021) and readability risks (PROSE022)."""
+    if len(CJK_CHAR_RE.findall(paragraph)) < 15:
+        return []
+
+    findings: list[dict[str, Any]] = []
+    cleaned = _CJK_INLINE_CODE_RE.sub(" ", paragraph)
+    cleaned = _CJK_MD_LINK_RE.sub(r"\1", cleaned)
+    cleaned = _CJK_URL_RE.sub(" ", cleaned)
+    cleaned = _CJK_PAREN_CITE_RE.sub(" ", cleaned)
+    cleaned = _CJK_NUM_RATIO_RE.sub(" ", cleaned)
+
+    punct_hits = _CJK_HALF_PUNCT_MIX_RE.findall(cleaned)
+    if punct_hits:
+        findings.append({
+            "code": "PROSE021",
+            "severity": "diagnostic",
+            "artifact": artifact,
+            "paragraph": paragraph_index,
+            "match": f"p{paragraph_index}: {', '.join(punct_hits[:3])}",
+            "count": len(punct_hits),
+            "message": (
+                f"cjk-punctuation-mix: {len(punct_hits)} half-width ASCII punctuation mark(s) "
+                "adjacent to CJK characters; use full-width Chinese punctuation (，；：？！)"
+            ),
+            "metrics": {"paragraph": paragraph_index, "hits": punct_hits[:5]},
+        })
+
+    long_sent_hits: list[int] = []
+    for sent in re.split(r"[。！？\n]+", paragraph):
+        cjk_len = len(CJK_CHAR_RE.findall(sent))
+        if cjk_len >= 85:
+            long_sent_hits.append(cjk_len)
+    if long_sent_hits:
+        max_len = max(long_sent_hits)
+        findings.append({
+            "code": "PROSE022",
+            "severity": "diagnostic",
+            "artifact": artifact,
+            "paragraph": paragraph_index,
+            "match": f"p{paragraph_index}: {max_len}-char unbroken CJK sentence",
+            "count": len(long_sent_hits),
+            "message": (
+                f"cjk-academic-readability: unbroken CJK sentence of {max_len} chars (>= 85); "
+                "split long clauses into clear logical steps"
+            ),
+            "metrics": {"paragraph": paragraph_index, "max_cjk_sentence_chars": max_len},
+        })
+
+    dense_de_hits: list[tuple[int, int]] = []
+    for clause in re.split(r"[，；。！？\n]+", paragraph):
+        cjk_len = len(CJK_CHAR_RE.findall(clause))
+        de_cnt = clause.count("的")
+        if 0 < cjk_len <= 35 and de_cnt >= 4:
+            dense_de_hits.append((de_cnt, cjk_len))
+    if dense_de_hits:
+        top_de, top_len = max(dense_de_hits)
+        findings.append({
+            "code": "PROSE022",
+            "severity": "diagnostic",
+            "artifact": artifact,
+            "paragraph": paragraph_index,
+            "match": f"p{paragraph_index}: {top_de}x '的' in {top_len} CJK chars",
+            "count": len(dense_de_hits),
+            "message": (
+                f"cjk-academic-readability: Europeanized nominal stack ({top_de} '的' in "
+                f"{top_len} CJK chars <= 35); recast stacked modifiers into active clauses"
+            ),
+            "metrics": {"paragraph": paragraph_index, "de_count": top_de, "clause_cjk_chars": top_len},
+        })
+
+    return findings
+
+
 def _is_cjk_dominant(text: str) -> bool:
     cjk_count = len(CJK_CHAR_RE.findall(text))
     ascii_count = len(ASCII_WORD_RE.findall(text))
@@ -751,6 +837,7 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
             continue
         if _is_cjk_dominant(paragraph):
             prev_para_non_cjk = None
+            findings.extend(_check_cjk_paragraph_diagnostics(paragraph, artifact, paragraph_index))
             continue
 
         pm = _analyze_paragraph_metrics(paragraph)

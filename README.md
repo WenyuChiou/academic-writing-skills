@@ -1,13 +1,13 @@
 # Academic Writing Skills
 
-[![plugin version](https://img.shields.io/badge/plugin-v1.8.0-blue.svg)](./CHANGELOG.md)
+[![plugin version](https://img.shields.io/badge/plugin-v1.9.0-blue.svg)](./CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 Part of [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills).
 
-Develop a research argument, write connected paragraphs, and check what the current evidence supports—from an outline to a revision package.
+**Write tighter papers grounded in your actual evidence.** Structure arguments, draft connected paragraphs, catch reviewer-level gaps early, and sync accepted edits across `.docx`, `.tex`, figures, and response letters—with zero setup files for single-paragraph edits or a one-command full manuscript check.
 
-Use with **Codex**, **Claude Code**, **Antigravity**, **OpenCode**, **Hermes Agent**, and other AI agents that support the Agent Skills format. Available tools and integrations depend on the host.
+Use with **Codex**, **Claude Code**, **Antigravity**, **OpenCode**, **Hermes Agent**, and other Agent Skills clients (or upload `SKILL.md` to ChatGPT / Claude web chat). Available tools and integrations depend on the host.
 
 [繁體中文](./README.zh-TW.md) | [简体中文](./README.zh-CN.md)
 
@@ -64,24 +64,25 @@ Full-paper review reads top-to-bottom in four passes: **argument and structure; 
 
 Checks scale to the task. A local grammar edit does not trigger every stage or require a new management file. Cross-file changes also reopen affected summaries, references, and supplements.
 
-## Install and use
+## Install and quick start
 
-**Install version:** the four Chinese entries are included in this source tree.
-The marketplace tracks `main`; check the installed plugin version after updating.
-GitHub releases, catalog metadata and local caches are updated separately.
-For a manual install, copy the selected skill folder into the host's supported
-skill directory; keep its references, scripts and assets together.
+Try the **[3-minute interactive sandbox](./examples/quickstart/README.md)** first, or install directly:
 
-For Claude Code, install through the ai-research-skills marketplace:
+- **Claude Code:**
+  ```bash
+  claude plugin marketplace add WenyuChiou/ai-research-skills
+  claude plugin install academic-writing-skills@ai-research-skills --scope user
+  ```
+  *(Update with `claude plugin update academic-writing-skills@ai-research-skills`.)*
+- **Antigravity:** clone into `~/.agents/skills/academic-writing-skills` and run `python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales` to expose single-level entries (`academic-writing-flat`, `paper-review`, locales, and `manuscript-delegate-pass`).
+- **Codex / OpenCode / Hermes Agent:** copy the chosen capability/language folder(s) under `skills/` (keeping `references/`, `scripts/`, and `assets/` together) into `.agents/skills/`, `.opencode/skills/`, or `~/.hermes/skills/`.
+- **Web ChatGPT / Claude.ai (no CLI needed):** upload `skills/academic-writing-skills/SKILL.md` (or `-zh-tw` / `-zh-cn`) together with your draft, outline, or reviewer comments.
+- **One-command manuscript check (`.docx` / `.tex` / `.md`):**
+  ```bash
+  python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft
+  ```
 
-```bash
-claude plugin marketplace add WenyuChiou/ai-research-skills
-claude plugin install academic-writing-skills@ai-research-skills --scope user
-```
-
-Update with `claude plugin update academic-writing-skills@ai-research-skills`.
-
-For **Antigravity**, copy the selected folders under `skills/` into `.agents/skills/` (workspace), `~/.agents/skills/`, or `~/.gemini/config/skills/`; if this repository is cloned directly under `~/.agents/skills/academic-writing-skills`, run `python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales` to create one-level discovery folders (`academic-writing-flat`, `paper-review`, locale variants, and the host-neutral `manuscript-delegate-pass` entry point). For Codex or ChatGPT, use the available skill/plugin interface. For other Agent Skills clients, copy the selected capability/language folders under `skills/` into `.agents/skills/` or `.opencode/skills/` for OpenCode, or `~/.hermes/skills/` for Hermes Agent.
+Four Chinese entries are included (`-zh-tw` / `-zh-cn`); check your installed plugin version after updating, since marketplace metadata, GitHub releases, and local caches update separately. Need house rules? Copy [examples/lab-overlay-template.md](./examples/lab-overlay-template.md).
 
 ## Try it
 
@@ -154,6 +155,12 @@ Below is a **synthetic cross-disciplinary example** (a watershed flood-adaptatio
 | **4. Data table:** full gridlines, `$-40K`, missing `N` & CI<br>![Table Before](./docs/images/examples/ex4_table_before_en.png) | **4. Three-line table:** explicit `N`, `95% CI` & scale scope (`booktabs` / Word)<br>![Table After](./docs/images/examples/ex4_table_after_en.png) |
 
 Supports **LaTeX** (`.tex` / `.bib`, `booktabs`, vector `.pdf` figures), **Word** (`.docx` OOXML three-line tables & tracked changes), and **Markdown** deliverables.
+
+## FAQ
+
+- **Will this lower Turnitin or AI-detector scores?** No—and we do not position it as an AI-bypass tool. It removes cliché AI phrasing (`in today's rapidly evolving`, `delve into`) and strengthens logic, citations, and numeric fidelity; however, smooth prose rewritten by an LLM can still score high on neural or web AI detectors.
+- **Will it invent citations or overwrite my Word manuscript silently?** Never. Missing sources remain explicitly flagged as unverified, and the verified write-back tool (`scripts/apply_verified_pass.py`) requires a passing verification receipt (`PASS*`) plus matching SHA-256 hashes, writing `<stem>.revised.docx` with Word Track Changes by default.
+- **Does it work for Chinese papers, non-IMRAD fields, or quick single-paragraph edits?** Yes. It includes `zh-TW` and `zh-CN` entries, CJK punctuation/readability diagnostics (`PROSE021`/`PROSE022`), 8 study-design adapters, and zero-config lightweight edits that touch only what you ask.
 
 ## Boundaries and further reading
 

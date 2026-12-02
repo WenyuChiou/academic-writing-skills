@@ -24,6 +24,8 @@ DELEGATE_REQUIRED_SCRIPTS = (
     "build_context_envelope.py",
     "verify_delegate_numbers.py",
     "run_scoped_manuscript_pass.py",
+    "apply_verified_pass.py",
+    "manuscript_check.py",
     "audit_prose_patterns.py",
     "audit_candidate_text.py",
     "audit_text_consistency.py",
@@ -90,6 +92,11 @@ Use this lightweight, host-neutral entry point whenever a primary session (`Agen
    - Adopt `revised_target_preview.md` ONLY when `status` is `PASS*` (failed runs write `rejected_candidate_preview.md` instead).
    - Use `strict_preservation` for `proofread` / `Class D` passes and `curated_salience` for `draft` / substantive `revise` passes (`scripts/verify_delegate_numbers.py`).
    - Treat any pruned number or subscale hitting `Abstract`, `Highlights`, `Discussion`, or `Conclusion` as a `Class B` synchronization requirement before updating the manuscript.
+4. **Apply Verified Edits Safely Back to `.docx`, `.tex`, or `.md`:**
+   ```sh
+   python scripts/apply_verified_pass.py --manuscript "<manuscript>" --workdir "<workdir>" --json
+   ```
+   Requires `PASS*` receipt and matching SHA-256 hashes; writes `<stem>.revised<suffix>` with Word Track Changes by default (`--docx-mode clean-replace` or `--in-place` optional).
 """
 
 DELEGATE_OPENAI_YAML = """interface:

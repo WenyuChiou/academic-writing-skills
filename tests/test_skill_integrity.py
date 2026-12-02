@@ -35,6 +35,7 @@ CORE_REFERENCES = {
     "universal-integrity.md",
 }
 CORE_SCRIPTS = {
+    "apply_verified_pass.py",
     "audit_candidate_text.py",
     "audit_companion_limits.py",
     "audit_docx_structure.py",
@@ -48,6 +49,7 @@ CORE_SCRIPTS = {
     "init_manuscript_state.py",
     "init_writing_ledger.py",
     "inspect_comment_targets.py",
+    "manuscript_check.py",
     "run_regression_tests.py",
     "run_scoped_manuscript_pass.py",
     "verify_delegate_numbers.py",
@@ -84,7 +86,7 @@ def frontmatter(path: Path) -> dict[str, str]:
 def test_plugin_manifest_marks_major_architecture_release():
     manifest = json.loads(read(ROOT / ".claude-plugin" / "plugin.json"))
     assert manifest["name"] == "academic-writing-skills"
-    assert manifest["version"] == "1.8.0"
+    assert manifest["version"] == "1.9.0"
     guide_version = re.search(
         r"plugin skill version `([^`]+)`", read(ROOT / "docs" / "workspace-adapter.md")
     )

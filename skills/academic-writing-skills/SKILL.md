@@ -24,6 +24,12 @@ First identify:
 - user-locked wording, facts, terminology, and decisions
 - whether editing is authorized or the task is diagnosis only
 
+| Request scope | Default mode | What runs (skip the rest) |
+|---|---|---|
+| Single sentence or paragraph edit | Zero-setup lightweight | Edit only the requested unit; check local meaning, flow, and cited terms; zero setup files created |
+| Core section or chapter pass | Scoped lightweight (+ Blueprint for new drafts) | Use `scripts/build_context_envelope.py` when editing mid-paper or delegating; no whole-paper audit |
+| Full manuscript or revision package | Managed-project + four passes | Full alignment, cross-file sync, `scripts/manuscript_check.py`, and pre-delivery checks |
+
 Use **lightweight mode** for bounded text work. Use **managed-project mode** for full-manuscript integration, companion-file coordination, or release certification; reuse an existing managed context for local work in that project. Managed context does not turn a paragraph edit into a whole-paper audit. Route checks by requested action, textual scope, change impact, and source availability using [lifecycle-and-routing.md](references/lifecycle-and-routing.md).
 
 **Edit Scope ≠ Context Anchor Scope (`Agent A → Agent B` Scoped Handoff Contract):** lightweight mode bounds *write permission*, never *architectural context*. Whenever a single agent checks or revises a local section (such as starting at Results) or a primary session (`Agent A`) delegates a paragraph or subsection pass to any subagent, plugin, or external CLI (`Agent B`), build and pass a deterministic spine envelope via `scripts/build_context_envelope.py` (or orchestrate end-to-end via `scripts/run_scoped_manuscript_pass.py`) rather than sending an ad-hoc oral summary or isolated snippet; keep edits locked to the target unit, and verify returned prose with `scripts/verify_delegate_numbers.py` and `scripts/audit_candidate_text.py` before adoption.
@@ -159,13 +165,11 @@ Keep overlay rules classified as:
 
 Never promote an overlay rule into a universal rule. When an overlay conflicts with evidence, author instructions, ethics, or defensible inference, preserve the evidence and report the conflict. A request to explain “why” does not authorize an unsupported mechanism.
 
-## Apply Registered Project Workflows
+## Apply Optional Project Overlays
 
-When the project, folder, manuscript, or user request identifies **Survey paper**, **PiDS**, or a **WC_vX** manuscript, use the installed `survey-paper-wcvx` skill as the project-state and reviewer-round overlay together with these universal integrity gates. Keep that project's filenames, author identity, priority scheme, and version rules within the project overlay.
+When a manuscript folder, team guide, or user request supplies an explicit project-state or lab-review overlay, load only that confirmed overlay alongside these universal integrity gates, and keep project filenames, author preferences, and tier schemes isolated inside the overlay.
 
-Verify that the named overlay is available before claiming it ran. If absent,
-use supplied authoritative project records for the scoped task and disclose the
-missing overlay; do not invent its rules or attribute earlier failures to it.
+Verify that a named overlay is actually installed or supplied before claiming it ran. If none is present, complete the bounded task using the supplied authoritative project records without inventing house rules.
 
 ## Handle Reviewer Responses
 
@@ -197,6 +201,7 @@ Do not make a global replacement across equations, field codes, citations, XML, 
 
 For managed projects, use the bundled scripts when relevant:
 
+- `scripts/manuscript_check.py`: unified one-command doctor routing prose, `.docx` OOXML, tables/captions, LaTeX/BibTeX, state/consistency, and revision-triad audits by file extension and `--stage`
 - `scripts/audit_manuscript_state.py`: validate state completeness, source links, question alignment, dimension coverage, and release blockers
 - `scripts/audit_text_consistency.py`: extract text from supported files and scan registered locked strings, prohibited variants, and fact conflicts
 - `scripts/audit_prose_patterns.py`: report exact duplication, repeated openings and phrases, stock phrasing, candidate nontechnical word overuse, and display-linked inline numeric overload (`PROSE018`) without claiming AI authorship
@@ -204,6 +209,9 @@ For managed projects, use the bundled scripts when relevant:
 - `scripts/build_context_envelope.py`: extract a deterministic manuscript architecture spine and bounded context envelope (with read-only `.paper/` and state fusion plus downstream empirical dependency locks) for scoped or cross-agent passes
 - `scripts/verify_delegate_numbers.py`: verify `strict_preservation` or `curated_salience` numeric provenance, sign polarity, partitioned omission accounting, and `Class B` downstream orphan alerts
 - `scripts/run_scoped_manuscript_pass.py`: run or verify bounded cross-agent passes across pluggable backends (`agy`, `codex`, `claude`, `command`, `envelope-only`) with dual-channel JSON isolation and silent-timeout interception
+- `scripts/apply_verified_pass.py`: fail-closed write-back of `PASS*`-verified delegated edits into `.docx` (Track Changes by default), `.tex`, or `.md`
+- `scripts/init_writing_ledger.py`: initialize opt-in `.writing/<stem>.ledger.json` and readable `<stem>.outline.md`
+- `scripts/audit_revision_triad.py`: verify Clean Revision, Track-Change Final, and Response Document parity (`working-draft` or `final`)
 - `scripts/audit_handoff.py`: optionally validate scope-dependent coverage records and exact-file hashes; `COVERAGE_COMPLETE` is not editorial or scientific certification
 - `scripts/audit_docx_structure.py`: inspect Word OOXML using exact tag names for tracked changes, revision authors, comments, parent-linked replies, reply authors, fields, and placeholders
 - `scripts/audit_companion_limits.py`: check Highlights character caps (`<= 85`), Abstract word caps, standalone vs. manuscript caption sync, negative currency sign order (`-$40K`), CSV `available`/`NA` mismatches, discrete subscale step collapse, LaTeX/BibTeX (`COMP007`–`COMP008` for `booktabs` rules and `.tex`/`.bib` citation sync), and Word table hygiene (`COMP009` vertical borders/`w:tblHeader`)

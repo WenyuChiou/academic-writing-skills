@@ -24,7 +24,7 @@ from typing import Any
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
-TOOL_VERSION = "1.8.0"
+TOOL_VERSION = "1.9.0"
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
@@ -1101,7 +1101,7 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
         )
         return raw_txt if already_prefixed else f"{num_pref} {raw_txt}"
 
-    for child in _iter_unwrapped_ooxml_children(body):
+    for xml_child_pos, child in enumerate(_iter_unwrapped_ooxml_children(body)):
         local = _local_tag(child.tag)
         if local == "p":
             text = _extract_ooxml_text(child, stats)
@@ -1366,6 +1366,7 @@ def extract_from_docx(raw_bytes: bytes) -> tuple[list[dict[str, Any]], dict[str,
                 "style_id": style_id,
                 "is_heading": is_heading,
                 "heading_level": heading_level if is_heading else None,
+                "xml_child_index": xml_child_pos,
                 "text": text,
             }
             if resumed_after_back_matter:
