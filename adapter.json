@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "academic-writing-skills",
   "adapter_version": "1.0.0",
-  "skill_version": "2.0.0",
+  "skill_version": "2.0.1",
   "state_schema_version": "1.1",
   "skills": [
     {
@@ -148,9 +148,9 @@
     }
   },
   "files": {
-    ".claude-plugin/plugin.json": "2636307a266019d59e0f3fdb06d8b4ad9b94049a209e13b5c2b26fd05a166449",
+    ".claude-plugin/plugin.json": "2b69aa47f194aa3727d11581e4c52422f28888e8618f9021afedb9605d071acf",
     "LICENSE": "1e034229fd46b8a7748bce109e3bcc078e180bb05e276e513039e2b9a990c637",
-    "docs/workspace-adapter.md": "0d728466e9f8acb82ddb60e609609e283b131958bba5abc7b6fbd6dabd40e886",
+    "docs/workspace-adapter.md": "f66eccb68dbd18c5dae1539e62d661194427f96ee859b8265949eb7e1660fd55",
     "locales/translation-manifest.json": "41b18fd0e1299efd93e3785a923445dc9704cb77d81473b61586dd7320833ac4",
     "scripts/build_adapter_bundle.py": "260e91ead19a3df93a86558ae08a5c37b582d15e175d8038144e97f40f332438",
     "scripts/check_localizations.py": "ee6a81349e07c8d0ee575064f345c7e948a98aa8c05527a3f9cd7019635ee435",
@@ -194,7 +194,7 @@
     "skills/academic-writing-skills-zh-cn/scripts/init_manuscript_state.py": "434617206bd5d1569654c68022fc9c862e8fc226c075c6397224e5f690f1622b",
     "skills/academic-writing-skills-zh-cn/scripts/init_writing_ledger.py": "e8ead311a44ea5ee90ead92aadc01f344f59675f2b1b845e9adaf8a8a1d69a30",
     "skills/academic-writing-skills-zh-cn/scripts/inspect_comment_targets.py": "4eef6956f751b0de2597f32f279679c64c3600f6d8a3e03ce6d4cf84dffb782b",
-    "skills/academic-writing-skills-zh-cn/scripts/manuscript_check.py": "d47e9df11ec3932ab06f25dc76219f59618567df64420ec6712b0bc7dd1178c8",
+    "skills/academic-writing-skills-zh-cn/scripts/manuscript_check.py": "383eef5ba805a0b3365c46fab6fb56a631e6b1a7729d2b09cfa8e82243645414",
     "skills/academic-writing-skills-zh-cn/scripts/run_regression_tests.py": "a7b95bd647931ff1e47a0ecc9546e763cf7262edf08b48e39593c4fa2125df15",
     "skills/academic-writing-skills-zh-cn/scripts/run_scoped_manuscript_pass.py": "1ecdda36bf4a9c3e4fec6faaf47e68f09254d3640ffe908dbc2f08bcccb28616",
     "skills/academic-writing-skills-zh-cn/scripts/verify_delegate_numbers.py": "91cfcdfb2b524933d0b7c6f9715e4cf6077d83e13d260a332c709f48bc3a47d1",
@@ -238,7 +238,7 @@
     "skills/academic-writing-skills-zh-tw/scripts/init_manuscript_state.py": "434617206bd5d1569654c68022fc9c862e8fc226c075c6397224e5f690f1622b",
     "skills/academic-writing-skills-zh-tw/scripts/init_writing_ledger.py": "e8ead311a44ea5ee90ead92aadc01f344f59675f2b1b845e9adaf8a8a1d69a30",
     "skills/academic-writing-skills-zh-tw/scripts/inspect_comment_targets.py": "4eef6956f751b0de2597f32f279679c64c3600f6d8a3e03ce6d4cf84dffb782b",
-    "skills/academic-writing-skills-zh-tw/scripts/manuscript_check.py": "d47e9df11ec3932ab06f25dc76219f59618567df64420ec6712b0bc7dd1178c8",
+    "skills/academic-writing-skills-zh-tw/scripts/manuscript_check.py": "383eef5ba805a0b3365c46fab6fb56a631e6b1a7729d2b09cfa8e82243645414",
     "skills/academic-writing-skills-zh-tw/scripts/run_regression_tests.py": "a7b95bd647931ff1e47a0ecc9546e763cf7262edf08b48e39593c4fa2125df15",
     "skills/academic-writing-skills-zh-tw/scripts/run_scoped_manuscript_pass.py": "1ecdda36bf4a9c3e4fec6faaf47e68f09254d3640ffe908dbc2f08bcccb28616",
     "skills/academic-writing-skills-zh-tw/scripts/verify_delegate_numbers.py": "91cfcdfb2b524933d0b7c6f9715e4cf6077d83e13d260a332c709f48bc3a47d1",
@@ -282,7 +282,7 @@
     "skills/academic-writing-skills/scripts/init_manuscript_state.py": "434617206bd5d1569654c68022fc9c862e8fc226c075c6397224e5f690f1622b",
     "skills/academic-writing-skills/scripts/init_writing_ledger.py": "e8ead311a44ea5ee90ead92aadc01f344f59675f2b1b845e9adaf8a8a1d69a30",
     "skills/academic-writing-skills/scripts/inspect_comment_targets.py": "4eef6956f751b0de2597f32f279679c64c3600f6d8a3e03ce6d4cf84dffb782b",
-    "skills/academic-writing-skills/scripts/manuscript_check.py": "d47e9df11ec3932ab06f25dc76219f59618567df64420ec6712b0bc7dd1178c8",
+    "skills/academic-writing-skills/scripts/manuscript_check.py": "383eef5ba805a0b3365c46fab6fb56a631e6b1a7729d2b09cfa8e82243645414",
     "skills/academic-writing-skills/scripts/run_regression_tests.py": "a7b95bd647931ff1e47a0ecc9546e763cf7262edf08b48e39593c4fa2125df15",
     "skills/academic-writing-skills/scripts/run_scoped_manuscript_pass.py": "1ecdda36bf4a9c3e4fec6faaf47e68f09254d3640ffe908dbc2f08bcccb28616",
     "skills/academic-writing-skills/scripts/verify_delegate_numbers.py": "91cfcdfb2b524933d0b7c6f9715e4cf6077d83e13d260a332c709f48bc3a47d1",
