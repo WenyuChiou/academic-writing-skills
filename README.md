@@ -5,9 +5,13 @@
 
 Part of [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills).
 
-**Write tighter papers grounded in your actual evidence.** Structure arguments, draft connected paragraphs, catch reviewer-level gaps early, and sync accepted edits across `.docx`, `.tex`, figures, and response letters—with zero setup files for single-paragraph edits or a one-command full manuscript check.
+**Write tighter papers grounded in your actual evidence—without risking invented citations or overwritten `.docx` formatting.**
 
-Use with **Codex**, **Claude Code**, **Antigravity**, **OpenCode**, **Hermes Agent**, and other Agent Skills clients (or upload `SKILL.md` to ChatGPT / Claude web chat). Available tools and integrations depend on the host.
+- **Evidence-locked by default:** separates confirmed results, cited mechanisms, and author-locked terms; never fabricates numbers or references.
+- **Built for real submission workflows:** one-command `.docx` / `.tex` / `.md` manuscript doctor (`manuscript_check.py`) + fail-closed Word Track Changes write-back.
+- **Start in 30 seconds on your tool:** zero setup files for single-paragraph edits; full four-pass review & cross-file sync for whole manuscripts.
+
+Use with **Claude Code**, **Codex**, **Cursor**, **Antigravity**, **OpenCode**, **Hermes Agent**, **OpenClaw (Clawdbot)**, **Meta Muse / Muse Code**, **Factory Droid**, and other **Agent Skills** clients—or upload `SKILL.md` to **ChatGPT / Claude.ai** web chat. Available tools and script execution depend on the host.
 
 [繁體中文](./README.zh-TW.md) | [简体中文](./README.zh-CN.md)
 
@@ -66,17 +70,15 @@ Checks scale to the task. A local grammar edit does not trigger every stage or r
 
 ## Install and quick start
 
-Try the **[3-minute interactive sandbox](./examples/quickstart/README.md)** first, or install directly:
+Try the **[3-minute interactive sandbox](./examples/quickstart/README.md)** first, or pick your AI tool below:
 
-- **Claude Code:**
-  ```bash
-  claude plugin marketplace add WenyuChiou/ai-research-skills
-  claude plugin install academic-writing-skills@ai-research-skills --scope user
-  ```
-  *(Update with `claude plugin update academic-writing-skills@ai-research-skills`.)*
-- **Antigravity:** clone into `~/.agents/skills/academic-writing-skills` and run `python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales` to expose single-level entries (`academic-writing-flat`, `paper-review`, locales, and `manuscript-delegate-pass`).
-- **Codex / OpenCode / Hermes Agent:** copy the chosen capability/language folder(s) under `skills/` (keeping `references/`, `scripts/`, and `assets/` together) into `.agents/skills/`, `.opencode/skills/`, or `~/.hermes/skills/`.
-- **Web ChatGPT / Claude.ai (no CLI needed):** upload `skills/academic-writing-skills/SKILL.md` (or `-zh-tw` / `-zh-cn`) together with your draft, outline, or reviewer comments.
+| AI Tool | Setup | Capabilities |
+|---|---|---|
+| **Claude Code** | `claude plugin marketplace add WenyuChiou/ai-research-skills`<br>`claude plugin install academic-writing-skills@ai-research-skills --scope user`<br>*(Update: `claude plugin update academic-writing-skills@ai-research-skills`)* | Full skills + scripts + `.docx` Track Changes |
+| **Antigravity / OpenClaw (Clawdbot) / Cursor / Muse Code** | Clone into `~/.agents/skills/academic-writing-skills`, then run:<br>`python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales`<br>*(OpenClaw also reads `~/.openclaw/skills/`)* | Full skills + scripts + `.docx` Track Changes |
+| **Factory Droid / Codex / OpenCode / Hermes Agent** | Copy chosen `skills/<name>` folder(s) (with `references/`, `scripts/`, `assets/`) into `~/.factory/skills/` (or `.factory/skills/`), `.agents/skills/`, `.opencode/skills/`, or `~/.hermes/skills/` | Full skills + scripts (if host shell is enabled) |
+| **ChatGPT / Claude.ai / Meta Muse App (No CLI)** | Upload or paste `skills/academic-writing-skills/SKILL.md` (or `-zh-tw` / `-zh-cn`) with your draft or reviewer comments | Rules & writing gates only (no local Python checks) |
+
 - **One-command manuscript check (`.docx` / `.tex` / `.md`):**
   ```bash
   python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft

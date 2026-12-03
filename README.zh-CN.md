@@ -5,9 +5,13 @@
 
 本项目是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
 
-**把论文写得更有说服力，且每个结论都锁定真实证据。** 从研究架构、逐段草稿、四轮审稿查漏到修回回复与 `.docx`／`.tex` 同步，一套搞定——单段修改零配置文件，整篇稿件可一键体检。
+**把论文写得更有说服力，且每个结论都锁定真实证据——同时保护您原本的数据与 Word 排版不被误改。**
 
-可搭配 **Codex**、**Claude Code**、**Antigravity**、**OpenCode**、**Hermes Agent** 及其他支持 Agent Skills 格式的 AI 工具使用（网页版 ChatGPT／Claude.ai 也可直接上传 `SKILL.md`）。可用工具与集成功能依 host 而定。
+- **证据锁定、绝不编造：** 严格区分实证结果、文献推论与作者锁定术语；绝不捏造引文或数值。
+- **为真实投稿流程打造：** 单一命令跑完整 `.docx`／`.tex`／`.md` 体检（`manuscript_check.py`）与失败即挡下的 Word 修订追踪回写。
+- **30 秒立即上手：** 单段修改零配置文件即可开始；全篇或修回阶段启用四轮审稿与跨档同步。
+
+可搭配 **Claude Code**、**Codex**、**Cursor**、**Antigravity**、**OpenCode**、**Hermes Agent**、**OpenClaw (Clawdbot)**、**Meta Muse / Muse Code**、**Factory Droid** 及其他支持 **Agent Skills** 标准的 AI 工具使用（网页版 **ChatGPT / Claude.ai** 也可直接上传 `SKILL.md`）。可用工具与脚本执行能力依 host 而定。
 
 [English](./README.md) | [繁體中文](./README.zh-TW.md) | 简体中文
 
@@ -64,18 +68,15 @@
 
 ## 安装与快速上手
 
-想先试跑再决定？直接打开 **[3 分钟体验示例](./examples/quickstart/README.md)**，或按您的环境安装：
+想先试跑再决定？直接打开 **[3 分钟体验示例](./examples/quickstart/README.md)**，或按您的 AI 工具选择安装方式：
 
-- **Claude Code：**
-  ```bash
-  claude plugin marketplace add WenyuChiou/ai-research-skills
-  claude plugin install academic-writing-skills@ai-research-skills --scope user
-  ```
-  *（更新命令：`claude plugin update academic-writing-skills@ai-research-skills`。）*
+| AI 工具 | 安装方式 | 支持能力 |
+|---|---|---|
+| **Claude Code** | `claude plugin marketplace add WenyuChiou/ai-research-skills`<br>`claude plugin install academic-writing-skills@ai-research-skills --scope user`<br>*（更新：`claude plugin update academic-writing-skills@ai-research-skills`）* | 完整技能＋Python 脚本＋`.docx` 修订追踪 |
+| **Antigravity / OpenClaw (Clawdbot) / Cursor / Muse Code** | clone 到 `~/.agents/skills/academic-writing-skills`，运行：<br>`python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales`<br>*（OpenClaw 亦扫描 `~/.openclaw/skills/`）* | 完整技能＋Python 脚本＋`.docx` 修订追踪 |
+| **Factory Droid / Codex / OpenCode / Hermes Agent** | 将 `skills/` 下选定的文件夹（连同 `references/`、`scripts/` 与 `assets/`）复制到 `~/.factory/skills/`（或 `.factory/skills/`）、`.agents/skills/`、`.opencode/skills/` 或 `~/.hermes/skills/` | 完整技能＋脚本（依 host 是否提供 shell 而定） |
+| **ChatGPT / Claude.ai / Meta Muse App（免装 CLI）** | 上传或粘贴 `skills/academic-writing-skills-zh-cn/SKILL.md`（或英文版）与草稿／审稿意见 | 纯规则引导与检查（不含本地 Python 脚本） |
 
-- **Antigravity：** 将本仓库 clone 到 `~/.agents/skills/academic-writing-skills`，运行 `python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales`，自动生成单层入口（`academic-writing-flat`、`paper-review`、多语言入口与 `manuscript-delegate-pass`）。
-- **Codex / OpenCode / Hermes Agent：** 将 `skills/` 下选定的文件夹（连同 `references/`、`scripts/` 与 `assets/`）复制到 `.agents/skills/`、`.opencode/skills/` 或 `~/.hermes/skills/`。
-- **网页版 ChatGPT / Claude.ai（免装 CLI）：** 直接把 `skills/academic-writing-skills-zh-cn/SKILL.md`（或英文版）连同草稿、大纲或审稿意见一起上传对话即可。
 - **一键整篇体检命令（`.docx` / `.tex` / `.md`）：**
   ```bash
   python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft
