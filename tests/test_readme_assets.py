@@ -18,7 +18,18 @@ def test_readme_names_agent_clients_without_a_testing_badge(name):
     text = (ROOT / name).read_text(encoding="utf-8")
     assert "actions/workflows/test.yml/badge.svg" not in text
     opening = text.split("## ", 1)[0]
-    for client in ("Codex", "Claude Code", "Antigravity", "OpenCode", "Hermes Agent", "Agent Skills"):
+    for client in (
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "OpenCode",
+        "Hermes Agent",
+        "Cursor",
+        "OpenClaw",
+        "Meta Muse",
+        "Factory Droid",
+        "Agent Skills",
+    ):
         assert client in opening, (name, client)
     assert "install_flat_host_shims.py" in text, name
     assert "depend on the host" in opening or "依 host 而定" in opening
