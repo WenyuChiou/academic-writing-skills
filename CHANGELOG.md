@@ -11,6 +11,17 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-02
+
+### Breaking Changes
+
+- **De-personalized Advisor-Strict Overlay (`skills/paper-review*/references/advisor-strict-overlay.md`):** renamed `ethan-style-overlay.md` to `advisor-strict-overlay.md` across EN / zh-TW / zh-CN, removed named-advisor references across `SKILL.md`, `review-checklist-and-cases.md`, `docs/USER_GUIDE*.md`, `evals/paper-review.json`, and `scripts/run_regression_tests.py` synthetic fixtures (`"Advisor Reviewer"`), while preserving the `MUST / SHOULD / QUERY / PREFERENCE` and draft-response protocol for any strict advisor or PI review workflow.
+
+### Changed
+
+- **Slimmer Core `SKILL.md` Across EN / zh-TW / zh-CN:** compressed `skills/academic-writing-skills*/SKILL.md` from ~288–301 lines to ~132–148 lines (~52% shorter) for faster prompt ingestion while retaining 100% of writing contracts, universal integrity gates, reference routes, script descriptions, and four-pass/retrospective protocols.
+- **Calibrated `manuscript_check.py` Blocking vs. Diagnostic Severity:** moved stylistic, cadence, and contextual prose hints (`PROSE002`, `PROSE004`–`PROSE010`, `PROSE012`–`PROSE015`, plus `PROSE019`–`PROSE022`) to `diagnostic_findings` (`PASS_WITH_DIAGNOSTICS`, exit `0`) so legitimate em-dashes (`PROSE007`) or rhetorical framing no longer block runs, while hard defects (`PROSE000`, `PROSE001`, `PROSE003`, `PROSE011`, `PROSE016`–`PROSE018`, `COMP*`, `DOCX001`–`DOCX005`, `STATE*`, `TRIAD*`, and consistency conflicts) remain blocking (`FINDINGS`, exit `1`).
+
 ## [1.9.0] - 2026-12-02
 
 ### Added

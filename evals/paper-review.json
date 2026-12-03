@@ -14,15 +14,15 @@
       "files": []
     },
     {
-      "id": "neutral_water_review_without_ethan_overlay",
+      "id": "neutral_water_review_without_advisor_overlay",
       "prompt": "A researcher asks for a review of a coupled flood-risk and household ABM paper but does not request a named reviewer style.",
-      "expected_output": "A general paper review using ai-llm-computational, water-cnhs-uncertainty, and flood-hydrodynamics-catastrophe as applicable, without loading Ethan-style preferences or project precedents.",
+      "expected_output": "A general paper review using ai-llm-computational, water-cnhs-uncertainty, and flood-hydrodynamics-catastrophe as applicable, without loading advisor-strict preferences or project precedents.",
       "files": []
     },
     {
-      "id": "explicit_ethan_style_composition",
-      "prompt": "Perform an Ethan-style R2 review of a water-resources ABM paper and compare it with the supplied R1 comments.",
-      "expected_output": "A review that composes the relevant neutral method and water modules with round-calibration and ethan-style-overlay, separates MUST/SHOULD/QUERY/PREFERENCE from severity, and reports evidence-backed cross-round status.",
+      "id": "explicit_advisor_strict_composition",
+      "prompt": "Perform an advisor-strict R2 internal review of a water-resources ABM paper and compare it with the supplied R1 advisor comments.",
+      "expected_output": "A review that composes the relevant neutral method and water modules with round-calibration and advisor-strict-overlay, separates MUST/SHOULD/QUERY/PREFERENCE from severity, and reports evidence-backed cross-round status.",
       "files": []
     },
     {

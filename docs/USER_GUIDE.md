@@ -125,7 +125,7 @@ Available coverage includes:
 - prior-comment and revision-round regression checks.
 
 A keyword or study-area mention alone does not activate a module. An
-Ethan-style or project-precedent overlay is used only when that context is
+advisor-strict or project-precedent overlay is used only when that context is
 explicitly requested or confirmed.
 
 ## Long-running projects

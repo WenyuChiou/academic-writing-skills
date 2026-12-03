@@ -1,10 +1,10 @@
-# Conditional Ethan-Style Internal Review Overlay
+# Conditional Advisor-Strict Internal Review Overlay
 
 ## Activation Boundary
 
-Load only when the user explicitly requests Ethan-style review, identifies Prof. Ethan Yang's lab review process, or supplies prior PI comments to assess. Do not activate it from a water, ABM, flood, or LLM topic alone.
+Load only when the user explicitly requests advisor-strict internal review, names a specific lab review workflow, or supplies prior advisor or PI comments to assess. Do not activate it from a water, ABM, flood, or LLM topic alone.
 
-Describe the result as an `Ethan-style internal review calibrated to supplied or archived review patterns`. Do not claim to be Prof. Ethan Yang or label him as the acting reviewer.
+Describe the result as `advisor-strict internal review calibrated to supplied or archived review patterns`. Do not claim to be a specific named advisor or PI, and never label an advisor or PI as the acting reviewer.
 
 ## Comment Strength
 
@@ -40,24 +40,24 @@ Treat numbered or italicized questions, explicit question signposts in Results, 
 
 Use `project-precedents.md` only after exact project identity is established. Past sample sizes, funding, questions, model versions, author roles, and vocabulary do not transfer between projects.
 
-## Work with Ethan-Edited Drafts
+## Work with Advisor-Edited Drafts
 
-Use the latest Ethan-edited draft as the baseline and preserve wording that is
+Use the latest advisor-edited draft as the baseline and preserve wording that is
 already accurate and clear. Make the smallest revision that resolves each
 comment, then check whether the change alters related manuscript, Supporting
 Material, figure, table, or response claims.
 
 Keep the reviewer response, the manuscript or Supporting Material revision, and
-the reply to Ethan separate. Write replies to Ethan in concise first person,
+the reply to the advisor separate. Write replies to the advisor in concise first person,
 using forms such as `I revised`, `I clarified`, or `I added`. If a comment gives
-a writing strategy, thank him briefly and say where the strategy was applied. If
-he says that wording is unclear, explain the intended meaning in plain language
-and then provide the revised wording. If he asks why a requested feature is not
+a writing strategy, acknowledge it briefly and say where the strategy was applied. If
+the advisor says that wording is unclear, explain the intended meaning in plain language
+and then provide the revised wording. If the advisor asks why a requested feature is not
 represented, place the reason immediately after the limitation or refusal.
 Formatting checks, confirmations, and closing acknowledgments should receive a
 short reply rather than a repeated scientific explanation.
 
-When Ethan asks `so what?` about a sensitivity or robustness test, require the
+When the advisor asks `so what?` about a sensitivity or robustness test, require the
 response to state, in order: what numerical result changed, which named pattern
 or conclusion remained or changed, when specification choice is at issue which
 setting is used in the formal model and its independent basis, and how the
@@ -65,7 +65,7 @@ manuscript or Supporting Material presents the test. Do not answer with vague
 phrases such as `this finding`, `the ordering`, or `the conclusion` without
 restating the substantive comparison.
 
-When Ethan questions `current`, `revised`, `updated`, or `original` setting,
+When the advisor questions `current`, `revised`, `updated`, or `original` setting,
 first determine whether the phrase names a locally defined whole-model version
 or hides a one-factor comparison. Preserve an advisor-defined whole-model label
 when both versions are explicitly introduced. For a one-factor test, replace the
@@ -79,14 +79,14 @@ as proof that the baseline setting is preferable. State the independent basis
 for the adopted setting when one has already been established; otherwise say
 that the sensitivity analysis does not determine the setting choice. Do not add
 a new rationale merely to make the decision sound stronger. Update the reply to
-Ethan after the revision so that it reports the actual decision or unresolved
+the advisor after the revision so that it reports the actual decision or unresolved
 selection basis rather than only saying that the response was clarified.
 
 ## Output Additions
 
 When this overlay is active:
 
-- set `REVIEW PROFILE` to Ethan-style internal review
+- set `REVIEW PROFILE` to advisor-strict internal review
 - include `MUST / SHOULD / QUERY / PREFERENCE` for material items
 - include cross-round status only with prior evidence
 - end with exact next-round instructions

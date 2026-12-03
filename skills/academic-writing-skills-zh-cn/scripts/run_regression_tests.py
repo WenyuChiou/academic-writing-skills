@@ -67,7 +67,7 @@ def make_comment_docx(path: Path, parent_id: str = "A0000001") -> None:
         archive.writestr(
             "word/comments.xml",
             f'<w:comments xmlns:w="{W}" xmlns:w14="{W14}">'
-            '<w:comment w:id="0" w:author="Ethan Yang"><w:p w14:paraId="A0000001"><w:r><w:t>Revise.</w:t></w:r></w:p></w:comment>'
+            '<w:comment w:id="0" w:author="Advisor Reviewer"><w:p w14:paraId="A0000001"><w:r><w:t>Revise.</w:t></w:r></w:p></w:comment>'
             '<w:comment w:id="1" w:author="Wenyu Chiou"><w:p w14:paraId="B0000001"><w:r><w:t>Revised.</w:t></w:r></w:p></w:comment>'
             '</w:comments>',
         )
@@ -384,7 +384,7 @@ def main() -> int:
         make_comment_docx(comment_docx)
         comment_report = inspect(comment_docx)
         require(comment_report["revision_authors"] == {"Wenyu Chiou": 1}, "revision author not detected")
-        require(comment_report["comment_authors"] == {"Ethan Yang": 1, "Wenyu Chiou": 1}, "comment authors not detected")
+        require(comment_report["comment_authors"] == {"Advisor Reviewer": 1, "Wenyu Chiou": 1}, "comment authors not detected")
         require(comment_report["reply_authors"] == {"Wenyu Chiou": 1}, "reply author not detected")
         require(not comment_report["orphan_parent_para_ids"], "valid parent link marked orphan")
         tests.append("OOXML author and reply linkage")
