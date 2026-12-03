@@ -66,6 +66,7 @@ def run_manuscript_check(
     *,
     stage: str = "draft",
     state_path: Path | None = None,
+    project_root: Path | None = None,
     companions: list[Path] | None = None,
     response_path: Path | None = None,
     tracked_path: Path | None = None,
@@ -118,6 +119,17 @@ def run_manuscript_check(
                 "diagnostic_findings": [],
             }
 
+    if project_root is not None and not project_root.expanduser().resolve().is_dir():
+        return {
+            "status": "ERROR",
+            "manuscript": str(ms_path),
+            "stage": stage,
+            "error": f"--project-root directory not found: {project_root}",
+            "checks_run": [],
+            "blocking_findings": [],
+            "diagnostic_findings": [],
+        }
+
     checks_run: list[str] = []
     blocking: list[dict[str, Any]] = []
     diagnostics: list[dict[str, Any]] = []
@@ -126,6 +138,7 @@ def run_manuscript_check(
 
     if state_path is not None:
         resolved_state = state_path.expanduser().resolve()
+        effective_root = project_root.expanduser().resolve() if project_root is not None else resolved_state.parent
         try:
             state_obj = load_state(resolved_state)
         except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -139,13 +152,13 @@ def run_manuscript_check(
                 "diagnostic_findings": [],
             }
         checks_run.extend(["state", "consistency"])
-        state_findings = audit_state_records(state_obj, resolved_state.parent)
+        state_findings = audit_state_records(state_obj, effective_root)
         for sf in state_findings:
             if sf.get("blocker"):
                 blocking.append(sf)
             else:
                 diagnostics.append(sf)
-        _append_findings(audit_state_consistency(state_obj, resolved_state.parent), blocking, diagnostics)
+        _append_findings(audit_state_consistency(state_obj, effective_root), blocking, diagnostics)
 
     suffix = ms_path.suffix.lower()
     artifact_label = ms_path.name
@@ -381,6 +394,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("manuscript", type=Path, help="Path to .docx, .tex, .md, or .txt manuscript")
     parser.add_argument("--stage", choices=("draft", "revision", "submission"), default="draft")
     parser.add_argument("--state", type=Path, default=None, help="Optional manuscript_state.json")
+    parser.add_argument(
+        "--project-root",
+        type=Path,
+        default=None,
+        help="Optional project root for resolving relative artifact paths in --state (defaults to state directory)",
+    )
     parser.add_argument("--companion", type=Path, nargs="*", default=[], help="Optional companion CSV/SM/caption files")
     parser.add_argument("--response", type=Path, default=None, help="Optional response-to-reviewers .docx/.md")
     parser.add_argument("--tracked", type=Path, default=None, help="Optional track-changes .docx for triad checks")
@@ -394,6 +413,7 @@ def main(argv: list[str] | None = None) -> int:
         args.manuscript,
         stage=args.stage,
         state_path=args.state,
+        project_root=args.project_root,
         companions=args.companion,
         response_path=args.response,
         tracked_path=args.tracked,

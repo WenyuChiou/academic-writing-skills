@@ -313,11 +313,12 @@ def test_public_neutrality_quickstart_and_readme_faq():
     assert any(f["code"] == "PROSE018" for f in qs_report["blocking_findings"])
     assert any(f["code"] == "PROSE012" for f in qs_report["diagnostic_findings"])
 
+    plugin_ver = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
     for readme_name in ("README.md", "README.zh-TW.md", "README.zh-CN.md"):
         content = (ROOT / readme_name).read_text(encoding="utf-8")
         assert "Turnitin" in content, readme_name
         assert "manuscript_check.py" in content, readme_name
-        assert "v2.0.0" in content, readme_name
+        assert f"v{plugin_ver}" in content, readme_name
 
 
 def test_v200_slim_skill_severity_calibration_and_neutral_overlay(tmp_path: Path):
@@ -355,3 +356,60 @@ def test_v200_slim_skill_severity_calibration_and_neutral_overlay(tmp_path: Path
                 assert "ethan" not in path.read_text(encoding="utf-8").lower(), path
     for readme_name in ("README.md", "README.zh-TW.md", "README.zh-CN.md"):
         assert "ethan" not in (ROOT / readme_name).read_text(encoding="utf-8").lower(), readme_name
+
+
+def test_manuscript_check_project_root_resolves_nested_state_artifacts(tmp_path: Path):
+    ms_path = _make_docx(
+        tmp_path / "study.docx",
+        "<w:p><w:r><w:t>Peak surge dropped by 12.5% across 12 gauges.</w:t></w:r></w:p>",
+    )
+    state_dir = tmp_path / ".research" / "projects" / "p1"
+    state_dir.mkdir(parents=True)
+    state_path = state_dir / "manuscript_state.json"
+    state_obj = {
+        "schema_version": "1.1",
+        "project": {"id": "p1", "title": "Nested State Demo", "archetype": "empirical"},
+        "artifacts": [
+            {"id": "art-ms", "path": "study.docx", "role": "main_manuscript", "status": "ACTIVE", "required_for_release": True}
+        ],
+        "authority_sources": [],
+        "contract": {"gap": "Gap", "task": "Task", "outcomes": ["Peak surge"], "questions": [{"id": "q1", "text": "Q1", "lock": "SEMANTIC"}], "contribution": "Contrib", "nonclaims": []},
+        "alignment": [{"question_id": "q1", "method": "hydro", "evidence": "study.docx", "result": "12.5%", "interpretation": "drop", "limitation": "sample", "contribution": "c1", "status": "DRAFT"}],
+        "sections": [],
+        "issues": [],
+        "review_rounds": [],
+        "release": {"status": "WORKING", "candidate_artifact_ids": ["art-ms"]},
+    }
+    state_path.write_text(json.dumps(state_obj, indent=2), encoding="utf-8")
+
+    # Without --project-root, state directory lookup fails on nested study.docx
+    nested_default = run_manuscript_check(ms_path, stage="draft", state_path=state_path)
+    assert nested_default["status"] == "FINDINGS"
+    assert any(f["code"] in {"FILE002", "TEXT000"} for f in nested_default["blocking_findings"])
+
+    # With --project-root, relative artifact resolves against tmp_path cleanly
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPTS_DIR / "manuscript_check.py"),
+            str(ms_path),
+            "--stage",
+            "draft",
+            "--state",
+            str(state_path),
+            "--project-root",
+            str(tmp_path),
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    report = json.loads(proc.stdout)
+    assert report["status"] in {"PASS", "PASS_WITH_DIAGNOSTICS"}
+    assert not any(f["code"] in {"FILE002", "TEXT000"} for f in report["blocking_findings"])
+
+    # Nonexistent --project-root returns structured ERROR
+    err_report = run_manuscript_check(ms_path, state_path=state_path, project_root=tmp_path / "missing-dir")
+    assert err_report["status"] == "ERROR"

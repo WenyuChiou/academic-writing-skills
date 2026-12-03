@@ -11,6 +11,12 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-03
+
+### Fixed
+
+- **Workspace `--project-root` Support in `manuscript_check.py`:** added optional `--project-root` (defaulting to the `--state` directory when omitted) and passed it to `audit_manuscript_state` and `audit_text_consistency`, resolving `FILE002` and `TEXT000` false missing-file errors when `manuscript_state.json` lives under `.research/projects/<id>/` rather than the workspace root.
+
 ## [2.0.0] - 2026-12-02
 
 ### Breaking Changes
