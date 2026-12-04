@@ -11,6 +11,13 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-04
+
+### Changed
+
+- **User-First READMEs & Personal/Cloud Agent Setup (PR #62):** added 5-second researcher value bullets above the fold and a 4-row AI-tool setup table across `README.md`, `README.zh-TW.md`, and `README.zh-CN.md` covering **Claude Code**, **Codex**, **Cursor**, **Antigravity**, **OpenCode**, **Hermes Agent**, **OpenClaw (Clawdbot)**, **Meta Muse / Muse Code**, **Factory Droid**, and rules-only **ChatGPT / Claude.ai / Meta Muse App** web chat, guarded by `tests/test_readme_assets.py`.
+- **Envelope Tool Version Sync:** aligned `TOOL_VERSION` to `2.0.2` in `skills/academic-writing-skills*/scripts/build_context_envelope.py` alongside `plugin.json`, `adapter.json`, and `docs/workspace-adapter.md`.
+
 ## [2.0.1] - 2026-12-03
 
 ### Fixed

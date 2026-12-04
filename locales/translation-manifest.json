@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "source_revision": "49aeda92aa22862b6f350c2acf9840911b8342f5",
+  "source_revision": "ec6bacb2e7ac199f0e9d207fa21e96be940ce48c",
   "locales": [
     "zh-TW",
     "zh-CN"
   ],
-  "review_state": "v2.0.0 slim core SKILL.md, calibrated manuscript_check.py severity, and de-personalized advisor-strict-overlay.md synced across EN, zh-TW, and zh-CN",
+  "review_state": "v2.0.2 user-first READMEs (personal/cloud agents), v2.0.1 manuscript_check --project-root, slimmed SKILL.md, calibrated severity, and neutral advisor-strict-overlay.md synced across EN, zh-TW, and zh-CN",
   "method": "Antigravity draft; parent located repairs; OpenCC tw2s with bounded locale glossary; not semantic approval",
   "translations": [
     {
@@ -465,5 +465,5 @@
     "receipt_sha256": "997d6c1c18b4c75099e5ab4bb249eb9b3e59a72fe64704b757fd367b83712c0a",
     "limit": "Source-unit comparison plus targeted current-field confirmation, not a fresh whole64-file reread or scientific verification of original guidance."
   },
-  "source_version": "2.0.0"
+  "source_version": "2.0.2"
 }

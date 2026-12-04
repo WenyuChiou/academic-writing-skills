@@ -24,7 +24,7 @@ from typing import Any
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
-TOOL_VERSION = "2.0.0"
+TOOL_VERSION = "2.0.2"
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
