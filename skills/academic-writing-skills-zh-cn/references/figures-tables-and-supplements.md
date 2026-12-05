@@ -181,8 +181,8 @@ SM 应与「方法」及「结果」同步撰写发展。将核心方法逻辑�
 
 除非有效的[期刊规范档](overlay-contract.md)另有明确要求，否则默认套用下列规范：
 
-1. **图内零标题、零副标题：** 将图表名称与结论重点留给正文下方的图注，让绘图区保留给数据呈现。
-2. **小写括号子图标签：** 统一使用粗体 `(a)`、`(b)`、`(c)`，置于各子图外框左上角之外。
+1. **图内零标题、零副标题与图内 `Note:`：** 绘图档内不放主标题（如 `Model ...`）与说明性 `Note:` 文字，将标题、数据说明与结论重点留给正文图注与主文，让绘图区保留给数据呈现。
+2. **直接标示 `A`、`B`、`C` 并附上组别／子图标签：** 于各子图外框左上角之外统一放置粗体 `A`、`B`、`C`（仅当期刊规范明订时改用 `(a)`、`(b)`、`(c)`），避免使用泛用的 `Panel A`／`Panel B` 字样；当子图比较不同区域、组别或指标时，紧邻字母附上精简组别标签（例如：**A** 北区／**B** 南区，或 **A** 各波轨迹／**B** 波间变化）。
 3. **大字号与宽松排版：** 依印刷阅读尺寸放大字号（双栏宽度时坐标轴标签约 `14–16 pt`、刻度与图例约 `13–15 pt`），并拉宽子图间距（`wspace >= 0.35`），避免画面拥挤。
 4. **图例一律置于坐标轴外：** 多子图共用单一图例置于图上方或下方（`frameon=False`），绝不放入绘图框内遮挡柱状、曲线或误差棒。
 5. **图内不放柱顶／点旁数值文字与悬浮阈值注字：** 精确数值改由三线表或图注呈现。评估阈值改以虚线搭配**坐标轴专属阈值刻度**（并删除紧邻会撞在一起的刻度，例如保留 `0.08` 时移除 `0.10`），同时于坐标轴标签括号标明，例如 `RMSEA (threshold <= 0.08)`（对应简中为 RMSEA（阈值 ≤ 0.08））。
@@ -191,7 +191,7 @@ SM 应与「方法」及「结果」同步撰写发展。将核心方法逻辑�
 
 ### 默认科学三线表标准
 
-默认采用顶线 `1 pt`、表头底线 `0.5 pt` 与底线 `1 pt` 之三线表且**不使用竖线**；跨页时于 Word 启用重复标题行 `tblHeader=1`，避免表格最后单行落单或页底只起头一行，并于表注明确写出样本分母 `N`、区间定义与新旧题项范围差异。
+默认采用顶线 `1 pt`、表头底线 `0.5 pt` 与底线 `1 pt` 之三线表且**不使用竖线**；跨页时于 Word 启用重复标题行 `tblHeader=1`，避免表格最后单行落单或页底只起头一行；**表注默认保持精简、仅列必要数据信息**（例如样本数 `N`、数据来源、单位、`95% CI` 括号说明或表头尚未标明的范围标记），研究发现、量表差异与指标解读请直接写在**正文**，避免在表格下方堆叠冗长说明句。
 
 ```python
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.6))
@@ -207,9 +207,9 @@ fig.legend(loc="upper center", bbox_to_anchor=(0.5, 0.99), ncol=3, frameon=False
 
 依作者选定的投稿格式洁净产出正文、表格与图表，且不得变动科学含义：
 
-- **LaTeX（`.tex` 与 `.bib`）：** 将量化数据图导出为矢量 `.pdf` 并附 `300 DPI` `.png` 预览图，通过 `\includegraphics` 嵌入且将标题置于 `\caption` 与 `\label`；使用 `booktabs` 与 `threeparttable` 制作三线表（`\toprule`、`\midrule`、`\bottomrule`，禁止竖线 `|` 或 `\vline` 边框，并以 `tablenotes` 载明 `N`、`95% CI` 与题项定义范围）；用 `-\$40\text{K}` 与 `\leq` 规范书写负金额与阈值不等式；双向核对 `\cite` 与 `.bib` 键值；中文 LaTeX 稿件建议使用 `xelatex` 或 `lualatex` 搭配 `ctex`。
+- **LaTeX（`.tex` 与 `.bib`）：** 将量化数据图导出为矢量 `.pdf` 并附 `300 DPI` `.png` 预览图，通过 `\includegraphics` 嵌入且将标题置于 `\caption` 与 `\label`；使用 `booktabs` 与 `threeparttable` 制作三线表（`\toprule`、`\midrule`、`\bottomrule`，禁止竖线 `|` 或 `\vline` 边框，`tablenotes` 默认精简列出 `N`、`95% CI` 等数据信息，延伸诠释留于正文）；用 `-\$40\text{K}` 与 `\leq` 规范书写负金额与阈值不等式；双向核对 `\cite` 与 `.bib` 键值；中文 LaTeX 稿件建议使用 `xelatex` 或 `lualatex` 搭配 `ctex`。
 - **Word（`.docx`）：** 采用 Word 原生样式与 OMML 公式，插入高分辨率图档（`300–600 DPI` `.png` 或 `.svg`）并配合 Word 题注（避免图内嵌标题）；通过 OOXML / `python-docx` 或 Node `docx` 包设置三线表（顶线与底线 `1 pt`、表头底线 `0.5 pt`、`insideV=none`、跨页重复表头 `w:tblHeader` 与防孤立行 `w:keepNext`），并在打印布局下核查审定文本与分页。
-- **Markdown（`.md`）：** 保持管道表格与来源数值一致，在表格正下方附上明确的 `Note.` 说明，并在传入 Pandoc 或 Quarto 转换前确认 `-$40K` 与区间空格（`0.068 [0.061, 0.075]`）格式无误。
+- **Markdown（`.md`）：** 保持管道表格与来源数值一致，仅在需要补充数据信息时于表格下方附简短一行 `Note.`（详细解读写回正文），并在传入 Pandoc 或 Quarto 转换前确认 `-$40K` 与区间空格（`0.068 [0.061, 0.075]`）格式无误。
 
 ```latex
 \begin{table}[htbp]
@@ -227,7 +227,7 @@ fig.legend(loc="upper center", bbox_to_anchor=(0.5, 0.99), ncol=3, frameon=False
     \end{tabular}
     \begin{tablenotes}[flushleft]
       \small
-      \item Note. Synthetic illustration ($N = 1,200$). RMSEA threshold $\leq 0.08$.
+      \item Note. Synthetic dataset ($N = 1,200$; 3 runs); brackets show 95\% CI.
     \end{tablenotes}
   \end{threeparttable}
 \end{table}

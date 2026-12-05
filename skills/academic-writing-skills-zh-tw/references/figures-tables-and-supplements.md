@@ -181,8 +181,8 @@ SM 應與「方法」及「結果」同步撰寫發展。將核心方法邏輯�
 
 除非有效的[期刊規範檔](overlay-contract.md)另有明確要求，否則預設套用下列規範：
 
-1. **圖內零標題、零副標題：** 將圖表名稱與結論重點留給正文下方的圖說，讓繪圖區保留給數據呈現。
-2. **小寫括號子圖標籤：** 統一使用粗體 `(a)`、`(b)`、`(c)`，置於各子圖外框左上角之外。
+1. **圖內零標題、零副標題與圖內 `Note:`：** 繪圖檔內不放主標題（如 `Model ...`）與說明性 `Note:` 文字，將標題、資料說明與結論重點留給正文圖說與主文，讓繪圖區保留給數據呈現。
+2. **直接標示 `A`、`B`、`C` 並附上組別／子圖標籤：** 於各子圖外框左上角之外統一放置粗體 `A`、`B`、`C`（僅當期刊規範明訂時改用 `(a)`、`(b)`、`(c)`），避免使用泛用的 `Panel A`／`Panel B` 字樣；當子圖比較不同區域、組別或指標時，緊鄰字母附上精簡組別標籤（例如：**A** 北區／**B** 南區，或 **A** 各波軌跡／**B** 波間變化）。
 3. **大字級與寬鬆排版：** 依印刷閱讀尺寸放大字級（雙欄寬度時座標軸標籤約 `14–16 pt`、刻度與圖例約 `13–15 pt`），並拉寬子圖間距（`wspace >= 0.35`），避免畫面擁擠。
 4. **圖例一律置於座標軸外：** 多子圖共用單一圖例置於圖上方或下方（`frameon=False`），絕不放入繪圖框內遮擋柱狀、曲線或誤差棒。
 5. **圖內不放柱頂／點旁數值文字與懸浮門檻註字：** 精確數值改由三線表或圖說呈現。評估門檻改以虛線搭配**座標軸專屬門檻刻度**（並刪除緊鄰會撞在一起的刻度，例如保留 `0.08` 時移除 `0.10`），同時於座標軸標籤括號標明，例如 `RMSEA (threshold <= 0.08)`（對應繁中為 RMSEA（門檻值 ≤ 0.08））。
@@ -191,7 +191,7 @@ SM 應與「方法」及「結果」同步撰寫發展。將核心方法邏輯�
 
 ### 預設科學三線表標準
 
-預設採用頂線 `1 pt`、欄頭底線 `0.5 pt` 與底線 `1 pt` 之三線表且**不使用垂直格線**；跨頁時於 Word 啟用重複標題列 `tblHeader=1`，避免表格最後單列落單或頁底只起頭一列，並於表註明確寫出樣本分母 `N`、區間定義與新舊題項範圍差異。
+預設採用頂線 `1 pt`、欄頭底線 `0.5 pt` 與底線 `1 pt` 之三線表且**不使用垂直格線**；跨頁時於 Word 啟用重複標題列 `tblHeader=1`，避免表格最後單列落單或頁底只起頭一列；**表註預設保持精簡、僅列必要資料資訊**（例如樣本數 `N`、資料來源、單位、`95% CI` 括號說明或欄頭尚未標明的範圍標記），研究發現、量表差異與指標解讀請直接寫在**正文**，避免在表格下方堆疊冗長說明句。
 
 ```python
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.6))
@@ -207,9 +207,9 @@ fig.legend(loc="upper center", bbox_to_anchor=(0.5, 0.99), ncol=3, frameon=False
 
 依作者選定的投稿格式潔淨產出正文、表格與圖表，且不得更動科學意義：
 
-- **LaTeX（`.tex` 與 `.bib`）：** 將量化數據圖匯出為向量 `.pdf` 並附 `300 DPI` `.png` 預覽圖，以 `\includegraphics` 嵌入且將標題留於 `\caption` 與 `\label`；使用 `booktabs` 與 `threeparttable` 製作三線表（`\toprule`、`\midrule`、`\bottomrule`，禁止垂直 `|` 或 `\vline` 框線，並以 `tablenotes` 載明 `N`、`95% CI` 與題項定義範圍）；以 `-\$40\text{K}` 與 `\leq` 正確書寫負金額與門檻不等式；雙向核對 `\cite` 與 `.bib` 鍵值；中文 LaTeX 稿件建議使用 `xelatex` 或 `lualatex` 搭配 `ctex`。
+- **LaTeX（`.tex` 與 `.bib`）：** 將量化數據圖匯出為向量 `.pdf` 並附 `300 DPI` `.png` 預覽圖，以 `\includegraphics` 嵌入且將標題留於 `\caption` 與 `\label`；使用 `booktabs` 與 `threeparttable` 製作三線表（`\toprule`、`\midrule`、`\bottomrule`，禁止垂直 `|` 或 `\vline` 框線，`tablenotes` 預設精簡列出 `N`、`95% CI` 等資料資訊，延伸詮釋留於正文）；以 `-\$40\text{K}` 與 `\leq` 正確書寫負金額與門檻不等式；雙向核對 `\cite` 與 `.bib` 鍵值；中文 LaTeX 稿件建議使用 `xelatex` 或 `lualatex` 搭配 `ctex`。
 - **Word（`.docx`）：** 採用 Word 原生樣式與 OMML 方程式，插入高解析度圖檔（`300–600 DPI` `.png` 或 `.svg`）並搭配 Word 圖說（避免圖內嵌標題）；透過 OOXML / `python-docx` 或 Node `docx` 套件設定三線表（頂線與底線 `1 pt`、欄頭底線 `0.5 pt`、`insideV=none`、跨頁重複表頭 `w:tblHeader` 與防孤兒列 `w:keepNext`），並於列印版面確認核定文字與分頁。
-- **Markdown（`.md`）：** 保持管線表格與來源數據一致，在表格正下方附上明確的 `Note.` 說明，並在匯入 Pandoc 或 Quarto 轉換前確保 `-$40K` 與區間空白（`0.068 [0.061, 0.075]`）格式無誤。
+- **Markdown（`.md`）：** 保持管線表格與來源數據一致，僅在需要補充資料資訊時於表格下方附簡短一行 `Note.`（詳細解讀寫回正文），並在匯入 Pandoc 或 Quarto 轉換前確保 `-$40K` 與區間空白（`0.068 [0.061, 0.075]`）格式無誤。
 
 ```latex
 \begin{table}[htbp]
@@ -227,7 +227,7 @@ fig.legend(loc="upper center", bbox_to_anchor=(0.5, 0.99), ncol=3, frameon=False
     \end{tabular}
     \begin{tablenotes}[flushleft]
       \small
-      \item Note. Synthetic illustration ($N = 1,200$). RMSEA threshold $\leq 0.08$.
+      \item Note. Synthetic dataset ($N = 1,200$; 3 runs); brackets show 95\% CI.
     \end{tablenotes}
   \end{threeparttable}
 \end{table}

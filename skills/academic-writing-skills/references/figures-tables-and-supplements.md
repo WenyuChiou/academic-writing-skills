@@ -165,8 +165,8 @@ Do **not** draw conceptual frameworks, system architectures, or workflow flowcha
 
 Unless an active [venue profile](overlay-contract.md) requires otherwise:
 
-1. **Zero baked-in titles or subtitles inside the figure image:** place the title and interpretive takeaway in the manuscript caption so the plotted canvas maximizes data legibility.
-2. **Lowercase parenthesized panel labels:** place bold `(a)`, `(b)`, `(c)` consistently above-left outside each plotting frame.
+1. **Zero baked-in titles or subtitles inside the figure image (and zero in-figure `Note:` lines):** omit main figure titles (e.g., `Model ...`) and explanatory `Note:` text from the plotted image so the canvas maximizes data legibility; place titles, data notes, and interpretive takeaways in the manuscript caption and main text.
+2. **Direct `A`, `B`, `C` panel tags with concise group or facet labels:** place bold `A`, `B`, `C` (or `(a)`, `(b)`, `(c)` when required by the active venue style) consistently above-left outside each plotting frame—never generic `Panel A` / `Panel B` headers—and pair each tag with a concise group, region, or outcome label (e.g., **A** North District / **B** South District or **A** Adoption Trajectory / **B** Wave-to-Wave Change) whenever panels contrast distinct groups, regions, or outcomes.
 3. **Generous typography and spacious composition:** size labels for print readability (`14–16 pt` axis labels, `13–15 pt` tick/legend text at standard two-panel figure width) with wide inter-panel gaps (`wspace >= 0.35`) rather than cramped panels.
 4. **External non-overlapping legends:** place shared multi-panel legends outside the axes (centered above or below with `frameon=False`), never inside the plotting box covering bars, curves, or error bars.
 5. **No value labels printed on bars/points and no floating threshold text inside axes:** keep exact numbers in companion three-line tables or captions. Represent evaluation cutoffs with a dashed reference line, a **dedicated cutoff tick** on the axis (omitting colliding neighbor ticks such as `0.10` beside `0.08`), and an axis-label parenthetical such as `RMSEA (threshold <= 0.08)`.
@@ -175,7 +175,7 @@ Unless an active [venue profile](overlay-contract.md) requires otherwise:
 
 ### Default Three-Line Data Table Standard
 
-Use horizontal top rule (`1 pt`), header-bottom rule (`0.5 pt`), and bottom rule (`1 pt`) with **no vertical rules**, enable `tblHeader=1` on continuation pages, prevent single-row orphan table starts at page bottoms, align decimal columns, and state exact `N`/denominators, uncertainty definitions, and any legacy-versus-primary construct scope explicitly in the table note.
+Use horizontal top rule (`1 pt`), header-bottom rule (`0.5 pt`), and bottom rule (`1 pt`) with **no vertical rules**, enable `tblHeader=1` on continuation pages, prevent single-row orphan table starts at page bottoms, align decimal columns, keep table notes concise by default—stating only essential data metadata (`N`, data source, units, `95% CI` / abbreviation key, or brief scope marker not already clear from headers)—and explain patterns, construct contrasts, and metric interpretations in the **main text** rather than writing verbose multi-sentence prose in a table note.
 
 ```python
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.6))
@@ -191,9 +191,9 @@ fig.legend(loc="upper center", bbox_to_anchor=(0.5, 0.99), ncol=3, frameon=False
 
 Deliver manuscript text, tables, and displays cleanly in whichever submission format the author selects without changing scientific meaning:
 
-- **LaTeX (`.tex` and `.bib`):** Export quantitative figures as vector `.pdf` alongside `300 DPI` `.png` previews, embed via `\includegraphics` with caption-only titles (`\caption` and `\label`), format three-line tables with `booktabs` and `threeparttable` (`\toprule`, `\midrule`, `\bottomrule`, zero vertical `|` or `\vline` borders, and `tablenotes` specifying `N`, `95% CI`, and scale scope), format negative currency and threshold inequalities with `-\$40\text{K}` and `\leq`, reconcile `\cite` keys against `.bib` entries in both directions, and use `xelatex` or `lualatex` with `ctex` for Chinese LaTeX manuscripts.
+- **LaTeX (`.tex` and `.bib`):** Export quantitative figures as vector `.pdf` alongside `300 DPI` `.png` previews, embed via `\includegraphics` with caption-only titles (`\caption` and `\label`), format three-line tables with `booktabs` and `threeparttable` (`\toprule`, `\midrule`, `\bottomrule`, zero vertical `|` or `\vline` borders, and concise `tablenotes` for essential data metadata such as `N` and `95% CI` while keeping analytical discussion in the main text), format negative currency and threshold inequalities with `-\$40\text{K}` and `\leq`, reconcile `\cite` keys against `.bib` entries in both directions, and use `xelatex` or `lualatex` with `ctex` for Chinese LaTeX manuscripts.
 - **Word (`.docx`):** Use native Word paragraph styles and OMML equations, insert high-resolution figures (`300–600 DPI` `.png` or `.svg`) paired with native Word captions instead of baked-in titles, construct three-line OOXML / `python-docx` or Node `docx` tables (`1 pt` top and bottom rules, `0.5 pt` header-bottom rule, `insideV=none`, `w:tblHeader` repeated headers on continuation pages, and `w:keepNext` to prevent orphan rows), and inspect accepted text plus Print Layout pagination.
-- **Markdown (`.md`):** Keep pipe tables aligned with verified source numbers, place an explicit `Note.` paragraph directly beneath each table, and preserve `-$40K` and bracket spacing (`0.068 [0.061, 0.075]`) prior to Pandoc or Quarto conversion.
+- **Markdown (`.md`):** Keep pipe tables aligned with verified source numbers, attach only a brief `Note.` line beneath a table when essential data metadata are not already in the header/caption (leaving prose interpretation in the main text), and preserve `-$40K` and bracket spacing (`0.068 [0.061, 0.075]`) prior to Pandoc or Quarto conversion.
 
 ```latex
 \begin{table}[htbp]
@@ -211,7 +211,7 @@ Deliver manuscript text, tables, and displays cleanly in whichever submission fo
     \end{tabular}
     \begin{tablenotes}[flushleft]
       \small
-      \item Note. Synthetic illustration ($N = 1,200$). RMSEA threshold $\leq 0.08$.
+      \item Note. Synthetic dataset ($N = 1,200$; 3 runs); brackets show 95\% CI.
     \end{tablenotes}
   \end{threeparttable}
 \end{table}

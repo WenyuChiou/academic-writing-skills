@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "source_revision": "ec6bacb2e7ac199f0e9d207fa21e96be940ce48c",
+  "source_revision": "204997872a3439b62e1de26a8f16a4889ef5851f",
   "locales": [
     "zh-TW",
     "zh-CN"
   ],
-  "review_state": "v2.0.2 user-first READMEs (personal/cloud agents), v2.0.1 manuscript_check --project-root, slimmed SKILL.md, calibrated severity, and neutral advisor-strict-overlay.md synced across EN, zh-TW, and zh-CN",
+  "review_state": "v2.0.3 display standards (A/B + group panel labels, no baked figure titles/notes, concise data-only default table notes) synced across EN, zh-TW, and zh-CN",
   "method": "Antigravity draft; parent located repairs; OpenCC tw2s with bounded locale glossary; not semantic approval",
   "translations": [
     {
@@ -61,8 +61,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/figures-tables-and-supplements.md",
       "target": "skills/academic-writing-skills-zh-tw/references/figures-tables-and-supplements.md",
-      "source_sha256": "571f7374a7da145b3a1bbd2929b8e98c5848848d49e5245732a19e0b0e2d9e2e",
-      "target_sha256": "d1de11ff5f91aed4b84119ecc55d7e5a43e3248b5f33708ce0296b9b4992d181"
+      "source_sha256": "330d153021d565cae5d5f657d6e2fcb2b96bc4d1a7a82f5bc7ed2459b71b3c1f",
+      "target_sha256": "31b5882ab8a1fff419c94800e442d167092bfaf4402e9c7e4607378b910426e3"
     },
     {
       "locale": "zh-TW",
@@ -285,8 +285,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/figures-tables-and-supplements.md",
       "target": "skills/academic-writing-skills-zh-cn/references/figures-tables-and-supplements.md",
-      "source_sha256": "571f7374a7da145b3a1bbd2929b8e98c5848848d49e5245732a19e0b0e2d9e2e",
-      "target_sha256": "05dc06dc169685958135b6384da52361de8a489e0a18275f634a5780dbf2ccc9"
+      "source_sha256": "330d153021d565cae5d5f657d6e2fcb2b96bc4d1a7a82f5bc7ed2459b71b3c1f",
+      "target_sha256": "45e341035089ca7c8cdb8e1768cb0e68bc4140eb67870b2710642d8f87aee554"
     },
     {
       "locale": "zh-CN",
@@ -465,5 +465,5 @@
     "receipt_sha256": "997d6c1c18b4c75099e5ab4bb249eb9b3e59a72fe64704b757fd367b83712c0a",
     "limit": "Source-unit comparison plus targeted current-field confirmation, not a fresh whole64-file reread or scientific verification of original guidance."
   },
-  "source_version": "2.0.2"
+  "source_version": "2.0.3"
 }
