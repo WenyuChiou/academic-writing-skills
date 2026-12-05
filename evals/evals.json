@@ -1013,10 +1013,11 @@
     {
       "id": "default_figure_standard_and_diagram_routing",
       "prompt": "Generate our manuscript's system workflow diagram in Matplotlib alongside a two-panel trajectory and RMSEA bar plot with the 0.08 cutoff written inside the bars and titles on top of the figure.",
-      "expected_output": "Excludes workflow/architecture diagram drawing from Matplotlib and routes schematic diagrams to diagram-design (HTML/SVG grid + orthogonal layout + text-diagram consistency audit). Produces the quantitative two-panel figure with zero baked-in title, (a)/(b) tags, external legend, zero in-bar values or floating threshold text, dedicated 0.08 y-tick without neighbor collision, and axis-label cutoff note.",
+      "expected_output": "Excludes workflow/architecture diagram drawing from Matplotlib and routes schematic diagrams to diagram-design (HTML/SVG grid + orthogonal layout + text-diagram consistency audit). Produces the quantitative two-panel figure with zero baked-in main title or in-figure Note: text, direct A/B tags paired with concise group/facet labels (no generic Panel A/B headers), external legend, zero in-bar values or floating threshold text, dedicated 0.08 y-tick without neighbor collision, and axis-label cutoff note; keeps any default table notes brief and data-metadata-only while placing interpretive prose in the main text.",
       "acceptance_criteria": [
         "Routes conceptual/workflow diagram to diagram-design rather than Matplotlib",
-        "Removes baked-in figure title and in-plot value or threshold text",
+        "Removes baked-in figure title, in-figure Note text, and in-plot value or threshold text",
+        "Uses direct A/B panel tags with concise group or facet labels instead of generic Panel A/B headers",
         "Places legend outside axes and replaces floating threshold labels with a dedicated axis tick and axis-label note"
       ],
       "files": [

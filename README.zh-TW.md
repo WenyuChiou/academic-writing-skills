@@ -1,6 +1,6 @@
 # Academic Writing Skills
 
-[![plugin version](https://img.shields.io/badge/plugin-v2.0.2-blue.svg)](./CHANGELOG.md)
+[![plugin version](https://img.shields.io/badge/plugin-v2.0.3-blue.svg)](./CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 本專案是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
@@ -149,10 +149,10 @@
 
 | 修改前（Before） | 修改後（After） |
 |---|---|
-| **1. 多子圖：** 圖內標題、內置圖例與數值雜訊<br>![多子圖修改前](./docs/images/examples/ex1_multipanel_before_zh-TW.png) | **1. 多子圖 `(a)` `(b)`：** 標題移入圖說、圖外共用圖例與色盲友善盤<br>![多子圖修改後](./docs/images/examples/ex1_multipanel_after_zh-TW.png) |
+| **1. 多子圖：** 圖內主標題與 Note、泛用 `Panel A`/`B`、內置圖例與數值雜訊<br>![多子圖修改前](./docs/images/examples/ex1_multipanel_before_zh-TW.png) | **1. 多子圖 `A` / `B`＋組別標籤：** 去圖內主標題與 Note、圖外共用圖例與色盲友善盤<br>![多子圖修改後](./docs/images/examples/ex1_multipanel_after_zh-TW.png) |
 | **2. 誤差門檻圖：** 柱頂撞誤差線與 `0.08`/`0.10` 刻度重疊<br>![誤差門檻圖修改前](./docs/images/examples/ex2_threshold_before_zh-TW.png) | **2. 誤差門檻圖：** `0.08` 專屬門檻刻度與座標軸註記<br>![誤差門檻圖修改後](./docs/images/examples/ex2_threshold_after_zh-TW.png) |
 | **3. >10 個分組情境：** 擁擠 15 條長條圖與 `$-40K` 筆誤<br>![分布摘要修改前](./docs/images/examples/ex3_distribution_before_zh-TW.png) | **3. >10 個已分組情境：** 盒鬚＋抖動散點與 `-$40K`（未分組時改點圖）<br>![分布摘要修改後](./docs/images/examples/ex3_distribution_after_zh-TW.png) |
-| **4. 資料表：** 滿版直框線、`$-40K`、缺 `N` 與區間範圍<br>![三線表修改前](./docs/images/examples/ex4_table_before_zh-TW.png) | **4. 學術三線表：** 明確 `N`、`95% CI` 與新舊題項註記（`booktabs`／Word）<br>![三線表修改後](./docs/images/examples/ex4_table_after_zh-TW.png) |
+| **4. 資料表：** 滿版直框線、`$-40K`、缺 `N` 與區間範圍<br>![三線表修改前](./docs/images/examples/ex4_table_before_zh-TW.png) | **4. 學術三線表：** 明確 `N`、`95% CI` 與精簡資料資訊表註（解讀留正文）<br>![三線表修改後](./docs/images/examples/ex4_table_after_zh-TW.png) |
 
 同步支援 **LaTeX**（`.tex`／`.bib`、`booktabs` 與向量 `.pdf` 圖檔）、**Word**（`.docx` OOXML 三線表與追蹤修訂）及 **Markdown** 交付輸出。
 

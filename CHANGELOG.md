@@ -11,6 +11,14 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-05
+
+### Changed
+
+- **Figure Panel Labeling & Title/Note Removal (`figures-tables-and-supplements.md`, `README*.md`, `docs/USER_GUIDE*.md`):** updated the default quantitative figure standard across EN, `zh-TW`, and `zh-CN` to forbid both baked-in main titles (`Model ...`) and in-figure `Note:` text, and to use direct `A`, `B`, `C` panel tags paired with concise group/facet labels instead of generic `Panel A`/`Panel B` headers or bare labels.
+- **Concise Data-Only Table Notes by Default:** updated `Default Three-Line Data Table Standard` and `Deliverable Formats` across all three locales to keep table notes brief and limited to essential data metadata (`N`, runs/source, `95% CI`), keeping interpretive prose in the main text.
+- **Updated Before/After Visual Examples (`docs/images/examples/`):** regenerated `ex1_multipanel_after_{en,zh-TW,zh-CN}.png` (paired `A`/`B` + group panel labels, no baked titles/notes) and `ex4_table_after_{en,zh-TW,zh-CN}.png` (clean three-line format with a single concise data-info note line), alongside `TOOL_VERSION = "2.0.3"` sync in `build_context_envelope.py`, `plugin.json`, and `adapter.json`.
+
 ## [2.0.2] - 2026-12-04
 
 ### Changed
