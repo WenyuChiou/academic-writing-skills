@@ -455,7 +455,8 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
         fence_ch = ""
         fence_len = 0
         in_indented_code = False
-        fn_list_cols: list[int] = []
+        m_first_li = re.match(r"^(?:[-*•+]\s+|\d+[.)]\s+)", first_part)
+        fn_list_cols: list[int] = [len(m_first_li.group(0))] if m_first_li else []
         i += 1
         while i < len(lines):
             nxt = lines[i]
@@ -782,9 +783,8 @@ def _strip_markdown_code_spans(text: str, *, strip_html_comments: bool = False) 
                 continue
             end_comm = text.find("-->", comm + 4)
             if end_comm == -1:
-                out.append(text[i:comm + 4])
-                i = comm + 4
-                continue
+                out.append(text[i:comm])
+                break
             out.append(text[i:comm])
             nl_count = text.count("\n", comm + 4, end_comm)
             if nl_count:
@@ -830,6 +830,50 @@ def _strip_markdown_code_spans(text: str, *, strip_html_comments: bool = False) 
     return "".join(out)
 
 
+def _strip_bq_markers(exp: str, max_depth: int | None = None) -> tuple[int, str]:
+    """Strip leading CommonMark '>' blockquote prefixes (optionally capped) and return (depth, rest)."""
+    depth = 0
+    rest = exp
+    while max_depth is None or depth < max_depth:
+        m = re.match(r"^[ ]{0,3}>[ ]?", rest)
+        if not m:
+            break
+        depth += 1
+        rest = rest[m.end():]
+    return depth, rest
+
+
+def _strip_markdown_fenced_code_blocks(raw: str, *, allow_blockquotes: bool = True) -> str:
+    """Remove top-level and blockquote-nested fenced code blocks from Markdown text."""
+    out: list[str] = []
+    in_fence = False
+    fence_bq = 0
+    fence_ch = ""
+    fence_len = 0
+    for line in raw.splitlines():
+        exp = line.expandtabs(4)
+        bq_depth, rest = _strip_bq_markers(exp) if allow_blockquotes else (0, exp)
+        if in_fence:
+            if fence_bq > 0 and bq_depth < fence_bq:
+                in_fence = False
+            else:
+                inner = _strip_bq_markers(exp, max_depth=fence_bq)[1] if fence_bq > 0 else exp
+                if re.match(rf"^[ ]{{0,3}}{re.escape(fence_ch)}{{{fence_len},}}[ \t]*$", inner):
+                    in_fence = False
+                out.append("")
+                continue
+        m_open = re.match(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$", rest)
+        if m_open and not (m_open.group(1)[0] == "`" and "`" in m_open.group(2)):
+            in_fence = True
+            fence_bq = bq_depth
+            fence_ch = m_open.group(1)[0]
+            fence_len = len(m_open.group(1))
+            out.append("")
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
 def _extract_text_paragraph_entries_and_footnotes(
     path: Path,
 ) -> tuple[list[tuple[str, str | None]], dict[str, str]]:
@@ -837,8 +881,7 @@ def _extract_text_paragraph_entries_and_footnotes(
     suffix = path.suffix.lower()
     raw = path.read_text(encoding="utf-8-sig")
     raw = re.sub(r"\A---\s*\n.*?\n---\s*(?:\n|$)", "", raw, flags=re.DOTALL)
-    raw = re.sub(r"^[ ]{0,3}(`{3,})[^\n]*\n.*?^[ ]{0,3}\1`*[ \t]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
-    raw = re.sub(r"^[ ]{0,3}(~{3,})[^\n]*\n.*?^[ ]{0,3}\1~*[ \t]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
+    raw = _strip_markdown_fenced_code_blocks(raw, allow_blockquotes=(suffix in {".md", ".markdown"}))
     raw = _strip_markdown_code_spans(raw, strip_html_comments=(suffix in {".md", ".markdown"}))
     md_footnotes: dict[str, str] = {}
     md_link_defs: dict[str, str] = {}

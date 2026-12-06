@@ -1619,3 +1619,60 @@ def test_audit_citations_markdown_inline_html_formatting_and_code_tags(tmp_path:
     rep = audit_citations(md_path, check_doi=True)
     assert rep["status"] == "PASS" and rep["references_count"] == 3 and not rep["findings"], rep
     assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_footnote_first_line_list_continuation(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_footnote_first_line_list.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "See details.[^n]\n\n"
+        "[^n]: - A list item\n\n"
+        "        Smith (2020) confirms this.\n\n"
+        '          print("(Ghost, 2021)")\n\n'
+        "## References\n\n"
+        "- Smith, A. (2020). Confirmed list continuation. *Journal*, 1(1), 1-4.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_blockquoted_fenced_code_excluded(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_blockquoted_fences.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) establishes the result.\n\n"
+        "> ~~~python\n"
+        '> print("(Ghost, 2021)")\n'
+        "> ~~~\n\n"
+        "> > ```python\n"
+        '> > print("(Phantom, 2022)")\n\n'
+        "Jones (2021) follows outside the unclosed blockquoted fence.\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). First result. *Journal*, 1(1), 1-3.\n"
+        "- Jones, B. (2021). Second result. *Review*, 2(1), 4-7.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "PASS" and rep["references_count"] == 2 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_unterminated_html_comment_strips_to_eof(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_unterminated_comment.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Body prose makes no citation claims.\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Hidden by comment. *Journal*, 1(1), 1-3.\n\n"
+        "## Tables\n\n"
+        "<!--\n"
+        "Smith (2020)\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "PASS_WITH_DIAGNOSTICS" and rep["citations_extracted"] == 0 and any(
+        f["code"] == "CIT002" and f["key"] == "smith (2020)" for f in rep["findings"]
+    ), rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "FINDINGS"
