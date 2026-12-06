@@ -1968,6 +1968,15 @@ def _extract_in_text_author_year(
     _lat_u = r"A-Z\u00C0-\u00D6\u00D8-\u00DE\u0100-\u024E\u1E00-\u1EFE"
     _lat_c = r"A-Za-z\u00C0-\u024F\u1E00-\u1EFF'’.-"
     _particle = r"(?:al|ap|ben|bin|da|de|del|della|den|der|des|di|dos|du|el|ibn|la|le|ten|ter|van|von|zu|zum|zur)"
+    known_org_variants = frozenset(_norm_org_variant(a) for a in known_ref_authors if len(a.split()) >= 2)
+    narrative_org_alias_re = re.compile(
+        rf"(?<![A-Za-z0-9_])"
+        rf"(?P<org>[{_lat_u}][{_lat_c}]+(?:\s+(?:and|of|the|for|in|on|to|[{_lat_u}0-9][0-9{_lat_c}]*)){{1,11}})"
+        rf"\s*(?P<paren>[（(]\s*(?P<acr>[A-Z0-9&.-]{{2,20}})\s*[,，]\s*(?P<years>{year_list_pat})"
+        rf"(?:[,，]\s*(?i:{_CITE_LOCATOR_PAT})(?:[^()（）]|\([^()]*\)|（[^（）]*）)*"
+        rf"|[:：]\s*(?:pp?\.?\s*)?\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*"
+        rf"|[,，]\s*(?!{YEAR_DIGITS}[a-z]?\b)\d+(?:\s*[-–—]\s*\d+)?)?[)）])"
+    )
     narrative_re = re.compile(
         rf"(?<![A-Za-z0-9_])"
         rf"(?P<author>(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+(?:{_particle}|and|of|the|for|[{_lat_u}0-9][0-9{_lat_c}]*)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
@@ -1995,6 +2004,33 @@ def _extract_in_text_author_year(
 
     for para in body_paragraphs:
         seen_spans_per_para.clear()
+        for om in narrative_org_alias_re.finditer(para):
+            raw_acr = om.group("acr").strip()
+            if sum(ch.isupper() for ch in raw_acr) < 2:
+                continue
+            acr_norm = _norm_author(raw_acr)
+            if not acr_norm:
+                continue
+            org_lead, org_co, _, org_etal, _ = _resolve_narrative_author(
+                om.group("org"),
+                known_ref_authors=known_ref_authors,
+            )
+            if not org_lead or org_co or org_etal or len(org_lead.split()) < 2:
+                continue
+            org_is_known = org_lead in known_ref_authors or _norm_org_variant(org_lead) in known_org_variants
+            acr_matches_org = _is_acronym_subsequence(acr_norm, org_lead)
+            if org_is_known:
+                if acr_norm in known_ref_authors and not acr_matches_org:
+                    continue
+            else:
+                if not ((_looks_like_org_phrase(org_lead) or bool(ORG_NOUN_RE.search(org_lead))) and acr_matches_org):
+                    continue
+            years = _expand_year_list(om.group("years"))
+            if years:
+                seen_spans_per_para.append((om.start("paren"), om.end("paren")))
+                for y in years:
+                    extracted.append((acr_norm, (), [acr_norm, org_lead], y, False, ""))
+
         for nm in narrative_re.finditer(para):
             lead, coauthor, aliases, has_et_al, lead_initial = _resolve_narrative_author(
                 nm.group("author"),
@@ -2061,6 +2097,54 @@ def _coauthors_match_ref_ordered(coauthors: tuple[tuple[str, str], ...], ref: di
     )
 
 
+_GENERIC_ORG_WORDS = frozenset({
+    "of", "the", "and", "for", "in", "on", "to",
+    "organization", "organisation", "agency", "department", "dept", "institute",
+    "center", "centre", "centers", "centres", "office", "commission", "committee",
+    "council", "bureau", "service", "services", "board", "authority", "panel",
+    "program", "programme", "national", "international", "federal", "state",
+})
+
+
+def _norm_org_variant(name: str) -> str:
+    """Normalize common geographic/spelling variants in organization names (e.g. 'u s' -> 'united states')."""
+    out = re.sub(r"^the\s+", "", name.strip().lower())
+    out = re.sub(r"\bu\s+s\s+a\b|\bu\s+s\b", "united states", out)
+    out = re.sub(r"\bu\s+k\b", "united kingdom", out)
+    out = re.sub(r"\bu\s+n\b", "united nations", out)
+    out = re.sub(r"\bu\s+a\s+e\b", "united arab emirates", out)
+    out = re.sub(r"\bcentre\b", "center", out)
+    out = re.sub(r"\bcentres\b", "centers", out)
+    out = re.sub(r"\borganisation\b", "organization", out)
+    out = re.sub(r"\bprogramme\b", "program", out)
+    return re.sub(r"\s+", " ", out).strip()
+
+
+def _org_names_compatible(name_a: str, name_b: str) -> bool:
+    """Return True when two multi-word organization names are variant forms of the same entity."""
+    na = _norm_org_variant(name_a)
+    nb = _norm_org_variant(name_b)
+    if na == nb:
+        return True
+    toks_a = {t for t in na.split() if len(t) >= 2 and t not in _GENERIC_ORG_WORDS}
+    toks_b = {t for t in nb.split() if len(t) >= 2 and t not in _GENERIC_ORG_WORDS}
+    if not toks_a or not toks_b:
+        return False
+    return bool(toks_a & toks_b)
+
+
+def _is_acronym_subsequence(acr: str, org_norm: str) -> bool:
+    """Return True when single-token acronym letters form an ordered subsequence of word initials in org_norm."""
+    letters = [ch for ch in acr.lower() if ch.isalpha()]
+    if len(letters) < 2:
+        return False
+    words = [w for w in re.split(r"[\s-]+", org_norm.lower()) if w and w[0].isalpha()]
+    if len(words) < 2:
+        return False
+    it = iter(w[0] for w in words)
+    return all(ch in it for ch in letters)
+
+
 def _match_reference_indices(
     aliases: list[str],
     coauthors: tuple[tuple[str, str], ...],
@@ -2079,10 +2163,17 @@ def _match_reference_indices(
     exact_matches: list[int] = []
     bare_ambig_matches: list[int] = []
     full_aliases = [al for al in aliases if len(al.split()) >= 2]
+    short_aliases = [al for al in aliases if len(al.split()) == 1]
 
     for idx, ref in enumerate(refs):
         if full_aliases and len(ref["lead"].split()) >= 2:
-            matches_author = any(al in ref["aliases"] for al in full_aliases)
+            ref_lead_var = _norm_org_variant(ref["lead"])
+            matches_author = any(
+                al in ref["aliases"] or _norm_org_variant(al) == ref_lead_var
+                for al in full_aliases
+            )
+            if not matches_author and short_aliases and any(al in ref["aliases"] for al in short_aliases):
+                matches_author = any(_org_names_compatible(al, ref["lead"]) for al in full_aliases)
         else:
             matches_author = any(al in ref["aliases"] for al in aliases)
             if not matches_author and ref.get("is_org"):

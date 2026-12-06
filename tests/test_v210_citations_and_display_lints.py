@@ -1329,6 +1329,59 @@ def test_audit_citations_linked_agency_aliases_propagated_acronyms_and_contradic
     assert run_manuscript_check(contradict_md, stage="submission")["status"] == "FINDINGS"
 
 
+def test_audit_citations_narrative_paren_org_alias_and_org_name_variants(tmp_path: Path):
+    # 1. APA 7th narrative parenthesized alias declaration propagates across subsequent mentions
+    narr_alias_md = tmp_path / "narr_org_alias.md"
+    narr_alias_md.write_text(
+        "# 1. Intro\n\n"
+        "Centers for Disease Control and Prevention (CDC, 2020) issued guidance, and CDC (2020) later updated it.\n\n"
+        "## References\n\n"
+        "- Centers for Disease Control and Prevention. (2020). Report.\n",
+        encoding="utf-8",
+    )
+    rep_narr = audit_citations(narr_alias_md)
+    assert rep_narr["status"] == "PASS" and rep_narr["references_count"] == 1 and not rep_narr["findings"], rep_narr
+    assert run_manuscript_check(narr_alias_md, stage="submission")["status"] == "PASS"
+
+    # 2. Geographic/spelling org name variants sharing an explicit acronym reconcile cleanly
+    usgs_md = tmp_path / "usgs_variant.md"
+    usgs_md.write_text(
+        "# 1. Intro\n\n"
+        "Survey data follow (U.S. Geological Survey [USGS], 2020) and USGS (2020).\n\n"
+        "## References\n\n"
+        "- United States Geological Survey [USGS]. (2020). Report.\n",
+        encoding="utf-8",
+    )
+    rep_usgs = audit_citations(usgs_md)
+    assert rep_usgs["status"] == "PASS" and rep_usgs["references_count"] == 1 and not rep_usgs["findings"], rep_usgs
+
+    # 3. Ordinary prose before an acronym citation stays ignored
+    prose_before_acr_md = tmp_path / "prose_before_acr.md"
+    prose_before_acr_md.write_text(
+        "# 1. Intro\n\n"
+        "Flood maps in New York (FEMA, 2026a) show elevated risk.\n\n"
+        "## References\n\n"
+        "- FEMA. (2026a). Historical claims.\n",
+        encoding="utf-8",
+    )
+    rep_prose = audit_citations(prose_before_acr_md)
+    assert rep_prose["status"] == "PASS" and rep_prose["references_count"] == 1 and not rep_prose["findings"], rep_prose
+
+    # 4. Contradictory full org name is rejected even when References explicitly declares [WHO]
+    contradict_explicit_md = tmp_path / "contradict_explicit_who.md"
+    contradict_explicit_md.write_text(
+        "# 1. Intro\n\n"
+        "Mismatch claim (Other Organization [WHO], 2020).\n\n"
+        "## References\n\n"
+        "- World Health Organization [WHO]. (2020). A report.\n",
+        encoding="utf-8",
+    )
+    rep_contr_exp = audit_citations(contradict_explicit_md)
+    assert rep_contr_exp["status"] == "FINDINGS" and any(f["code"] == "CIT001" for f in rep_contr_exp["findings"]), rep_contr_exp
+    assert any(f["code"] == "CIT002" for f in rep_contr_exp["findings"]), rep_contr_exp
+
+
+
 
 
 
