@@ -675,6 +675,8 @@ def _extract_text_paragraph_entries_and_footnotes(
     in_indented_code = False
     prev_ended_block = True
     list_cols: list[int] = []
+    ref_ol_next: int | None = None
+    ref_ol_delim: str | None = None
 
     def flush() -> None:
         if current:
@@ -731,12 +733,16 @@ def _extract_text_paragraph_entries_and_footnotes(
             list_cols.clear()
             in_indented_code = False
             prev_ended_block = True
+            ref_ol_next = None
+            ref_ol_delim = None
             continue
         if is_md and re.fullmatch(r"(?:={3,}|(?:[-*_]\s*){3,})", line):
             flush()
             list_cols.clear()
             in_indented_code = False
             prev_ended_block = True
+            ref_ol_next = None
+            ref_ol_delim = None
             continue
         if is_md:
             line = _unwrap_markdown_links(line, link_defs=md_link_defs, preserve_urls_at_end=in_refs)
@@ -749,6 +755,22 @@ def _extract_text_paragraph_entries_and_footnotes(
             or bool(SM_REF_HEADING_RE.match(line))
             or (len(line) <= 90 and bool(POST_REF_BODY_HEADING_RE.match(line)))
         )
+        if is_md and in_refs and not is_heading and indent < 4:
+            m_ol = re.match(r"^(\d{1,9})([.)])(\s+\S.*)$", line)
+            if m_ol and (prev_ended_block or ref_ol_next is not None or int(m_ol.group(1)) == 1):
+                num_val = int(m_ol.group(1))
+                delim = m_ol.group(2)
+                if ref_ol_next is None or ref_ol_delim != delim:
+                    ref_ol_delim = delim
+                    rendered_num = num_val
+                    ref_ol_next = num_val + 1
+                else:
+                    rendered_num = ref_ol_next
+                    ref_ol_next += 1
+                line = f"{rendered_num}{delim}{m_ol.group(3)}"
+            elif re.match(r"^[-*•+]\s+", line) or prev_ended_block:
+                ref_ol_next = None
+                ref_ol_delim = None
         is_new_list_item = bool(re.match(r"^(?:[-*•]\s+|\[\d+\]\s+|\d+[.)]\s+\S)", line))
         is_table_row = line.startswith("|")
         if is_heading:
@@ -758,6 +780,8 @@ def _extract_text_paragraph_entries_and_footnotes(
             list_cols.clear()
             in_indented_code = False
             prev_ended_block = True
+            ref_ol_next = None
+            ref_ol_delim = None
         elif is_new_list_item or is_table_row:
             flush()
             current.append(line)
@@ -2097,40 +2121,27 @@ def _coauthors_match_ref_ordered(coauthors: tuple[tuple[str, str], ...], ref: di
     )
 
 
-_GENERIC_ORG_WORDS = frozenset({
-    "of", "the", "and", "for", "in", "on", "to",
-    "organization", "organisation", "agency", "department", "dept", "institute",
-    "center", "centre", "centers", "centres", "office", "commission", "committee",
-    "council", "bureau", "service", "services", "board", "authority", "panel",
-    "program", "programme", "national", "international", "federal", "state",
-})
-
-
 def _norm_org_variant(name: str) -> str:
-    """Normalize common geographic/spelling variants in organization names (e.g. 'u s' -> 'united states')."""
+    """Normalize common geographic/abbreviation/spelling variants in organization names."""
     out = re.sub(r"^the\s+", "", name.strip().lower())
+    out = re.sub(r"\s*&\s*", " and ", out)
     out = re.sub(r"\bu\s+s\s+a\b|\bu\s+s\b", "united states", out)
     out = re.sub(r"\bu\s+k\b", "united kingdom", out)
     out = re.sub(r"\bu\s+n\b", "united nations", out)
     out = re.sub(r"\bu\s+a\s+e\b", "united arab emirates", out)
+    out = re.sub(r"\bdept\b", "department", out)
+    out = re.sub(r"\bassoc\b", "association", out)
+    out = re.sub(r"\binst\b", "institute", out)
+    out = re.sub(r"\borg\b", "organization", out)
+    out = re.sub(r"\buniv\b", "university", out)
+    out = re.sub(r"\bnatl\b", "national", out)
+    out = re.sub(r"\bintl\b", "international", out)
     out = re.sub(r"\bcentre\b", "center", out)
     out = re.sub(r"\bcentres\b", "centers", out)
     out = re.sub(r"\borganisation\b", "organization", out)
     out = re.sub(r"\bprogramme\b", "program", out)
+    out = re.sub(r"\bdefence\b", "defense", out)
     return re.sub(r"\s+", " ", out).strip()
-
-
-def _org_names_compatible(name_a: str, name_b: str) -> bool:
-    """Return True when two multi-word organization names are variant forms of the same entity."""
-    na = _norm_org_variant(name_a)
-    nb = _norm_org_variant(name_b)
-    if na == nb:
-        return True
-    toks_a = {t for t in na.split() if len(t) >= 2 and t not in _GENERIC_ORG_WORDS}
-    toks_b = {t for t in nb.split() if len(t) >= 2 and t not in _GENERIC_ORG_WORDS}
-    if not toks_a or not toks_b:
-        return False
-    return bool(toks_a & toks_b)
 
 
 def _is_acronym_subsequence(acr: str, org_norm: str) -> bool:
@@ -2163,7 +2174,6 @@ def _match_reference_indices(
     exact_matches: list[int] = []
     bare_ambig_matches: list[int] = []
     full_aliases = [al for al in aliases if len(al.split()) >= 2]
-    short_aliases = [al for al in aliases if len(al.split()) == 1]
 
     for idx, ref in enumerate(refs):
         if full_aliases and len(ref["lead"].split()) >= 2:
@@ -2172,8 +2182,6 @@ def _match_reference_indices(
                 al in ref["aliases"] or _norm_org_variant(al) == ref_lead_var
                 for al in full_aliases
             )
-            if not matches_author and short_aliases and any(al in ref["aliases"] for al in short_aliases):
-                matches_author = any(_org_names_compatible(al, ref["lead"]) for al in full_aliases)
         else:
             matches_author = any(al in ref["aliases"] for al in aliases)
             if not matches_author and ref.get("is_org"):

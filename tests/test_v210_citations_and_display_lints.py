@@ -1381,6 +1381,49 @@ def test_audit_citations_narrative_paren_org_alias_and_org_name_variants(tmp_pat
     assert any(f["code"] == "CIT002" for f in rep_contr_exp["findings"]), rep_contr_exp
 
 
+def test_audit_citations_distinct_org_shared_acronym_and_markdown_auto_ordered_refs(tmp_path: Path):
+    # 1. Different organizations sharing both an acronym and a token must stay distinct
+    apa_md = tmp_path / "apa_conflict.md"
+    apa_md.write_text(
+        "# 1. Intro\n\n"
+        "Guidance cited (American Psychological Association [APA], 2020).\n\n"
+        "## References\n\n"
+        "- American Psychiatric Association [APA]. (2020). Report.\n",
+        encoding="utf-8",
+    )
+    rep_apa = audit_citations(apa_md)
+    assert rep_apa["status"] == "FINDINGS" and any(f["code"] == "CIT001" for f in rep_apa["findings"]), rep_apa
+    assert any(f["code"] == "CIT002" for f in rep_apa["findings"]), rep_apa
+    assert run_manuscript_check(apa_md, stage="submission")["status"] == "FINDINGS"
+
+    # 2. Markdown auto-numbered ordered-list bibliography renders sequentially (1., 2., ...)
+    md_auto_ol = tmp_path / "md_auto_ordered_refs.md"
+    md_auto_ol.write_text(
+        "# 1. Intro\n\n"
+        "Evidence [1, 2].\n\n"
+        "## References\n\n"
+        "1. Alpha A. One. 2020.\n"
+        "1. Beta B. Two. 2021.\n",
+        encoding="utf-8",
+    )
+    rep_ol = audit_citations(md_auto_ol)
+    assert rep_ol["status"] == "PASS" and rep_ol["style"] == "numeric" and rep_ol["references_count"] == 2 and not rep_ol["findings"], rep_ol
+    assert run_manuscript_check(md_auto_ol, stage="submission")["status"] == "PASS"
+
+    # 3. Plain-text duplicate '1.' entries stay literal and emit CIT003
+    txt_dup_num = tmp_path / "txt_dup_num.txt"
+    txt_dup_num.write_text(
+        "Evidence [1, 2].\n\n"
+        "References\n\n"
+        "1. Alpha A. One. 2020.\n"
+        "1. Beta B. Two. 2021.\n",
+        encoding="utf-8",
+    )
+    rep_txt_dup = audit_citations(txt_dup_num)
+    assert rep_txt_dup["status"] == "FINDINGS" and any(f["code"] == "CIT003" for f in rep_txt_dup["findings"]), rep_txt_dup
+
+
+
 
 
 
