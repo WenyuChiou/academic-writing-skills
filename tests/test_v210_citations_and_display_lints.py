@@ -1438,6 +1438,33 @@ def test_audit_citations_markdown_plus_bullets_and_html_entities(tmp_path: Path)
     assert run_manuscript_check(plus_entities_md, stage="submission")["status"] == "PASS"
 
 
+def test_audit_citations_long_numeric_range_reports_missing_endpoints(tmp_path: Path):
+    refs_59 = "\n".join(f"[{i}] Author {i}. Study {i}. 2020." for i in range(1, 60))
+    cites_59 = ", ".join(str(i) for i in range(1, 60))
+    range_over_md = tmp_path / "long_range_missing_60.md"
+    range_over_md.write_text(
+        f"# 1. Survey\n\nBaseline covers [{cites_59}] and extends to [1-60].\n\n## References\n\n{refs_59}\n",
+        encoding="utf-8",
+    )
+    rep_60 = audit_citations(range_over_md)
+    assert rep_60["status"] == "FINDINGS" and any(
+        f["code"] == "CIT001" and f["key"] == "[60]" for f in rep_60["findings"]
+    ), rep_60
+    assert run_manuscript_check(range_over_md, stage="submission")["status"] == "FINDINGS"
+
+    refs_5 = "\n".join(f"[{i}] Author {i}. Study {i}. 2020." for i in range(1, 6))
+    huge_range_md = tmp_path / "huge_out_of_bounds_range.md"
+    huge_range_md.write_text(
+        f"# 1. Survey\n\nBounds [1-50000].\n\n## References\n\n{refs_5}\n",
+        encoding="utf-8",
+    )
+    rep_huge = audit_citations(huge_range_md)
+    assert rep_huge["status"] == "FINDINGS", rep_huge
+    cit001 = {f["key"] for f in rep_huge["findings"] if f["code"] == "CIT001"}
+    assert {"[6]", "[50000]"} <= cit001, rep_huge
+
+
+
 
 
 

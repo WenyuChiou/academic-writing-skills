@@ -1023,7 +1023,16 @@ def _expand_numeric_spec(spec: str, *, allow_years: bool, max_ref: int = 0) -> l
                 continue
             if hi < lo or lo <= 0:
                 continue
-            if hi > max_ref and (hi - lo) > 50:
+            if hi > max_ref and (hi - max(lo, max_ref)) > 50:
+                if max_ref > 0 and lo <= max_ref:
+                    nums.extend(range(lo, max_ref + 1))
+                    nums.append(max_ref + 1)
+                    if hi != max_ref + 1:
+                        nums.append(hi)
+                else:
+                    nums.append(lo)
+                    if hi != lo:
+                        nums.append(hi)
                 continue
             nums.extend(range(lo, hi + 1))
         elif token.isdigit():
