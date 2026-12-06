@@ -163,6 +163,46 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     assert any(f["code"] == "CIT001" and f["key"] == "brown (2020)" for f in bs_rep["findings"]), bs_rep
     assert any(f["code"] == "CIT002" and f["key"] == "smith (2020)" for f in bs_rep["findings"]), bs_rep
 
+    # Ambiguous coauthor-omitted citation '(Smith, 2020)' must emit CIT003 instead of marking both distinct works cited
+    ambig_co = tmp_path / "ambig_coauthor.md"
+    ambig_co.write_text(
+        "# 1. Intro\n\nPrior evidence supports this (Smith, 2020).\n\n"
+        "# References\n\n"
+        "- Smith, A., & Brown, C. (2020). First team paper.\n"
+        "- Smith, A., & Jones, B. (2020). Second team paper.\n",
+        encoding="utf-8",
+    )
+    ambig_rep = audit_citations(ambig_co)
+    assert ambig_rep["status"] == "FINDINGS"
+    assert any(f["code"] == "CIT003" and f["key"] == "smith (2020)" for f in ambig_rep["findings"]), ambig_rep
+    assert sum(1 for f in ambig_rep["findings"] if f["code"] == "CIT002") == 2, ambig_rep
+
+    # Supplementary 'References' under Supporting Information must NOT replace main References list
+    si_refs_md = tmp_path / "si_refs.md"
+    si_refs_md.write_text(
+        "# 1. Intro\n\nMain finding builds on Smith (2020).\n\n"
+        "# References\n\n"
+        "- Smith, A. (2020). Main manuscript reference.\n\n"
+        "# Supporting Information\n\nSupplement cites Jones (2021).\n\n"
+        "## References\n\n"
+        "- Jones, B. (2021). Supporting reference.\n",
+        encoding="utf-8",
+    )
+    si_rep = audit_citations(si_refs_md)
+    assert si_rep["status"] == "PASS" and si_rep["references_count"] == 1, si_rep
+
+    # Comma-separated 3-author parenthetical & narrative citations normalize lead and final author cleanly
+    three_auth_md = tmp_path / "three_authors.md"
+    three_auth_md.write_text(
+        "# 1. Intro\n\nEvidence aligns (Smith, Jones and Brown, 2020); "
+        "Smith, Jones, and Brown (2020) further confirm it.\n\n"
+        "# References\n\n"
+        "- Smith, A., Jones, B., & Brown, C. (2020). Three-author work.\n",
+        encoding="utf-8",
+    )
+    three_rep = audit_citations(three_auth_md)
+    assert three_rep["status"] == "PASS" and three_rep["references_count"] == 1, three_rep
+
     assert any(f["key"] == "orphanref (2019)" for f in by_code["CIT002"])
     cit003_keys = {f["key"] for f in by_code["CIT003"]}
     assert "chen (2020)" in cit003_keys
