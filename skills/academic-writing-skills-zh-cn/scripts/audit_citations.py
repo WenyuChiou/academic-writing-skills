@@ -137,21 +137,83 @@ def _norm_author(raw: str) -> str:
 
 
 def _extract_docx_note_paragraphs(path: Path) -> list[str]:
-    """Extract visible paragraphs from word/footnotes.xml and word/endnotes.xml when present."""
+    """Extract accepted-view paragraphs from live word/footnotes.xml and word/endnotes.xml notes."""
     paragraphs: list[str] = []
     with zipfile.ZipFile(path, "r") as archive:
+        names = set(archive.namelist())
         note_parts = sorted(
-            name for name in archive.namelist()
+            name for name in names
             if re.fullmatch(r"word/(?:footnotes|endnotes)\.xml", name)
         )
+        if not note_parts:
+            return paragraphs
+
+        all_fn_ids: set[str] = set()
+        all_en_ids: set[str] = set()
+        active_fn_ids: set[str] = set()
+        active_en_ids: set[str] = set()
+        if "word/document.xml" in names:
+            doc_root = ET.fromstring(archive.read("word/document.xml"))
+            for el in doc_root.iter(f"{W_PREFIX}footnoteReference"):
+                nid = (el.attrib.get(f"{W_PREFIX}id") or "").strip()
+                if nid:
+                    all_fn_ids.add(nid)
+            for el in doc_root.iter(f"{W_PREFIX}endnoteReference"):
+                nid = (el.attrib.get(f"{W_PREFIX}id") or "").strip()
+                if nid:
+                    all_en_ids.add(nid)
+
+            def walk_active_refs(node: ET.Element) -> None:
+                if node.tag in HIDDEN_TAGS or _is_deleted_table_row(node):
+                    return
+                if node.tag == f"{W_PREFIX}footnoteReference":
+                    nid = (node.attrib.get(f"{W_PREFIX}id") or "").strip()
+                    if nid:
+                        active_fn_ids.add(nid)
+                    return
+                if node.tag == f"{W_PREFIX}endnoteReference":
+                    nid = (node.attrib.get(f"{W_PREFIX}id") or "").strip()
+                    if nid:
+                        active_en_ids.add(nid)
+                    return
+                for child in node:
+                    walk_active_refs(child)
+
+            walk_active_refs(doc_root)
+
+        def walk_note_paras(node: ET.Element, pending: list[str], out: list[str]) -> None:
+            if node.tag in HIDDEN_TAGS or _is_deleted_table_row(node):
+                return
+            if node.tag == f"{W_PREFIX}p":
+                parts: list[str] = []
+                _collect_visible_text(node, parts)
+                pending.extend(parts)
+                if not _has_deleted_paragraph_mark(node):
+                    _flush_pending_paragraph(pending, out)
+                return
+            if node.tag in {f"{W_PREFIX}tc", f"{W_PREFIX}txbxContent", f"{W_PREFIX}footnote", f"{W_PREFIX}endnote"}:
+                scope_pending: list[str] = []
+                for child in node:
+                    walk_note_paras(child, scope_pending, out)
+                _flush_pending_paragraph(scope_pending, out)
+                return
+            for child in node:
+                walk_note_paras(child, pending, out)
+
         for part_name in note_parts:
+            is_fn = part_name.endswith("footnotes.xml")
+            note_tag = f"{W_PREFIX}footnote" if is_fn else f"{W_PREFIX}endnote"
+            all_ids = all_fn_ids if is_fn else all_en_ids
+            active_ids = active_fn_ids if is_fn else active_en_ids
             root = ET.fromstring(archive.read(part_name))
-            for para in root.iter(f"{W_PREFIX}p"):
-                buf: list[str] = []
-                _collect_visible_text(para, buf)
-                text = re.sub(r"[ \t]+", " ", "".join(buf)).strip()
-                if text:
-                    paragraphs.append(text)
+            for note_el in root.findall(f"./{note_tag}"):
+                note_type = (note_el.attrib.get(f"{W_PREFIX}type") or "").strip().lower()
+                if note_type in {"separator", "continuationseparator"}:
+                    continue
+                nid = (note_el.attrib.get(f"{W_PREFIX}id") or "").strip()
+                if all_ids and nid not in active_ids:
+                    continue
+                walk_note_paras(note_el, [], paragraphs)
     return paragraphs
 
 
@@ -659,6 +721,11 @@ def _strip_leading_connectors(phrase: str) -> str:
     return " ".join(tokens)
 
 
+def _strip_possessive(text: str) -> str:
+    """Strip trailing English possessive markers ('s, ’s, or s') while keeping O'Connor intact."""
+    return re.sub(r"(?:['’]s|(?<=[sSzZxX])['’])$", "", text.strip())
+
+
 def _extract_cite_lead_and_coauthor(
     raw_author: str,
     known_ref_authors: frozenset[str] = frozenset(),
@@ -680,8 +747,8 @@ def _extract_cite_lead_and_coauthor(
             aliases.append(acronym_norm)
     phrase_no_bracket = re.sub(r"\s*\[[^\]]+\]", "", phrase).strip()
 
-    has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", phrase_no_bracket, re.IGNORECASE))
-    cleaned = re.sub(r"\s*,?\s*(?:et\s+al\.?|等)\s*$", "", phrase_no_bracket, flags=re.IGNORECASE).strip()
+    has_et_al = bool(re.search(r"(?:\bet\s+al\.?(?:['’]s)?(?=$|\W)|等)", phrase_no_bracket, re.IGNORECASE))
+    cleaned = re.sub(r"\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等)\s*$", "", phrase_no_bracket, flags=re.IGNORECASE).strip()
 
     coauthor = ""
     if not has_et_al:
@@ -695,11 +762,13 @@ def _extract_cite_lead_and_coauthor(
                 parts = second.split()
                 if parts[0].endswith(".") or len(parts[0]) == 1:
                     second = " ".join(parts[1:])
-            coauthor = _norm_author(second)
+            coauthor = _norm_author(_strip_possessive(second))
 
     parts = cleaned.split()
     while len(parts) >= 2 and (re.fullmatch(r"[A-Za-z]\.", parts[0]) or len(parts[0]) == 1):
         parts.pop(0)
+    if parts:
+        parts[-1] = _strip_possessive(parts[-1])
     lead_norm = _norm_author(" ".join(parts))
 
     if aliases and not lead_norm:
@@ -754,10 +823,11 @@ def _resolve_narrative_author(
     raw_author: str,
     known_ref_authors: frozenset[str] = frozenset(),
 ) -> tuple[str, str, list[str]]:
-    """Trim leading prose prefixes from greedy narrative matches while avoiding false positives."""
+    """Trim leading prose prefixes from greedy narrative matches without dropping unknown coauthors."""
     first_res = _extract_cite_lead_and_coauthor(raw_author, known_ref_authors=known_ref_authors)
     if first_res[0] and (
-        not known_ref_authors
+        first_res[1]
+        or not known_ref_authors
         or first_res[0] in known_ref_authors
         or any(al in known_ref_authors for al in first_res[2])
     ):
@@ -773,7 +843,8 @@ def _resolve_narrative_author(
         if trimmed and trimmed != raw_author.strip():
             stripped_cjk_res = _extract_cite_lead_and_coauthor(trimmed, known_ref_authors=known_ref_authors)
             if stripped_cjk_res[0] and (
-                not known_ref_authors
+                stripped_cjk_res[1]
+                or not known_ref_authors
                 or stripped_cjk_res[0] in known_ref_authors
                 or any(al in known_ref_authors for al in stripped_cjk_res[2])
             ):
@@ -781,6 +852,8 @@ def _resolve_narrative_author(
         if known_ref_authors:
             raw_s = raw_author.strip()
             for i in range(1, max(1, len(raw_s) - 1)):
+                if raw_s[i - 1] in {"與", "和", "与", "、"}:
+                    break
                 cand = _extract_cite_lead_and_coauthor(raw_s[i:], known_ref_authors=known_ref_authors)
                 if cand[0] and (cand[0] in known_ref_authors or any(al in known_ref_authors for al in cand[2])):
                     return cand
@@ -790,23 +863,21 @@ def _resolve_narrative_author(
 
     tokens = raw_author.split()
     if len(tokens) >= 2:
-        if known_ref_authors:
-            for i in range(1, len(tokens)):
-                cand = _extract_cite_lead_and_coauthor(" ".join(tokens[i:]), known_ref_authors=known_ref_authors)
-                if cand[0] and (cand[0] in known_ref_authors or any(al in known_ref_authors for al in cand[2])):
+        prose_prefix_words = (NON_AUTHOR_WORDS | LEADING_CONNECTOR_WORDS | {"of", "by", "from", "in", "per"}) - SURNAME_PARTICLES - {"and", "&"}
+        prep_fallback: tuple[str, str, list[str]] | None = None
+        for i in range(len(tokens) - 1):
+            tok_clean = tokens[i].strip(",;:\"“”'’()[]{}").lower()
+            if tok_clean not in prose_prefix_words:
+                break
+            tail = " ".join(tokens[i + 1:])
+            cand = _extract_cite_lead_and_coauthor(tail, known_ref_authors=known_ref_authors)
+            if cand[0]:
+                if known_ref_authors and (cand[0] in known_ref_authors or any(al in known_ref_authors for al in cand[2])):
                     return cand
-        if not first_res[0]:
-            for idx, tok in enumerate(tokens[:-1]):
-                if tok.lower() in {"of", "by", "from", "in", "per"}:
-                    prefix_ok = all(
-                        t.strip(",;:\"“”'’()[]{}").lower() in (NON_AUTHOR_WORDS | LEADING_CONNECTOR_WORDS)
-                        for t in tokens[:idx]
-                    )
-                    if prefix_ok:
-                        return _extract_cite_lead_and_coauthor(
-                            " ".join(tokens[idx + 1:]),
-                            known_ref_authors=known_ref_authors,
-                        )
+                if tok_clean in {"of", "by", "from", "in", "per"} and prep_fallback is None:
+                    prep_fallback = cand
+        if not first_res[0] and prep_fallback is not None:
+            return prep_fallback
     return first_res
 
 
@@ -827,7 +898,7 @@ def _extract_in_text_author_year(
         rf"(?<![A-Za-z0-9_])"
         rf"(?P<author>(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+(?:{_particle}|and|of|the|for|[{_lat_u}][{_lat_c}]+)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
         rf"[\u4e00-\u9fff]{{2,5}})"
-        rf"(?:\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?|等))?)"
+        rf"(?:\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等))?)"
         rf"\s*[（(](?P<years>{year_list_pat})(?:,\s*(?:pp?\.|ch\.|fig\.|tab\.|table|figure)[^)）]*)?[)）]"
     )
 

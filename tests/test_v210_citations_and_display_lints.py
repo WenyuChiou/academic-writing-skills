@@ -55,6 +55,7 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
         "as well as recent federal reviews (U.S. Government Accountability Office, 2026) and agency manuals "
         "(Intergovernmental Panel on Climate Change [IPCC], 2022; Federal Emergency Management Agency [FEMA], 2026a, b). "
         "Avila and Cangialosi (2011) and Darwin (1859) document the Hurricane Irene (2011) baseline, while Nikolic (2021) extends it; "
+        "Avila and Cangialosi's (2011) chronology, Di Baldassarre et al.'s (2013) framework, O'Connor's (2020) note, and Jones’ (2022) appendix align as well; "
         "Results of García (2020), van Dijk (2020), May (2020), and Müller and Schäfer (2021) corroborate those slopes while Rogers (n.d.) provides theory "
         "(cf. Lin & Mitchell, 2020; Lin & Adams, 2020; Smith, n.d.); "
         "根據王小明（2022）的研究，中文研究亦指出相同方向。New Jersey data come from New Jersey Department of Community Affairs [NJDCA] (2023) "
@@ -67,6 +68,7 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
         "- FEMA. (2026b). Redacted claims. https://www.fema.gov/b\n"
         "- García, M. (2020). Accented narrative citation check. https://doi.org/10.1000/garcia\n"
         "- IPCC. (2022). Climate Change 2022: Impacts, Adaptation, and Vulnerability. https://doi.org/10.1000/ipcc\n"
+        "- Jones, L. (2022). Plural possessive apostrophe check. https://doi.org/10.1000/jones-poss\n"
         "- Koller, S. (2025, December 9). Renters vulnerable to climate disasters. https://example.org/koller\n"
         "- Lin, Y., & Adams, R. T. (2020). Two-author disambiguation two. https://doi.org/10.1000/lin-adams\n"
         "- Lin, Y., & Mitchell, K. E. (2020). Two-author disambiguation one. https://doi.org/10.1000/lin-mitchell\n"
@@ -75,6 +77,7 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
         "- Müller, H., & Schäfer, K. (2021). Dual accented narrative match. https://doi.org/10.1000/muller\n"
         "- New Jersey Department of Community Affairs [NJDCA]. (2023). Blue Acres Manual. https://example.org/njdca\n"
         "- Nikolić, I., & Dam, K. H. (2021). Agent adaptation models. https://doi.org/10.1000/nikolic\n"
+        "- O'Connor, P. (2020). Internal apostrophe plus possessive check. https://doi.org/10.1000/oconnor\n"
         "- Rogers, R. W. (n.d.). Protection motivation draft. https://doi.org/10.1000/rogers-nd\n"
         "- Smith, A. (n.d.). Undated baseline note. https://doi.org/10.1000/smith-nd\n"
         "- U.S. Government Accountability Office. (2026). Flood risk mitigation. https://www.gao.gov/2026\n"
@@ -87,7 +90,7 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
     report = audit_citations(md, check_doi=True)
     assert report["status"] == "PASS", report
     assert report["style"] == "author-year"
-    assert report["references_count"] == 20
+    assert report["references_count"] == 22
     assert report["blocking_count"] == 0
     assert report["diagnostic_count"] == 0
 
@@ -138,6 +141,17 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     plain_rep = audit_citations(unbulleted_txt)
     assert plain_rep["status"] == "PASS" and plain_rep["references_count"] == 4, plain_rep
 
+    # Coauthored narrative with missing lead author ('Brown and Smith (2020)') must NOT pass via suffix trim to Smith
+    brown_smith = tmp_path / "brown_smith.md"
+    brown_smith.write_text(
+        "# 1. Intro\n\nBrown and Smith (2020) argue this point.\n\n# References\n\n- Smith, A. (2020). Valid ref.\n",
+        encoding="utf-8",
+    )
+    bs_rep = audit_citations(brown_smith)
+    assert bs_rep["status"] == "FINDINGS"
+    assert any(f["code"] == "CIT001" and f["key"] == "brown (2020)" for f in bs_rep["findings"]), bs_rep
+    assert any(f["code"] == "CIT002" and f["key"] == "smith (2020)" for f in bs_rep["findings"]), bs_rep
+
     assert any(f["key"] == "orphanref (2019)" for f in by_code["CIT002"])
     cit003_keys = {f["key"] for f in by_code["CIT003"]}
     assert "chen (2020)" in cit003_keys
@@ -153,7 +167,8 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
         '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
         '<w:r><w:t>(Smith, 2020)</w:t></w:r>'
         '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
-        '<w:del><w:r><w:delText> Deleted (GhostDel, 2021).</w:delText></w:r></w:del></w:p>'
+        '<w:del><w:r><w:delText> Deleted (GhostDel, 2021).</w:delText><w:footnoteReference w:id="2"/></w:r></w:del>'
+        '<w:r><w:footnoteReference w:id="1"/></w:r></w:p>'
         '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
         '<w:p><w:r><w:t>Jones, K. (2022). Post-reference table citation. https://doi.org/10.1000/j</w:t></w:r></w:p>'
         '<w:p><w:r><w:t>Lin, Y. (2023). Footnote citation. https://doi.org/10.1000/l</w:t></w:r></w:p>'
@@ -161,7 +176,11 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
         '<w:p><w:r><w:t>Tables</w:t></w:r></w:p>'
         '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Source: Jones (2022)</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
     )
-    fn_xml = '<w:footnote w:id="1"><w:p><w:r><w:t>See Lin (2023) for details.</w:t></w:r></w:p></w:footnote>'
+    fn_xml = (
+        '<w:footnote w:id="-1" w:type="separator"><w:p><w:r><w:t>(SepGhost, 2020)</w:t></w:r></w:p></w:footnote>'
+        '<w:footnote w:id="1"><w:p><w:r><w:t>See Lin (2023) for details.</w:t></w:r></w:p></w:footnote>'
+        '<w:footnote w:id="2"><w:p><w:r><w:t>Deleted note (DeletedFnGhost, 2021).</w:t></w:r></w:p></w:footnote>'
+    )
     docx = _make_docx(tmp_path / "track_test.docx", body_xml, footnotes_xml=fn_xml)
 
     report = audit_citations(docx)
@@ -170,10 +189,23 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
     assert report["blocking_count"] == 0
     assert report["diagnostic_count"] == 0
 
+    # When only a deleted footnote reference exists in document.xml, its orphaned footnote content is ignored
+    del_only_fn_docx = _make_docx(
+        tmp_path / "deleted_only_fn.docx",
+        '<w:p><w:r><w:t>Body text cites Smith (2020).</w:t></w:r>'
+        '<w:del><w:r><w:footnoteReference w:id="2"/></w:r></w:del></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Smith, A. (2020). Body ref only.</w:t></w:r></w:p>',
+        footnotes_xml='<w:footnote w:id="2"><w:p><w:r><w:t>(DeletedFnGhost, 2021)</w:t></w:r></w:p></w:footnote>',
+    )
+    del_only_rep = audit_citations(del_only_fn_docx)
+    assert del_only_rep["status"] == "PASS", del_only_rep
+
     # Even when References is the very last block in document.xml, footnote citations stay in body_paragraphs
     tail_ref_docx = _make_docx(
         tmp_path / "tail_refs_with_footnote.docx",
-        '<w:p><w:r><w:t>Body text cites Smith (2020).</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Body text cites Smith (2020).</w:t></w:r>'
+        '<w:r><w:footnoteReference w:id="1"/></w:r></w:p>'
         '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
         '<w:p><w:r><w:t>Lin, Y. (2023). Cited only in footnote.</w:t></w:r></w:p>'
         '<w:p><w:r><w:t>Smith, A. (2020). Cited in body.</w:t></w:r></w:p>',
