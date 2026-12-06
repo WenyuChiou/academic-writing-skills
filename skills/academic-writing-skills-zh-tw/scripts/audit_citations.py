@@ -464,6 +464,7 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
             prev_blank = False
             in_html_comment = False
             in_fence = True
+            fence_min_col = fn_list_cols[-1] if fn_list_cols else 0
             fence_ch = m_first_fence.group(1)[0]
             fence_len = len(m_first_fence.group(1))
         else:
@@ -472,6 +473,7 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
             parts = [first_part] if first_part else []
             prev_blank = not bool(first_part)
             in_fence = False
+            fence_min_col = 0
             fence_ch = ""
             fence_len = 0
         in_indented_code = False
@@ -486,11 +488,19 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
                 inner_exp = exp[4:] if indent >= 4 else exp.lstrip(" ")
                 inner_indent = len(inner_exp) - len(inner_exp.lstrip(" "))
                 if in_fence:
-                    if re.match(rf"^[ ]{{0,3}}{re.escape(fence_ch)}{{{fence_len},}}[ \t]*$", inner_exp):
+                    if fence_min_col > 0 and inner_indent < fence_min_col:
                         in_fence = False
-                        prev_blank = True
-                    i += 1
-                    continue
+                        fence_min_col = 0
+                    else:
+                        if inner_indent <= fence_min_col + 3 and re.match(
+                            rf"^{re.escape(fence_ch)}{{{fence_len},}}[ \t]*$",
+                            inner_exp.lstrip(" "),
+                        ):
+                            in_fence = False
+                            fence_min_col = 0
+                            prev_blank = True
+                        i += 1
+                        continue
                 if in_html_comment:
                     end_c = inner_exp.find("-->")
                     if end_c == -1:
@@ -503,16 +513,12 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
                         prev_blank = False
                     i += 1
                     continue
-                if inner_indent < 4:
-                    m_f = re.match(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$", inner_exp)
-                    if m_f and not (m_f.group(1)[0] == "`" and "`" in m_f.group(2)):
-                        in_fence = True
-                        fence_ch = m_f.group(1)[0]
-                        fence_len = len(m_f.group(1))
-                        prev_blank = False
-                        i += 1
-                        continue
-                code_indent = (fn_list_cols[-1] + 4) if fn_list_cols else 4
+                m_li_peek = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", inner_exp)
+                if m_li_peek or prev_blank or inner_exp.strip().startswith(("|", ">")):
+                    while fn_list_cols and inner_indent < fn_list_cols[-1]:
+                        fn_list_cols.pop()
+                base_col = fn_list_cols[-1] if fn_list_cols else 0
+                code_indent = base_col + 4
                 if in_indented_code:
                     if inner_indent >= code_indent:
                         i += 1
@@ -522,16 +528,29 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
                     in_indented_code = True
                     i += 1
                     continue
-                m_li = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", inner_exp)
-                if m_li or prev_blank or inner_exp.strip().startswith(("|", ">")):
-                    while fn_list_cols and inner_indent < fn_list_cols[-1]:
-                        fn_list_cols.pop()
-                if m_li:
-                    c_col = len(m_li.group(0))
+                content_base_col = base_col
+                content_indent = inner_indent
+                content_stripped = inner_exp.lstrip(" ")
+                if m_li_peek and inner_indent <= base_col + 3:
+                    c_col = len(m_li_peek.group(0))
                     if not fn_list_cols or c_col > fn_list_cols[-1]:
                         fn_list_cols.append(c_col)
                     else:
                         fn_list_cols[-1] = c_col
+                    content_base_col = c_col
+                    after_li = inner_exp[c_col:]
+                    content_indent = c_col + (len(after_li) - len(after_li.lstrip(" ")))
+                    content_stripped = after_li.lstrip(" ")
+                if content_indent <= content_base_col + 3:
+                    m_f = re.match(r"^(`{3,}|~{3,})(.*)$", content_stripped)
+                    if m_f and not (m_f.group(1)[0] == "`" and "`" in m_f.group(2)):
+                        in_fence = True
+                        fence_min_col = content_base_col
+                        fence_ch = m_f.group(1)[0]
+                        fence_len = len(m_f.group(1))
+                        prev_blank = False
+                        i += 1
+                        continue
                 cleaned_inner, in_html_comment, _ = _strip_inline_html_comments_on_line(inner_exp)
                 stripped_inner = cleaned_inner.strip()
                 if stripped_inner:
@@ -1158,6 +1177,23 @@ def _strip_inline_html_comments_on_line(
         if tick == -1 and comm == -1:
             out.append(line[i:])
             break
+        first_special = comm if (comm != -1 and (tick == -1 or comm < tick)) else tick
+        lt = line.find("<", i, first_special)
+        if lt != -1:
+            skipped_tag = False
+            scan = lt
+            while scan < first_special:
+                m_tag = _HTML_GENERIC_TAG_RE.search(line, scan)
+                if not m_tag or m_tag.start() >= first_special:
+                    break
+                if m_tag.end() > first_special:
+                    out.append(line[i:m_tag.end()])
+                    i = m_tag.end()
+                    skipped_tag = True
+                    break
+                scan = m_tag.end()
+            if skipped_tag:
+                continue
         if comm != -1 and (tick == -1 or comm < tick):
             bs = 0
             k = comm - 1
@@ -3343,13 +3379,15 @@ def audit_author_year_citations(
             })
 
     for (lead, _co, base_year), group in sorted(by_bare_sig.items()):
-        if len(group) > 1 and any(not r["suffix"] for r in group) and len({r["year"] for r in group}) < len(group):
+        if len(group) > 1 and any(not r["suffix"] for r in group):
+            ex_a = _format_year_token(base_year, "a")
+            ex_b = _format_year_token(base_year, "b")
             findings.append({
                 "code": "CIT003",
                 "severity": "error",
                 "artifact": artifact,
                 "key": f"{lead} ({base_year})",
-                "message": f"Multiple References for '{lead} ({base_year})' lack distinguishing letter suffixes ({base_year}a/{base_year}b)",
+                "message": f"Multiple References for '{lead} ({base_year})' lack distinguishing letter suffixes ({ex_a}/{ex_b})",
             })
 
     known_ref_authors = frozenset(al for r in refs for al in r["aliases"])
