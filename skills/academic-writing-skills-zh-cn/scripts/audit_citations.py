@@ -454,16 +454,27 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
             i += 1
             continue
         fn_id = m_fn.group(1).strip()
-        cleaned_first, in_html_comment, _ = _strip_inline_html_comments_on_line(m_fn.group(2))
-        first_part = cleaned_first.strip()
-        parts: list[str] = [first_part] if first_part else []
-        prev_blank = not bool(first_part)
-        in_fence = False
-        fence_ch = ""
-        fence_len = 0
-        in_indented_code = False
-        m_first_li = re.match(r"^(?:[-*•+]\s+|\d+[.)]\s+)", first_part)
+        raw_first = m_fn.group(2)
+        m_first_li = re.match(r"^(?:[-*•+]\s+|\d+[.)]\s+)", raw_first.lstrip(" "))
         fn_list_cols: list[int] = [len(m_first_li.group(0))] if m_first_li else []
+        first_content = raw_first.lstrip(" ")[len(m_first_li.group(0)):] if m_first_li else raw_first.lstrip(" ")
+        m_first_fence = re.match(r"^(`{3,}|~{3,})(.*)$", first_content)
+        if m_first_fence and not (m_first_fence.group(1)[0] == "`" and "`" in m_first_fence.group(2)):
+            parts: list[str] = []
+            prev_blank = False
+            in_html_comment = False
+            in_fence = True
+            fence_ch = m_first_fence.group(1)[0]
+            fence_len = len(m_first_fence.group(1))
+        else:
+            cleaned_first, in_html_comment, _ = _strip_inline_html_comments_on_line(raw_first)
+            first_part = cleaned_first.strip()
+            parts = [first_part] if first_part else []
+            prev_blank = not bool(first_part)
+            in_fence = False
+            fence_ch = ""
+            fence_len = 0
+        in_indented_code = False
         i += 1
         while i < len(lines):
             nxt = lines[i]
@@ -477,6 +488,7 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
                 if in_fence:
                     if re.match(rf"^[ ]{{0,3}}{re.escape(fence_ch)}{{{fence_len},}}[ \t]*$", inner_exp):
                         in_fence = False
+                        prev_blank = True
                     i += 1
                     continue
                 if in_html_comment:
@@ -492,8 +504,8 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
                     i += 1
                     continue
                 if inner_indent < 4:
-                    m_f = re.match(r"^[ ]{0,3}(`{3,}|~{3,})", inner_exp)
-                    if m_f:
+                    m_f = re.match(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$", inner_exp)
+                    if m_f and not (m_f.group(1)[0] == "`" and "`" in m_f.group(2)):
                         in_fence = True
                         fence_ch = m_f.group(1)[0]
                         fence_len = len(m_f.group(1))
@@ -581,7 +593,92 @@ def _norm_md_link_key(key: str) -> str:
 
 
 _MD_LINK_TITLE_PAT = r"""(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\((?:\\.|[^()\\\n])*\))"""
-_MD_LINK_DEST_PAT = r"(?:<([^<>\n]*)>|((?:\([^()\n]*\)|[^()\s\n])+))"
+
+
+def _scan_md_inline_dest_and_title(text: str, open_paren_pos: int) -> tuple[str, int] | None:
+    """Scan CommonMark inline `(dest "title")` with arbitrary balanced parens in bare destinations."""
+    n = len(text)
+    if open_paren_pos >= n or text[open_paren_pos] != "(":
+        return None
+    pos = open_paren_pos + 1
+    while pos < n and text[pos] in " \t":
+        pos += 1
+    if pos >= n:
+        return None
+    if text[pos] == "<":
+        pos += 1
+        dest_start = pos
+        while pos < n and text[pos] != ">":
+            if text[pos] == "\\" and pos + 1 < n:
+                pos += 2
+                continue
+            if text[pos] in "<\n":
+                return None
+            pos += 1
+        if pos >= n or text[pos] != ">":
+            return None
+        dest = text[dest_start:pos]
+        pos += 1
+    else:
+        dest_start = pos
+        paren_depth = 0
+        while pos < n:
+            ch = text[pos]
+            if ch == "\\" and pos + 1 < n:
+                pos += 2
+                continue
+            if ch in " \t\r\n":
+                break
+            if ch == "(":
+                paren_depth += 1
+            elif ch == ")":
+                if paren_depth == 0:
+                    break
+                paren_depth -= 1
+            pos += 1
+        if paren_depth != 0 or pos == dest_start:
+            return None
+        dest = text[dest_start:pos]
+    ws_start = pos
+    while pos < n and text[pos] in " \t":
+        pos += 1
+    had_ws = pos > ws_start
+    if pos < n and text[pos] == ")":
+        return dest, pos + 1
+    if not had_ws or pos >= n:
+        return None
+    q = text[pos]
+    if q in {'"', "'"}:
+        pos += 1
+        while pos < n and text[pos] != q:
+            if text[pos] == "\\" and pos + 1 < n:
+                pos += 2
+                continue
+            if text[pos] == "\n":
+                return None
+            pos += 1
+        if pos >= n or text[pos] != q:
+            return None
+        pos += 1
+    elif q == "(":
+        pos += 1
+        while pos < n and text[pos] != ")":
+            if text[pos] == "\\" and pos + 1 < n:
+                pos += 2
+                continue
+            if text[pos] in "(\n":
+                return None
+            pos += 1
+        if pos >= n or text[pos] != ")":
+            return None
+        pos += 1
+    else:
+        return None
+    while pos < n and text[pos] in " \t":
+        pos += 1
+    if pos < n and text[pos] == ")":
+        return dest, pos + 1
+    return None
 
 
 def _strip_markdown_link_defs(raw: str) -> tuple[str, dict[str, str]]:
@@ -611,26 +708,38 @@ def _unwrap_markdown_links(
     preserve_urls_at_end: bool = False,
 ) -> str:
     """Convert Markdown links/images to visible text while optionally keeping DOI/URL destinations in References."""
-    out = re.sub(
-        rf"!\[[^\]\n]*\]\([ \t]*{_MD_LINK_DEST_PAT}(?:[ \t]+{_MD_LINK_TITLE_PAT})?[ \t]*\)",
-        "",
-        line,
-    )
+    img_parts: list[str] = []
+    cur = 0
+    for m in re.finditer(r"!\[((?:\[[^\]\n]+\]|[^\]\n])*)\]\(", line):
+        if m.start() < cur:
+            continue
+        parsed = _scan_md_inline_dest_and_title(line, m.end() - 1)
+        if parsed is None:
+            continue
+        img_parts.append(line[cur:m.start()])
+        cur = parsed[1]
+    img_parts.append(line[cur:])
+    out = "".join(img_parts)
     preserved: list[str] = []
 
-    def _repl_inline(match: re.Match[str]) -> str:
-        label = match.group(1)
-        dest = match.group(2) if match.group(2) is not None else (match.group(3) or "")
+    lnk_parts: list[str] = []
+    cur = 0
+    for m in re.finditer(r"(?<!\!)\[(?!\^)((?:\[[^\]\n]+\]|[^\]\n])+)\]\(", out):
+        if m.start() < cur:
+            continue
+        parsed = _scan_md_inline_dest_and_title(out, m.end() - 1)
+        if parsed is None:
+            continue
+        label = m.group(1)
+        dest = parsed[0]
         if preserve_urls_at_end and DOI_OR_URL_RE.search(dest) and not DOI_OR_URL_RE.search(label):
             if dest not in preserved:
                 preserved.append(dest)
-        return label
-
-    out = re.sub(
-        rf"(?<!\!)\[(?!\^)((?:\[[^\]\n]+\]|[^\]\n])+)\]\([ \t]*{_MD_LINK_DEST_PAT}(?:[ \t]+{_MD_LINK_TITLE_PAT})?[ \t]*\)",
-        _repl_inline,
-        out,
-    )
+        lnk_parts.append(out[cur:m.start()])
+        lnk_parts.append(label)
+        cur = parsed[1]
+    lnk_parts.append(out[cur:])
+    out = "".join(lnk_parts)
     if link_defs:
         def _repl_ref_img(match: re.Match[str]) -> str:
             ref_key = _norm_md_link_key(match.group(2) or match.group(1))

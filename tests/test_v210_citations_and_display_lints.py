@@ -2300,3 +2300,40 @@ def test_audit_citations_huge_malformed_numeric_range_bounded_memory(tmp_path: P
     assert any(f.get("code") == "CIT001" and f.get("key") == "[2]" for f in rep["findings"]), rep
     assert any(f.get("code") == "CIT003" for f in rep["findings"]), rep
     assert not any(f.get("code") == "CIT002" for f in rep["findings"]), rep
+
+
+def test_audit_citations_markdown_footnote_first_line_fence_excluded(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_fn_first_line_fence.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) reports clean findings.[^1][^2]\n\n"
+        "[^1]: ~~~python\n"
+        '    print("(Ghost, 2021)")\n'
+        "    ~~~\n\n"
+        "[^2]: ```python\n"
+        '    x = "(Phantom, 2022)"\n'
+        "    ```\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Clean study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=False)
+    assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_nested_balanced_parens_link_dest(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_nested_link_parens.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "[Smith](https://example.org/a_(b_(c))) (2020) and "
+        "[Jones](https://example.org/x_(y_(z)) 'Title') (2021) agree. "
+        "![alt](https://example.org/img_(a_(b)).png)\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). First. [DOI](https://doi.org/10.1000/a_(b_(c)))\n"
+        "- Jones, B. (2021). Second. https://doi.org/10.1000/jones\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=True)
+    assert rep["status"] == "PASS" and rep["references_count"] == 2 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
