@@ -1067,4 +1067,76 @@ def test_audit_citations_shorthand_locators_surname_homonyms_and_org_acronym_gat
     assert rep_who["status"] == "PASS" and rep_who["references_count"] == 1 and not rep_who["findings"], rep_who
 
 
+def test_audit_citations_group_acronyms_full_given_names_and_docx_si_footnotes(tmp_path: Path):
+    # 1. Unlisted group acronym without listed org nouns matches cleanly (while personal surnames stay gated)
+    hrw_md = tmp_path / "hrw_group.md"
+    hrw_md.write_text(
+        "# 1. Intro\n\n"
+        "Documented in recent monitoring (HRW, 2020).\n\n"
+        "## References\n\n"
+        "- Human Rights Watch. (2020). Annual report.\n",
+        encoding="utf-8",
+    )
+    rep_hrw = audit_citations(hrw_md)
+    assert rep_hrw["status"] == "PASS" and rep_hrw["references_count"] == 1 and not rep_hrw["findings"], rep_hrw
+
+    # 2. Spelled-out given names must not enter coauthor list
+    solo_full_name_md = tmp_path / "solo_full_given.md"
+    solo_full_name_md.write_text(
+        "# 1. Intro\n\n"
+        "Smith and Alice (2020) agree.\n\n"
+        "## References\n\n"
+        "- Smith, Alice (2020). A solo-authored paper.\n",
+        encoding="utf-8",
+    )
+    rep_solo_bad = audit_citations(solo_full_name_md)
+    assert rep_solo_bad["status"] == "FINDINGS" and any(f["code"] == "CIT001" for f in rep_solo_bad["findings"]), rep_solo_bad
+    sub_solo_bad = run_manuscript_check(solo_full_name_md, stage="submission")
+    assert sub_solo_bad["status"] == "FINDINGS" and any(f["code"] == "CIT001" for f in sub_solo_bad["blocking_findings"]), sub_solo_bad
+
+    joint_full_name_md = tmp_path / "joint_full_given.md"
+    joint_full_name_md.write_text(
+        "# 1. Intro\n\n"
+        "Smith (2020) and Smith and Jones (2021) agree.\n\n"
+        "## References\n\n"
+        "- Smith, Alice (2020). Solo.\n"
+        "- Smith, Alice, & Jones, Bob (2021). Joint.\n",
+        encoding="utf-8",
+    )
+    rep_joint_ok = audit_citations(joint_full_name_md)
+    assert rep_joint_ok["status"] == "PASS" and rep_joint_ok["references_count"] == 2 and not rep_joint_ok["findings"], rep_joint_ok
+
+    # 3. Word SI-only footnotes must be excluded from main manuscript citation audit
+    si_note_unsatisfied_docx = _make_docx(
+        tmp_path / "si_note_unsatisfied.docx",
+        '<w:p><w:r><w:t>Main body has no citations.</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Smith, A. (2020). Main ref.</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Supporting Information</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>SI discussion carries note.</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p>'
+        '<w:p><w:r><w:t>References from Supporting Information</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Smith, A. (2020). SI copy.</w:t></w:r></w:p>',
+        footnotes_xml='<w:footnote w:id="1"><w:p><w:r><w:t>SI footnote citing Smith (2020).</w:t></w:r></w:p></w:footnote>',
+    )
+    rep_si_uncited = audit_citations(si_note_unsatisfied_docx)
+    assert rep_si_uncited["citations_extracted"] == 0 and any(
+        f["code"] == "CIT002" and f["key"] == "smith (2020)" for f in rep_si_uncited["findings"]
+    ), rep_si_uncited
+
+    si_note_isolated_docx = _make_docx(
+        tmp_path / "si_note_isolated.docx",
+        '<w:p><w:r><w:t>Main body cites Smith (2020).</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Smith, A. (2020). Main ref.</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Supporting Information</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>SI discussion carries isolated note.</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p>'
+        '<w:p><w:r><w:t>References from Supporting Information</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Jones, B. (2021). SI only.</w:t></w:r></w:p>',
+        footnotes_xml='<w:footnote w:id="2"><w:p><w:r><w:t>SI footnote citing Jones (2021).</w:t></w:r></w:p></w:footnote>',
+    )
+    rep_si_isolated = audit_citations(si_note_isolated_docx)
+    assert rep_si_isolated["status"] == "PASS" and not rep_si_isolated["findings"], rep_si_isolated
+
+
+
 

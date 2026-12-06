@@ -157,7 +157,30 @@ def _norm_author(raw: str) -> str:
     return cleaned.casefold()
 
 
-def _extract_docx_note_paragraphs(path: Path) -> list[str]:
+def _collect_visible_note_refs(node: ET.Element, fn_ids: set[str], en_ids: set[str]) -> None:
+    """Collect active footnote/endnote reference IDs under an XML subtree, skipping deleted content."""
+    if node.tag in HIDDEN_TAGS or _is_deleted_table_row(node):
+        return
+    if node.tag == f"{W_PREFIX}footnoteReference":
+        nid = (node.attrib.get(f"{W_PREFIX}id") or "").strip()
+        if nid:
+            fn_ids.add(nid)
+        return
+    if node.tag == f"{W_PREFIX}endnoteReference":
+        nid = (node.attrib.get(f"{W_PREFIX}id") or "").strip()
+        if nid:
+            en_ids.add(nid)
+        return
+    for child in node:
+        _collect_visible_note_refs(child, fn_ids, en_ids)
+
+
+def _extract_docx_note_paragraphs(
+    path: Path,
+    *,
+    allowed_fn_ids: set[str] | None = None,
+    allowed_en_ids: set[str] | None = None,
+) -> list[str]:
     """Extract accepted-view paragraphs from live word/footnotes.xml and word/endnotes.xml notes."""
     paragraphs: list[str] = []
     with zipfile.ZipFile(path, "r") as archive:
@@ -169,28 +192,15 @@ def _extract_docx_note_paragraphs(path: Path) -> list[str]:
         if not note_parts:
             return paragraphs
 
-        active_fn_ids: set[str] = set()
-        active_en_ids: set[str] = set()
-        if "word/document.xml" in names:
-            doc_root = ET.fromstring(archive.read("word/document.xml"))
-
-            def walk_active_refs(node: ET.Element) -> None:
-                if node.tag in HIDDEN_TAGS or _is_deleted_table_row(node):
-                    return
-                if node.tag == f"{W_PREFIX}footnoteReference":
-                    nid = (node.attrib.get(f"{W_PREFIX}id") or "").strip()
-                    if nid:
-                        active_fn_ids.add(nid)
-                    return
-                if node.tag == f"{W_PREFIX}endnoteReference":
-                    nid = (node.attrib.get(f"{W_PREFIX}id") or "").strip()
-                    if nid:
-                        active_en_ids.add(nid)
-                    return
-                for child in node:
-                    walk_active_refs(child)
-
-            walk_active_refs(doc_root)
+        if allowed_fn_ids is not None or allowed_en_ids is not None:
+            active_fn_ids = set(allowed_fn_ids or ())
+            active_en_ids = set(allowed_en_ids or ())
+        else:
+            active_fn_ids = set()
+            active_en_ids = set()
+            if "word/document.xml" in names:
+                doc_root = ET.fromstring(archive.read("word/document.xml"))
+                _collect_visible_note_refs(doc_root, active_fn_ids, active_en_ids)
 
         def walk_note_paras(node: ET.Element, pending: list[str], out: list[str]) -> None:
             if node.tag in HIDDEN_TAGS or _is_deleted_table_row(node):
@@ -215,6 +225,8 @@ def _extract_docx_note_paragraphs(path: Path) -> list[str]:
             is_fn = part_name.endswith("footnotes.xml")
             note_tag = f"{W_PREFIX}footnote" if is_fn else f"{W_PREFIX}endnote"
             active_ids = active_fn_ids if is_fn else active_en_ids
+            if not active_ids:
+                continue
             root = ET.fromstring(archive.read(part_name))
             for note_el in root.findall(f"./{note_tag}"):
                 note_type = (note_el.attrib.get(f"{W_PREFIX}type") or "").strip().lower()
@@ -227,18 +239,24 @@ def _extract_docx_note_paragraphs(path: Path) -> list[str]:
     return paragraphs
 
 
-def _extract_docx_paragraph_entries(path: Path) -> list[tuple[str, str | None]]:
-    """Extract accepted-view .docx (raw_text, generated_num_label) pairs using word/numbering.xml."""
+def _extract_docx_paragraph_entries_with_notes(
+    path: Path,
+) -> tuple[list[tuple[str, str | None]], list[tuple[set[str], set[str]]]]:
+    """Extract accepted-view .docx (raw_text, generated_num_label) pairs alongside per-paragraph note IDs."""
     with zipfile.ZipFile(path, "r") as archive:
-        if "word/numbering.xml" not in archive.namelist():
-            return [(p, None) for p in extract_docx_accepted_report(path)["paragraphs"]]
-        styles = _parse_docx_styles(archive)
-        numbering = _parse_docx_numbering(archive, styles)
+        names = set(archive.namelist())
+        if "word/document.xml" not in names:
+            entries = [(p, None) for p in extract_docx_accepted_report(path)["paragraphs"]]
+            return entries, [(set(), set()) for _ in entries]
+        has_numbering = "word/numbering.xml" in names
+        styles = _parse_docx_styles(archive) if has_numbering else {}
+        numbering = _parse_docx_numbering(archive, styles) if has_numbering else {}
         doc_root = ET.fromstring(archive.read("word/document.xml"))
 
     body = doc_root.find(f"./{W_PREFIX}body")
     if body is None:
-        return [(p, None) for p in extract_docx_accepted_report(path)["paragraphs"]]
+        entries = [(p, None) for p in extract_docx_accepted_report(path)["paragraphs"]]
+        return entries, [(set(), set()) for _ in entries]
 
     abstract_nums = numbering.get("abstract_nums") or {}
     nums = numbering.get("nums") or {}
@@ -311,14 +329,22 @@ def _extract_docx_paragraph_entries(path: Path) -> list[tuple[str, str | None]]:
         return rendered or None
 
     entries: list[tuple[str, str | None]] = []
+    para_note_refs: list[tuple[set[str], set[str]]] = []
 
-    def walk_numbered(node: ET.Element, pending: list[str], active_label: list[str | None]) -> None:
+    def walk_numbered(
+        node: ET.Element,
+        pending: list[str],
+        active_label: list[str | None],
+        pending_fn: set[str],
+        pending_en: set[str],
+    ) -> None:
         if node.tag in HIDDEN_TAGS or _is_deleted_table_row(node):
             return
         if node.tag == f"{W_PREFIX}p":
             parts: list[str] = []
             _collect_visible_text(node, parts)
-            lbl = next_label(node)
+            _collect_visible_note_refs(node, pending_fn, pending_en)
+            lbl = next_label(node) if has_numbering else None
             if active_label[0] is None and lbl is not None:
                 active_label[0] = lbl
             pending.extend(parts)
@@ -327,25 +353,41 @@ def _extract_docx_paragraph_entries(path: Path) -> list[tuple[str, str | None]]:
                 pending.clear()
                 lbl_out = active_label[0]
                 active_label[0] = None
+                fn_out = set(pending_fn)
+                en_out = set(pending_en)
+                pending_fn.clear()
+                pending_en.clear()
                 if lbl_out and re.fullmatch(r"\d+\)?", lbl_out):
                     lbl_out = f"{lbl_out.rstrip(')')}."
                 if joined:
                     entries.append((joined, lbl_out))
+                    para_note_refs.append((fn_out, en_out))
             return
         if node.tag in {f"{W_PREFIX}body", f"{W_PREFIX}tc", f"{W_PREFIX}txbxContent"}:
             scope_pending: list[str] = []
             scope_lbl: list[str | None] = [None]
+            scope_fn: set[str] = set()
+            scope_en: set[str] = set()
             for child in node:
-                walk_numbered(child, scope_pending, scope_lbl)
+                walk_numbered(child, scope_pending, scope_lbl, scope_fn, scope_en)
             flushed: list[str] = []
             _flush_pending_paragraph(scope_pending, flushed)
             for item in flushed:
                 entries.append((item, None))
+                para_note_refs.append((set(scope_fn), set(scope_en)))
+                scope_fn.clear()
+                scope_en.clear()
             return
         for child in node:
-            walk_numbered(child, pending, active_label)
+            walk_numbered(child, pending, active_label, pending_fn, pending_en)
 
-    walk_numbered(doc_root, [], [None])
+    walk_numbered(doc_root, [], [None], set(), set())
+    return entries, para_note_refs
+
+
+def _extract_docx_paragraph_entries(path: Path) -> list[tuple[str, str | None]]:
+    """Extract accepted-view .docx (raw_text, generated_num_label) pairs using word/numbering.xml."""
+    entries, _ = _extract_docx_paragraph_entries_with_notes(path)
     return entries
 
 
@@ -731,7 +773,10 @@ def partition_body_and_references(
 
     ref_indices = [idx for idx, p in enumerate(paragraphs) if REF_HEADING_RE.match(p.strip())]
     if not ref_indices:
-        return list(paragraphs), [], {"found_references": False}
+        return list(paragraphs), [], {
+            "found_references": False,
+            "body_indices": list(range(len(paragraphs))),
+        }
 
     def _is_under_supplement(idx: int) -> bool:
         for j in range(idx - 1, -1, -1):
@@ -767,8 +812,10 @@ def partition_body_and_references(
     )
     ref_start = ranked[0]
     body_paragraphs = list(paragraphs[:ref_start])
+    body_indices = list(range(ref_start))
     ref_paragraphs: list[str] = []
     pending_si_body: list[str] = []
+    pending_si_indices: list[int] = []
     si_level = 0
     mode = "refs"
 
@@ -807,15 +854,18 @@ def partition_body_and_references(
                 mode = "si_body"
                 si_level = hdr_level
                 pending_si_body.append(stripped)
+                pending_si_indices.append(p_idx)
                 continue
             if is_post_head:
                 mode = "post_body"
                 body_paragraphs.append(stripped)
+                body_indices.append(p_idx)
                 continue
             ref_paragraphs.append(_ref_view(p_idx, stripped))
         elif mode == "si_body":
             if is_sm_or_ref:
                 pending_si_body.clear()
+                pending_si_indices.clear()
                 si_level = 0
                 mode = "sm_refs"
             elif (
@@ -823,22 +873,28 @@ def partition_body_and_references(
                 or is_plain_non_si_exit
             ):
                 body_paragraphs.extend(pending_si_body)
+                body_indices.extend(pending_si_indices)
                 pending_si_body.clear()
+                pending_si_indices.clear()
                 si_level = 0
                 mode = "post_body"
                 body_paragraphs.append(stripped)
+                body_indices.append(p_idx)
             else:
                 if is_si_head and hdr_level > 0 and (si_level == 0 or hdr_level < si_level):
                     si_level = hdr_level
                 pending_si_body.append(stripped)
+                pending_si_indices.append(p_idx)
         elif mode == "sm_refs":
             if is_si_head:
                 mode = "si_body"
                 si_level = hdr_level
                 pending_si_body.append(stripped)
+                pending_si_indices.append(p_idx)
             elif is_post_head and not is_sm_or_ref:
                 mode = "post_body"
                 body_paragraphs.append(stripped)
+                body_indices.append(p_idx)
         else:
             if is_sm_or_ref:
                 mode = "sm_refs"
@@ -846,17 +902,21 @@ def partition_body_and_references(
                 mode = "si_body"
                 si_level = hdr_level
                 pending_si_body.append(stripped)
+                pending_si_indices.append(p_idx)
             else:
                 body_paragraphs.append(stripped)
+                body_indices.append(p_idx)
 
     if pending_si_body:
         body_paragraphs.extend(pending_si_body)
+        body_indices.extend(pending_si_indices)
 
     ref_paragraphs = _split_inline_references_if_needed(ref_paragraphs)
     return body_paragraphs, ref_paragraphs, {
         "found_references": True,
         "references_heading": paragraphs[ref_start].strip(),
         "body_paragraphs": len(body_paragraphs),
+        "body_indices": body_indices,
         "reference_entries": len(ref_paragraphs),
     }
 
@@ -1164,6 +1224,152 @@ def _extract_given_initials(text: str) -> str:
     return "".join(inits)
 
 
+def _parse_ref_author_list(author_clean: str, lead_norm: str, lead_initial: str) -> list[tuple[str, str]]:
+    """Parse reference author block into ordered (surname, initials) pairs without confusing given names for coauthors."""
+    _ref_suffixes = {
+        "jr", "jr.", "sr", "sr.", "ii", "iii", "iv",
+        "inc", "inc.", "ltd", "ltd.", "llc", "corp", "co",
+        "phd", "md", "ed", "eds", "et al", "et al.",
+    }
+
+    def _is_valid_person_surname(tok: str) -> bool:
+        return bool(tok and len(tok) >= 2 and not re.fullmatch(r"[a-z](?:\s+[a-z])*", tok))
+
+    def _parse_single_person(chunk: str) -> tuple[str, str] | None:
+        raw_c = chunk.strip()
+        if not raw_c or raw_c.lower() in _ref_suffixes:
+            return None
+        if "," in raw_c:
+            segs = [s.strip() for s in raw_c.split(",") if s.strip() and s.strip().lower() not in _ref_suffixes]
+            if not segs:
+                return None
+            sur_base, sur_init = _split_trailing_initial(segs[0])
+            if not sur_init and len(segs) >= 2:
+                sur_init = _extract_given_initials(segs[1])
+            tok = _norm_author(sur_base)
+            return (tok, sur_init) if _is_valid_person_surname(tok) else None
+        toks = raw_c.split()
+        lead_inits: list[str] = []
+        while (
+            len(toks) >= 2
+            and not _COUNTRY_ABBR_RE.fullmatch(toks[0])
+            and _INITIAL_TOKEN_UPPER_RE.fullmatch(toks[0])
+        ):
+            lead_inits.extend(re.findall(r"[A-Za-z]", toks.pop(0)))
+        if lead_inits:
+            tok = _norm_author(" ".join(toks))
+            return (tok, "".join(lead_inits).lower()) if _is_valid_person_surname(tok) else None
+        sur_base, sur_init = _split_trailing_initial(raw_c)
+        tok = _norm_author(sur_base)
+        return (tok, sur_init) if _is_valid_person_surname(tok) else None
+
+    parsed_people: list[tuple[str, str]] = []
+    if "、" in author_clean:
+        for seg in author_clean.split("、"):
+            person = _parse_single_person(seg)
+            if person:
+                parsed_people.append(person)
+        return parsed_people
+
+    if ";" in author_clean:
+        parts_semi = [s.strip() for s in author_clean.split(";") if s.strip()]
+        if parts_semi:
+            parts_semi[-1] = re.sub(r"^(?:&|and)\s+", "", parts_semi[-1], flags=re.IGNORECASE).strip()
+        for seg in parts_semi:
+            person = _parse_single_person(seg)
+            if person:
+                parsed_people.append(person)
+        return parsed_people
+
+    and_matches = list(re.finditer(r",?\s*(?:&|\band\b)\s*", author_clean, flags=re.IGNORECASE))
+    if and_matches:
+        m_last = and_matches[-1]
+        before_and = author_clean[:m_last.start()].strip().rstrip(",")
+        after_and = author_clean[m_last.end():].strip()
+        before_segs = [s.strip() for s in before_and.split(",") if s.strip() and s.strip().lower() not in _ref_suffixes]
+        after_has_comma = "," in after_and
+        after_toks = after_and.split()
+        after_is_first_last = (
+            (not after_has_comma)
+            and len(after_toks) >= 2
+            and not _split_trailing_initial(after_and)[1]
+            and after_toks[0].lower() not in SURNAME_PARTICLES
+            and not _COUNTRY_ABBR_RE.fullmatch(after_toks[0])
+            and not _INITIAL_TOKEN_UPPER_RE.fullmatch(after_toks[0])
+            and not re.match(r"^(?:et\s+al\.?|and\b)", after_and, re.IGNORECASE)
+        )
+        if before_segs and bool(_split_trailing_initial(before_segs[0])[1]):
+            for seg in before_segs:
+                person = _parse_single_person(seg)
+                if person:
+                    parsed_people.append(person)
+        elif (
+            len(before_segs) >= 2
+            and len(before_segs) % 2 == 0
+            and (
+                all(not _COUNTRY_ABBR_RE.fullmatch(s) and _INITIAL_SEG_UPPER_RE.fullmatch(s) for s in before_segs[1::2])
+                or (
+                    (after_has_comma or after_is_first_last)
+                    and not any(
+                        bool(s.split())
+                        and not _COUNTRY_ABBR_RE.fullmatch(s.split()[0])
+                        and _INITIAL_TOKEN_UPPER_RE.fullmatch(s.split()[0])
+                        and len(s.split()) >= 2
+                        for s in before_segs[1::2]
+                    )
+                )
+            )
+        ):
+            for k in range(0, len(before_segs), 2):
+                tok = _norm_author(before_segs[k])
+                init = _extract_given_initials(before_segs[k + 1])
+                if _is_valid_person_surname(tok):
+                    parsed_people.append((tok, init))
+        else:
+            for seg in before_segs:
+                if not _COUNTRY_ABBR_RE.fullmatch(seg) and _INITIAL_SEG_UPPER_RE.fullmatch(seg):
+                    if parsed_people and not parsed_people[-1][1]:
+                        parsed_people[-1] = (parsed_people[-1][0], "".join(re.findall(r"[A-Za-z]", seg)).lower())
+                    continue
+                person = _parse_single_person(seg)
+                if person:
+                    parsed_people.append(person)
+
+        if after_and:
+            if after_is_first_last:
+                sur_tok = _norm_author(after_toks[-1])
+                init = _extract_given_initials(" ".join(after_toks[:-1]))
+                if _is_valid_person_surname(sur_tok):
+                    parsed_people.append((sur_tok, init))
+            else:
+                person = _parse_single_person(after_and)
+                if person:
+                    parsed_people.append(person)
+        return parsed_people
+
+    segs = [s.strip() for s in author_clean.split(",") if s.strip() and s.strip().lower() not in _ref_suffixes]
+    if len(segs) >= 2 and _split_trailing_initial(segs[0])[1]:
+        for seg in segs:
+            person = _parse_single_person(seg)
+            if person:
+                parsed_people.append(person)
+    elif len(segs) >= 4 and len(segs) % 2 == 0:
+        for k in range(0, len(segs), 2):
+            tok = _norm_author(segs[k])
+            init = _extract_given_initials(segs[k + 1])
+            if _is_valid_person_surname(tok):
+                parsed_people.append((tok, init))
+    elif len(segs) == 2:
+        init = lead_initial or _extract_given_initials(segs[1])
+        if _is_valid_person_surname(lead_norm):
+            parsed_people.append((lead_norm, init))
+    elif segs:
+        person = _parse_single_person(segs[0])
+        if person:
+            parsed_people.append(person)
+    return parsed_people
+
+
 def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
     """Parse an author-year reference entry into normalized lead surname(s), aliases, year, and suffix."""
     text = line.strip()
@@ -1228,25 +1434,7 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", author_clean, re.IGNORECASE))
         multi_author = False
     else:
-        second_norm = _extract_second_author(author_clean)
-        all_authors = {lead_norm}
-        parsed_people: list[tuple[str, str]] = []
-        if second_norm:
-            all_authors.add(second_norm)
-        _ref_suffixes = {"jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "inc", "inc.", "ltd", "ltd.", "llc", "corp", "co", "phd", "md", "ed", "eds", "et al", "et al."}
-        for raw_seg in re.split(r"(?:,|&|\band\b|、)", author_clean, flags=re.IGNORECASE):
-            seg = raw_seg.strip()
-            if not seg or seg.lower() in _ref_suffixes:
-                continue
-            if not _COUNTRY_ABBR_RE.fullmatch(seg) and _INITIAL_SEG_UPPER_RE.fullmatch(seg):
-                if parsed_people and not parsed_people[-1][1]:
-                    parsed_people[-1] = (parsed_people[-1][0], "".join(re.findall(r"[A-Za-z]", seg)).lower())
-                continue
-            seg_base, seg_init = _split_trailing_initial(seg)
-            tok = _norm_author(seg_base)
-            if tok and len(tok) >= 2 and not re.fullmatch(r"[a-z](?:\s+[a-z])*", tok):
-                all_authors.add(tok)
-                parsed_people.append((tok, seg_init))
+        parsed_people = _parse_ref_author_list(author_clean, lead_norm, lead_initial)
         non_lead_details = []
         skipped_lead = False
         for tok, tok_init in parsed_people:
@@ -1254,9 +1442,17 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
                 skipped_lead = True
             else:
                 non_lead_details.append((tok, tok_init))
-        if second_norm and second_norm not in [s for s, _ in non_lead_details]:
-            non_lead_details.insert(0, (second_norm, ""))
+        if (
+            not non_lead_details
+            and not "," in author_clean
+            and re.search(r"\s+(?:&|and)\s+|、", author_clean, re.IGNORECASE)
+        ):
+            fallback_second = _extract_second_author(author_clean)
+            if fallback_second and fallback_second != lead_norm:
+                non_lead_details.append((fallback_second, ""))
         non_lead_authors = [s for s, _ in non_lead_details]
+        all_authors = {lead_norm} | set(non_lead_authors)
+        second_norm = non_lead_authors[0] if non_lead_authors else ""
 
         has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", author_clean, re.IGNORECASE))
         multi_author = (
@@ -1272,16 +1468,12 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         and not non_lead_details
         and not second_norm
         and not has_et_al
+        and "," not in author_clean
         and "、" not in author_clean
         and not _has_personal_initials(author_clean)
         and not re.search(r"\s+(?:&|and)\s+", author_clean, re.IGNORECASE)
         and len(lead_norm.split()) >= 2
         and lead_norm.split()[0] not in SURNAME_PARTICLES
-        and (
-            bool(ORG_NOUN_RE.search(author_clean))
-            or bool(aliases - {lead_norm})
-            or lead_norm in {"world bank", "united nations"}
-        )
     )
 
     return {
@@ -2088,11 +2280,12 @@ def audit_citations(
         }
 
     md_footnotes: dict[str, str] = {}
+    para_note_refs: list[tuple[set[str], set[str]]] = []
     try:
         if ms_path.suffix.lower() in {".md", ".markdown", ".txt"}:
             entries, md_footnotes = _extract_text_paragraph_entries_and_footnotes(ms_path)
         else:
-            entries = extract_document_paragraph_entries(ms_path)
+            entries, para_note_refs = _extract_docx_paragraph_entries_with_notes(ms_path)
     except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError, UnicodeDecodeError) as exc:
         return {
             "status": "ERROR",
@@ -2108,7 +2301,18 @@ def audit_citations(
         generated_labels=generated_labels,
     )
     if ms_path.suffix.lower() == ".docx":
-        note_paras = _extract_docx_note_paragraphs(ms_path)
+        allowed_fn_ids: set[str] = set()
+        allowed_en_ids: set[str] = set()
+        for bp_idx in part_info.get("body_indices", []):
+            if 0 <= bp_idx < len(para_note_refs):
+                fn_set, en_set = para_note_refs[bp_idx]
+                allowed_fn_ids.update(fn_set)
+                allowed_en_ids.update(en_set)
+        note_paras = _extract_docx_note_paragraphs(
+            ms_path,
+            allowed_fn_ids=allowed_fn_ids,
+            allowed_en_ids=allowed_en_ids,
+        )
         if note_paras:
             body_paragraphs.extend(note_paras)
             part_info["body_paragraphs"] = len(body_paragraphs)
