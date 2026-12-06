@@ -558,10 +558,10 @@ def _strip_markdown_inline_formatting(text: str) -> str:
     out = re.sub(r"(?<!\\)<br\s*/?>", " ", out, flags=re.IGNORECASE)
     for _ in range(3):
         out = _HTML_INLINE_TAG_RE.sub(r"\2", out)
-        out = re.sub(r"\*\*(\S(?:[^*\n]*?\S)?)\*\*", r"\1", out)
-        out = re.sub(r"(?<!\w)__(\S(?:[^_\n]*?\S)?)__(?!\w)", r"\1", out)
-        out = re.sub(r"(?<!\*)\*(\S(?:[^*\n]*?\S)?)\*(?!\*)", r"\1", out)
-        out = re.sub(r"(?<!\w)_(\S(?:[^_\n]*?\S)?)_(?!\w)", r"\1", out)
+        out = re.sub(r"(?<!\\)\*\*(\S(?:[^*\n]*?\S)?)(?<!\\)\*\*", r"\1", out)
+        out = re.sub(r"(?<!\\)(?<!\w)__(\S(?:[^_\n]*?\S)?)(?<!\\)__(?!\w)", r"\1", out)
+        out = re.sub(r"(?<!\\)(?<!\*)\*(\S(?:[^*\n]*?\S)?)(?<!\\)\*(?!\*)", r"\1", out)
+        out = re.sub(r"(?<!\\)(?<!\w)_(\S(?:[^_\n]*?\S)?)(?<!\\)_(?!\w)", r"\1", out)
     return out
 
 
@@ -839,16 +839,12 @@ def _md_lines_in_list_context(text: str) -> tuple[list[int], list[bool]]:
             continue
         indent = len(rest) - len(rest.lstrip(" "))
         stripped = rest.lstrip(" ")
-        if bq_depth == 0 and re.match(r"^[ ]{0,3}#{1,6}(?:\s|$)", rest):
-            list_cols.clear()
-            in_list_flags.append(False)
-            prev_blank = True
-            continue
         m_li_peek = re.match(r"^([ ]*)(?:[-*•+]\s+|\d{1,9}[.)]\s+)", rest)
         if (
             m_li_peek
             or prev_blank
             or stripped.startswith(("|", ">"))
+            or re.match(r"^#{1,6}(?:\s|$)", stripped)
             or bq_depth < (list_cols[-1][0] if list_cols else 0)
         ):
             while list_cols and (
@@ -857,6 +853,10 @@ def _md_lines_in_list_context(text: str) -> tuple[list[int], list[bool]]:
                 list_cols.pop()
         cur_in_list = bool(list_cols and list_cols[-1][0] == bq_depth)
         base_col = list_cols[-1][1] if cur_in_list else 0
+        if indent <= base_col + 3 and re.match(r"^#{1,6}(?:\s|$)", stripped):
+            in_list_flags.append(cur_in_list)
+            prev_blank = True
+            continue
         m_li: re.Match[str] | None = None
         if indent <= base_col + 3:
             li_pat = r"^([ ]*)(?:[-*•+]\s+|\d{1,9}[.)]\s+)" if (prev_blank or cur_in_list) else r"^([ ]*)(?:[-*•+]\s+\S|1[.)]\s+\S)"
@@ -1277,6 +1277,7 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                     inner_exp.lstrip(" "),
                 ):
                     in_fence = False
+                    prev_blank = True
                 out.append("")
                 continue
 
@@ -1286,6 +1287,7 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 m_li_peek
                 or prev_blank
                 or stripped.startswith(("|", ">"))
+                or re.match(r"^#{1,6}(?:\s|$)", stripped)
                 or bq_depth < (list_cols[-1][0] if list_cols else 0)
             ):
                 while list_cols and (
@@ -1376,7 +1378,18 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
             and re.fullmatch(r"(?:={2,}|-{2,})", lines[idx + 1].strip())
             and not re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\||#{1,6}\s)", c_strip)
         )
-        if bq_depth == 0 and c_strip:
+        is_atx_here = (
+            is_md
+            and indent <= base_col + 3
+            and bool(re.match(r"^#{1,6}(?:\s|$)", stripped))
+            and not stripped.startswith("\\#")
+        )
+        is_rule_here = (
+            is_md
+            and indent <= base_col + 3
+            and bool(re.fullmatch(r"(?:={2,}|-{2,}|(?:[-*_]\s*){3,})", stripped))
+        )
+        if bq_depth == 0 and not list_cols and c_strip:
             h_cand = _unescape_markdown_text(_strip_markdown_inline_formatting(c_strip)) if is_md else c_strip
             if is_md and re.match(r"^#{1,6}\s+\S", h_cand):
                 h_cand = re.sub(r"\s+#+$", "", h_cand).strip()
@@ -1394,7 +1407,7 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 list_cols.clear()
 
         out.append(cleaned_line)
-        prev_blank = (not bool(c_strip)) or is_setext_here
+        prev_blank = (not bool(c_strip)) or is_setext_here or is_atx_here or is_rule_here
 
     return "\n".join(out)
 
@@ -1418,10 +1431,12 @@ def _extract_text_paragraph_entries_and_footnotes(
         if md_footnotes:
             md_footnotes = {
                 k: _unescape_markdown_text(
-                    _unwrap_markdown_links(
-                        _strip_markdown_code_spans(v, strip_html_comments=True),
-                        link_defs=md_link_defs,
-                        preserve_urls_at_end=False,
+                    _strip_markdown_inline_formatting(
+                        _unwrap_markdown_links(
+                            _strip_markdown_code_spans(v, strip_html_comments=True),
+                            link_defs=md_link_defs,
+                            preserve_urls_at_end=False,
+                        )
                     )
                 )
                 for k, v in md_footnotes.items()
@@ -1441,6 +1456,7 @@ def _extract_text_paragraph_entries_and_footnotes(
             current.clear()
             if is_md and text:
                 text = _unwrap_markdown_links(text, link_defs=md_link_defs, preserve_urls_at_end=in_refs)
+                text = _strip_markdown_inline_formatting(text)
                 text = _unescape_markdown_text(text)
             if text:
                 blocks.append(text)

@@ -2030,3 +2030,55 @@ def test_audit_citations_markdown_multiline_wrapped_link_title_unwrapped(tmp_pat
     rep = audit_citations(md_path, check_doi=True)
     assert rep["status"] == "PASS" and rep["references_count"] == 2 and not rep["findings"], rep
     assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_soft_wrapped_emphasis_unwrapped(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_soft_wrapped_emphasis.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "*Smith\n"
+        "and Jones* (2020) and **Alpha\n"
+        "and Beta** (2021) as well as \\*Literal\n"
+        "Asterisks\\* agree.\n\n"
+        "## References\n\n"
+        "- Smith, A., & Jones, B. (2020). First study.\n"
+        "- Alpha, C., & Beta, D. (2021). Second study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=False)
+    assert rep["status"] == "PASS" and rep["references_count"] == 2 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_indented_code_directly_below_heading_excluded(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_heading_then_indented_code.md"
+    md_path.write_text(
+        "# Example\n"
+        "    (Ghost, 2021)\n\n"
+        "Smith (2020) reports real results.\n\n"
+        "---\n"
+        "    (Phantom, 2022)\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=False)
+    assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_nested_heading_inside_list_preserves_list_context(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_nested_heading_in_list.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "1. First item\n"
+        "   ## Subheading\n\n"
+        "       (Ghost, 2021)\n\n"
+        "   Continuing list item citing Smith (2020).\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=False)
+    assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
