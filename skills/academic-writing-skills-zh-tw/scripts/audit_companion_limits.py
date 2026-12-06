@@ -26,6 +26,12 @@ BLOCK_BREAK_RE = re.compile(r"^(?:#{1,6}\s|```|---+$|\*\*\*+$)")
 MISPLACED_CURRENCY_MINUS_RE = re.compile(r"\$-(?=[0-9])")
 TEX_MISPLACED_CURRENCY_MINUS_RE = re.compile(r"\\\$-(?=(?:\\text\{)?[0-9])")
 MISSING_BRACKET_SPACE_RE = re.compile(r"\d\[(?:\d|[-+])")
+TABLE_NOTE_START_RE = re.compile(r"^(?:[*_]{1,2})?(?:notes?|註|注)(?:[*_]{1,2})?\s*([.:：])\s*(.*)$", re.IGNORECASE)
+_NOTE_ABBR_MASK_RE = re.compile(
+    r"\b(?:e\.g|i\.e|U\.S|U\.K|vs|No|Fig|Figs|Tab|Eq|Eqs|Ref|Refs|Sec|Ch|Vol|pp|Dr|Prof|St|Inc|Ltd)\."
+    r"|\bet\s+al\.(?=\s*(?:[,;(0-9]|(?-i:[a-z])))",
+    re.IGNORECASE,
+)
 LATEX_FLOAT_ENV_RE = re.compile(
     r"\\begin\{(figure\*?|table\*?|longtable)\}(.*?)\\end\{\1\}", re.DOTALL | re.IGNORECASE
 )
@@ -895,6 +901,180 @@ def check_docx_tables(path: Path) -> list[dict[str, Any]]:
     return findings
 
 
+def _count_note_sentences(note_body: str) -> int:
+    """Count sentences in a table note body after masking decimals and scholarly abbreviations."""
+    masked = re.sub(r"\d+\.\d+", "0", note_body)
+    masked = _NOTE_ABBR_MASK_RE.sub("ABBR", masked)
+    masked = re.sub(r"\b[A-Za-z]\.", "I", masked)
+    terminators = re.findall(r"[.!?。！？]+", masked)
+    return max(1 if note_body.strip() else 0, len(terminators))
+
+
+def _evaluate_table_note(
+    note_text: str,
+    artifact: str,
+    *,
+    location: str,
+    max_sentences: int,
+    max_chars: int,
+    max_cjk_chars: int,
+) -> list[dict[str, Any]]:
+    cleaned = re.sub(r"\s+", " ", note_text).strip()
+    m = TABLE_NOTE_START_RE.match(cleaned)
+    if not m:
+        return []
+    body = m.group(2).strip()
+    if not body:
+        return []
+    sentences = _count_note_sentences(body)
+    cjk_count = len(re.findall(r"[\u3400-\u9fff]", body))
+    is_cjk = (cjk_count / max(1, len(body))) >= 0.30
+    char_limit = max_cjk_chars if is_cjk else max_chars
+    if sentences > max_sentences or len(body) > char_limit:
+        return [{
+            "code": "COMP010",
+            "severity": "diagnostic",
+            "artifact": artifact,
+            "location": location,
+            "sentences": sentences,
+            "chars": len(body),
+            "message": (
+                f"Table note ({location}) is verbose ({sentences} sentence(s), {len(body)} chars; "
+                f"default <= {max_sentences} sentences / {char_limit} chars): keep table notes concise and data-metadata-only, "
+                "and move interpretive prose to main text"
+            ),
+        }]
+    return []
+
+
+def check_table_notes(
+    path: Path,
+    max_sentences: int = 2,
+    max_chars: int = 240,
+    max_cjk_chars: int = 120,
+) -> list[dict[str, Any]]:
+    """Flag verbose multi-sentence prose table notes after tables across .md, .tex, and .docx."""
+    findings: list[dict[str, Any]] = []
+    suffix = path.suffix.lower()
+
+    if suffix == ".docx":
+        with zipfile.ZipFile(path, "r") as archive:
+            root = ET.fromstring(archive.read("word/document.xml"))
+        body = root.find(f"./{W_PREFIX}body")
+        if body is None:
+            return findings
+        children = list(body)
+        table_idx = 0
+        i = 0
+        while i < len(children):
+            el = children[i]
+            if el.tag == f"{W_PREFIX}tbl":
+                table_idx += 1
+                j = i + 1
+                while j < len(children) and j <= i + 2:
+                    nxt = children[j]
+                    if nxt.tag != f"{W_PREFIX}p":
+                        break
+                    if _has_deleted_paragraph_mark(nxt):
+                        j += 1
+                        continue
+                    parts: list[str] = []
+                    _collect_visible_text(nxt, parts)
+                    txt = re.sub(r"[ \t]+", " ", "".join(parts)).strip()
+                    if not txt:
+                        j += 1
+                        continue
+                    if TABLE_NOTE_START_RE.match(txt):
+                        findings.extend(_evaluate_table_note(
+                            txt,
+                            str(path),
+                            location=f"Table {table_idx}",
+                            max_sentences=max_sentences,
+                            max_chars=max_chars,
+                            max_cjk_chars=max_cjk_chars,
+                        ))
+                    break
+            i += 1
+        return findings
+
+    if suffix == ".tex":
+        raw = _strip_latex_comments(path.read_text(encoding="utf-8"))
+        for idx, blk in enumerate(re.finditer(r"\\begin\{tablenotes\}(?:\[[^\]]*\])?(.*?)\\end\{tablenotes\}", raw, re.DOTALL), start=1):
+            content = blk.group(1)
+            items = re.split(r"\\item\b(?:\[[^\]]*\])?", content)
+            for item in items:
+                unwrapped = re.sub(
+                    r"\\(?:tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)\b",
+                    "",
+                    _unwrap_latex_inline(item),
+                ).strip()
+                if TABLE_NOTE_START_RE.match(unwrapped):
+                    findings.extend(_evaluate_table_note(
+                        unwrapped,
+                        str(path),
+                        location=f"tablenotes {idx}",
+                        max_sentences=max_sentences,
+                        max_chars=max_chars,
+                        max_cjk_chars=max_cjk_chars,
+                    ))
+        return findings
+
+    # Markdown / text pipe tables
+    lines = path.read_text(encoding="utf-8").splitlines()
+    in_table = False
+    after_table_blanks = -1
+    table_count = 0
+    idx = 0
+    while idx < len(lines):
+        stripped = lines[idx].strip()
+        if stripped.startswith("|") and "|" in stripped[1:]:
+            if not in_table:
+                in_table = True
+                table_count += 1
+            after_table_blanks = 0
+            idx += 1
+            continue
+        if in_table and not stripped:
+            in_table = False
+            after_table_blanks = 1
+            idx += 1
+            continue
+        if in_table:
+            in_table = False
+            after_table_blanks = 0
+
+        if after_table_blanks >= 0:
+            if not stripped:
+                after_table_blanks += 1
+                if after_table_blanks > 2:
+                    after_table_blanks = -1
+                idx += 1
+                continue
+            if TABLE_NOTE_START_RE.match(stripped):
+                note_lines = [stripped]
+                j = idx + 1
+                while j < len(lines):
+                    nxt = lines[j].strip()
+                    if not nxt or BLOCK_BREAK_RE.match(nxt) or nxt.startswith("|"):
+                        break
+                    note_lines.append(nxt)
+                    j += 1
+                findings.extend(_evaluate_table_note(
+                    " ".join(note_lines),
+                    str(path),
+                    location=f"Table {table_count} line {idx + 1}",
+                    max_sentences=max_sentences,
+                    max_chars=max_chars,
+                    max_cjk_chars=max_cjk_chars,
+                ))
+                after_table_blanks = -1
+                idx = j
+                continue
+            after_table_blanks = -1
+        idx += 1
+    return findings
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--highlights", type=Path)
@@ -906,6 +1086,7 @@ def main() -> int:
     parser.add_argument("--tex", type=Path, action="append", default=[])
     parser.add_argument("--bib", type=Path, action="append", default=[])
     parser.add_argument("--docx-tables", type=Path, action="append", default=[])
+    parser.add_argument("--table-notes", type=Path, action="append", default=[])
     parser.add_argument("--caption-order", type=Path, action="append", default=[])
     parser.add_argument("--max-highlight-chars", type=int, default=85)
     parser.add_argument("--max-abstract-words", type=int, default=250)
@@ -934,6 +1115,8 @@ def main() -> int:
         findings.extend(check_latex_citations(args.tex, args.bib))
     for docx_path in args.docx_tables:
         findings.extend(check_docx_tables(docx_path))
+    for note_path in args.table_notes:
+        findings.extend(check_table_notes(note_path))
     for cap_path in args.caption_order:
         findings.extend(check_caption_duplicates_and_order(extract_caption_occurrences(cap_path)))
     if args.scale_items and args.band is not None:

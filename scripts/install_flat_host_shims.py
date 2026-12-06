@@ -30,6 +30,7 @@ DELEGATE_REQUIRED_SCRIPTS = (
     "audit_candidate_text.py",
     "audit_text_consistency.py",
     "audit_docx_structure.py",
+    "audit_citations.py",
     "audit_companion_limits.py",
     "audit_figure_style.py",
     "audit_handoff.py",

@@ -113,8 +113,9 @@ Use bundled scripts when relevant in managed workflows (inspect every match in c
 - `scripts/init_writing_ledger.py` & `scripts/audit_handoff.py`: opt-in `.writing/<stem>.ledger.json`/`<stem>.outline.md` and scope-dependent hash logs (`COVERAGE_COMPLETE` ≠ certification)
 - `scripts/audit_revision_triad.py`: verify Clean Revision, Track-Change Final, and Response Document parity (`working-draft` or `final`)
 - `scripts/audit_docx_structure.py`: inspect Word OOXML tracked changes, authors, comments, parent-linked replies, fields, and placeholders
-- `scripts/audit_companion_limits.py`: check Highlights (`<= 85` chars), Abstract word caps, caption sync, `-$40K` formatting, CSV `available`/`NA`, subscale steps, `COMP007`–`COMP009`
-- `scripts/audit_figure_style.py`: lint Matplotlib scripts and PNG widths for baked-in titles, inside legends, glyph traps, colliding ticks, and axis drift
+- `scripts/audit_citations.py`: run bidirectional in-text citation vs. References reconciliation across `.docx` and `.md` manuscripts (Author-Year and numeric styles)
+- `scripts/audit_companion_limits.py`: check Highlights (`<= 85` chars), Abstract word caps, caption sync, `-$40K` formatting, CSV `available`/`NA`, subscale steps, `COMP007`–`COMP010`
+- `scripts/audit_figure_style.py`: lint Matplotlib scripts and PNG widths for baked-in titles, inside legends, glyph traps, colliding ticks, axis drift, and in-figure `Note:` or `Panel A/B` headers (`FIG007`)
 - `scripts/run_regression_tests.py`: verify audit scripts against bundled failure cases
 
 ## Gate the Exact Candidate & Run Four Passes

@@ -11,6 +11,16 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-05
+
+### Added
+
+- **Bidirectional `.docx` / `.md` / `.txt` Citation Reconciler (`scripts/audit_citations.py`):** deterministic stdlib reconciler supporting both **Author-Year** (APA / AGU / Harvard / CJK, compound particles, `[ACRONYM]` aliases, APA `(YYYY, Month Day)` dates, multi-year lists `2026a, b`) and **Numeric** (`[1]`, `[2, 4]`, `[3-5]`) styles with auto-detection, tracked-deletion (`<w:del>`) and field-code (`<w:instrText>`) immunity, footnote/endnote extraction, and post-References `Tables`/`Figures` body recovery (`CIT001`–`CIT004`, optional `--check-doi`).
+- **Automated Display Hygiene Lints (`FIG007` & `COMP010`):**
+  - `audit_figure_style.py` (`FIG007`): AST detector flagging in-figure `Note:` / `註：` / `注：` text and generic `Panel A` / `Panel B` headers across `.text()`, `.figtext()`, `.annotate()`, and titles, with `# intentional-note` and `# intentional-panel-label` escape hatches.
+  - `audit_companion_limits.py` (`COMP010` + `--table-notes`): non-blocking diagnostic flagging verbose multi-sentence prose notes beneath Markdown, LaTeX (`tablenotes`), and Word `.docx` tables.
+- **Unified Integration & Tests (`tests/test_v210_citations_and_display_lints.py`):** integrated `audit_citations` (promoting uncited `CIT002` to blocking at `--stage submission`) and `check_table_notes` into `scripts/manuscript_check.py`, registered `audit_citations.py` in `scripts/install_flat_host_shims.py`, synced EN / `zh-TW` / `zh-CN` scripts and `SKILL.md` entrypoints, and added regression test #41 plus 7 unit/integration tests.
+
 ## [2.0.3] - 2026-12-05
 
 ### Changed

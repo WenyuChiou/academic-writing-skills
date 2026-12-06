@@ -1,6 +1,6 @@
 # Academic Writing Skills
 
-[![plugin version](https://img.shields.io/badge/plugin-v2.0.3-blue.svg)](./CHANGELOG.md)
+[![plugin version](https://img.shields.io/badge/plugin-v2.1.0-blue.svg)](./CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 Part of [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills).
@@ -8,7 +8,7 @@ Part of [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills).
 **Write tighter papers grounded in your actual evidence—without risking invented citations or overwritten `.docx` formatting.**
 
 - **Evidence-locked by default:** separates confirmed results, cited mechanisms, and author-locked terms; never fabricates numbers or references.
-- **Built for real submission workflows:** one-command `.docx` / `.tex` / `.md` manuscript doctor (`manuscript_check.py`) + fail-closed Word Track Changes write-back.
+- **Built for real submission workflows:** one-command `.docx` / `.tex` / `.md` manuscript doctor (`manuscript_check.py`) + bidirectional `.docx`/`.md` citation audit (`audit_citations.py`) + fail-closed Word Track Changes write-back.
 - **Start in 30 seconds on your tool:** zero setup files for single-paragraph edits; full four-pass review & cross-file sync for whole manuscripts.
 
 Use with **Claude Code**, **Codex**, **Cursor**, **Antigravity**, **OpenCode**, **Hermes Agent**, **OpenClaw (Clawdbot)**, **Meta Muse / Muse Code**, **Factory Droid**, and other **Agent Skills** clients—or upload `SKILL.md` to **ChatGPT / Claude.ai** web chat. Available tools and script execution depend on the host.

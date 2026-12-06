@@ -1,0 +1,316 @@
+"""Regression and unit tests for v2.1.0: audit_citations.py, FIG007, COMP010, and manuscript_check integration."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS_DIR = ROOT / "skills" / "academic-writing-skills" / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from audit_citations import audit_citations  # noqa: E402
+from audit_companion_limits import check_table_notes  # noqa: E402
+from audit_figure_style import lint_python_script  # noqa: E402
+from manuscript_check import run_manuscript_check  # noqa: E402
+
+W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+
+def _make_docx(path: Path, body_xml: str, footnotes_xml: str | None = None) -> Path:
+    doc_xml = (
+        f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:document xmlns:w="{W_NS}"><w:body>{body_xml}</w:body></w:document>'
+    )
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr(
+            "[Content_Types].xml",
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            '<Override PartName="/word/document.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+            "</Types>",
+        )
+        zf.writestr("word/document.xml", doc_xml)
+        if footnotes_xml is not None:
+            zf.writestr(
+                "word/footnotes.xml",
+                f'<?xml version="1.0" encoding="UTF-8"?><w:footnotes xmlns:w="{W_NS}">{footnotes_xml}</w:footnotes>',
+            )
+    return path
+
+
+def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_path: Path):
+    md = tmp_path / "paper.md"
+    md.write_text(
+        "# 1. Introduction\n\n"
+        "Household adaptation builds on foundational dynamics (Di Baldassarre et al., 2013; Mondino et al., 2020) "
+        "as well as recent federal reviews (U.S. Government Accountability Office, 2026) and agency manuals "
+        "(Intergovernmental Panel on Climate Change [IPCC], 2022; Federal Emergency Management Agency [FEMA], 2026a, b). "
+        "Avila and Cangialosi (2011) document the Hurricane Irene (2011) baseline, while Nikolic (2021) extends it "
+        "(cf. Lin & Mitchell, 2020; Lin & Adams, 2020); "
+        "中文研究亦指出相同方向（王小明，2022）。New Jersey data come from New Jersey Department of Community Affairs [NJDCA] (2023) "
+        "and state blogs like Koller (2025).\n\n"
+        "# References\n\n"
+        "- Avila, L. A., & Cangialosi, J. (2011). Tropical Cyclone Report: Hurricane Irene. https://doi.org/10.1000/irene\n"
+        "- Di Baldassarre, G., Kooy, M., & Viglione, A. (2013). Socio-hydrology dynamics. Water Resour. Res. https://doi.org/10.1000/db\n"
+        "- FEMA. (2026a). Historical claims. https://www.fema.gov/a\n"
+        "- FEMA. (2026b). Redacted claims. https://www.fema.gov/b\n"
+        "- IPCC. (2022). Climate Change 2022: Impacts, Adaptation, and Vulnerability. https://doi.org/10.1000/ipcc\n"
+        "- Koller, S. (2025, December 9). Renters vulnerable to climate disasters. https://example.org/koller\n"
+        "- Lin, Y., & Adams, R. T. (2020). Two-author disambiguation two. https://doi.org/10.1000/lin-adams\n"
+        "- Lin, Y., & Mitchell, K. E. (2020). Two-author disambiguation one. https://doi.org/10.1000/lin-mitchell\n"
+        "- Mondino, E., Scolobig, A., Borga, M., & Di Baldassarre, G. (2020). Flood risk awareness. Water. https://doi.org/10.1000/mondino\n"
+        "- New Jersey Department of Community Affairs [NJDCA]. (2023). Blue Acres Manual. https://example.org/njdca\n"
+        "- Nikolić, I., & Dam, K. H. (2021). Agent adaptation models. https://doi.org/10.1000/nikolic\n"
+        "- U.S. Government Accountability Office. (2026). Flood risk mitigation. https://www.gao.gov/2026\n"
+        "- 王小明（2022）。台灣流域社區調適分析。水資源期刊。https://doi.org/10.1000/wang\n\n"
+        "# Tables\n\n"
+        "| Variable | Source |\n|---|---|\n| Claims | FEMA (2026a) |\n",
+        encoding="utf-8",
+    )
+    report = audit_citations(md, check_doi=True)
+    assert report["status"] == "PASS", report
+    assert report["style"] == "author-year"
+    assert report["references_count"] == 13
+    assert report["blocking_count"] == 0
+    assert report["diagnostic_count"] == 0
+
+
+def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missing_doi(tmp_path: Path):
+    md = tmp_path / "errors.md"
+    md.write_text(
+        "# 1. Results\n\n"
+        "Claims depend on prior fits (Ghost, 2024; FEMA, 2026; Chen, 2020; Avila & Cangialosi, 2012).\n\n"
+        "# References\n\n"
+        "- Avila, L. A., & Cangialosi, J. (2011). Hurricane report. https://doi.org/10.1000/irene\n"
+        "- Chen, X. (2020). First 2020 paper. https://doi.org/10.1000/c1\n"
+        "- Chen, X. (2020). Second 2020 paper without letter suffix.\n"
+        "- FEMA. (2026a). First release. https://example.org/a\n"
+        "- FEMA. (2026b). Second release. https://example.org/b\n"
+        "- OrphanRef, Z. (2019). Never cited in prose. https://doi.org/10.1000/orphan\n",
+        encoding="utf-8",
+    )
+    report = audit_citations(md, check_doi=True)
+    assert report["status"] == "FINDINGS"
+    by_code = {}
+    for item in report["findings"]:
+        by_code.setdefault(item["code"], []).append(item)
+
+    cit001_keys = {f["key"] for f in by_code["CIT001"]}
+    assert "ghost (2024)" in cit001_keys
+    assert "avila (2012)" in cit001_keys
+    # Closest year hint when author exists in References
+    avila_msg = next(f["message"] for f in by_code["CIT001"] if f["key"] == "avila (2012)")
+    assert "2011" in avila_msg
+
+    assert any(f["key"] == "orphanref (2019)" for f in by_code["CIT002"])
+    cit003_keys = {f["key"] for f in by_code["CIT003"]}
+    assert "chen (2020)" in cit003_keys
+    assert "fema (2026)" in cit003_keys
+    assert any(f["key"] == "chen (2020)" for f in by_code["CIT004"])
+
+
+def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_ref_tables(tmp_path: Path):
+    body_xml = (
+        '<w:p><w:r><w:t>Adopted framing follows </w:t></w:r>'
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:r><w:instrText> ADDIN ZOTERO_ITEM {"citation":"(FakeField, 1999)"} </w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+        '<w:r><w:t>(Smith, 2020)</w:t></w:r>'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        '<w:del><w:r><w:delText> Deleted (GhostDel, 2021).</w:delText></w:r></w:del></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Jones, K. (2022). Post-reference table citation. https://doi.org/10.1000/j</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Lin, Y. (2023). Footnote citation. https://doi.org/10.1000/l</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Smith, A. (2020). Field-code citation. https://doi.org/10.1000/s</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Tables</w:t></w:r></w:p>'
+        '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Source: Jones (2022)</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+    )
+    fn_xml = '<w:footnote w:id="1"><w:p><w:r><w:t>See Lin (2023) for details.</w:t></w:r></w:p></w:footnote>'
+    docx = _make_docx(tmp_path / "track_test.docx", body_xml, footnotes_xml=fn_xml)
+
+    report = audit_citations(docx)
+    assert report["status"] == "PASS", report
+    assert report["references_count"] == 3
+    assert report["blocking_count"] == 0
+    assert report["diagnostic_count"] == 0
+
+
+def test_audit_citations_numeric_handles_ranges_decimals_gaps_and_duplicates(tmp_path: Path):
+    clean_md = tmp_path / "num_clean.md"
+    clean_md.write_text(
+        "# 1. Methods\n\n"
+        "We evaluated prior models [1, 3-5] alongside [2] with RMSEA 0.068 [0.061, 0.075].\n\n"
+        "## References\n\n"
+        "[1] Alpha A. One. 2020.\n"
+        "[2] Beta B. Two. 2021.\n"
+        "[3] Gamma C. Three. 2022.\n"
+        "[4] Delta D. Four. 2023.\n"
+        "[5] Epsilon E. Five. 2024.\n",
+        encoding="utf-8",
+    )
+    clean_rep = audit_citations(clean_md)
+    assert clean_rep["status"] == "PASS" and clean_rep["references_count"] == 5, clean_rep
+    bad_md = tmp_path / "num_bad.md"
+    bad_md.write_text(
+        "# 1. Methods\n\n"
+        "Results follow [1, 2-3, 9] with RMSEA 0.068 [0.061, 0.075] and range [-40, 22] ignored.\n\n"
+        "## References\n\n"
+        "[1] One.\n"
+        "[2] Two.\n"
+        "[2] Duplicate two.\n"
+        "[4] Uncited four with gap at 3.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(bad_md)
+    assert rep["style"] == "numeric"
+    assert rep["status"] == "FINDINGS"
+    codes = {f["code"] for f in rep["findings"]}
+    assert {"CIT001", "CIT002", "CIT003"} <= codes
+    cit001_keys = {f["key"] for f in rep["findings"] if f["code"] == "CIT001"}
+    assert "[3]" in cit001_keys and "[9]" in cit001_keys
+    assert "[0.061]" not in cit001_keys and "[-40]" not in cit001_keys
+    assert any(f["code"] == "CIT003" and f["key"] == "[2]" for f in rep["findings"])
+    assert any(f["code"] == "CIT003" and f["key"] == "[3]" for f in rep["findings"])
+    assert any(f["code"] == "CIT002" and f["key"] == "[4]" for f in rep["findings"])
+
+
+def test_audit_citations_skips_cleanly_without_references_and_cli_exit_codes(tmp_path: Path):
+    no_ref = tmp_path / "paragraph_only.md"
+    no_ref.write_text("Only a revised paragraph with (Smith, 2020) and no References heading.\n", encoding="utf-8")
+    rep = audit_citations(no_ref)
+    assert rep["status"] == "SKIPPED_NO_REFERENCES"
+
+    proc_ok = subprocess.run(
+        [sys.executable, str(SCRIPTS_DIR / "audit_citations.py"), str(no_ref), "--json"],
+        capture_output=True, text=True, check=False,
+    )
+    assert proc_ok.returncode == 0
+
+    proc_err = subprocess.run(
+        [sys.executable, str(SCRIPTS_DIR / "audit_citations.py"), str(tmp_path / "missing.docx"), "--json"],
+        capture_output=True, text=True, check=False,
+    )
+    assert proc_err.returncode == 2
+
+
+def test_audit_figure_style_fig007_flags_infigure_notes_and_generic_panels_only(tmp_path: Path):
+    bad_py = tmp_path / "bad_fig.py"
+    bad_py.write_text(
+        "import matplotlib.pyplot as plt\n"
+        "plt.rcParams['axes.unicode_minus'] = False\n"
+        "def plot_it():\n"
+        "    fig, ax = plt.subplots()\n"
+        "    ax.text(0.0, 1.05, 'Panel A')\n"
+        "    ax.annotate('Panel 2', xy=(0.5, 0.5))\n"
+        "    fig.text(0.02, 0.01, 'Note: Synthetic runs N=100')\n"
+        "    ax.text(0.02, 0.02, '註：圖內說明文字不應出現')\n",
+        encoding="utf-8",
+    )
+    findings = lint_python_script(bad_py)
+    fig7 = [f for f in findings if f["code"] == "FIG007"]
+    assert len(fig7) == 4, findings
+
+    clean_py = tmp_path / "clean_fig.py"
+    clean_py.write_text(
+        "import matplotlib.pyplot as plt\n"
+        "plt.rcParams['axes.unicode_minus'] = False\n"
+        "fig, (ax1, ax2) = plt.subplots(1, 2)\n"
+        "ax1.text(-0.12, 1.06, 'A', transform=ax1.transAxes, fontweight='bold')\n"
+        "ax1.text(0.0, 1.06, 'Panel regression residuals', transform=ax1.transAxes)\n"
+        "ax2.text(0.0, 1.06, 'Panel B', transform=ax2.transAxes)  # intentional-panel-label\n"
+        "fig.text(\n"
+        "    0.02, 0.01,\n"
+        "    'Note: legacy archive'  # intentional-note\n"
+        ")\n",
+        encoding="utf-8",
+    )
+    assert not [f for f in lint_python_script(clean_py) if f["code"] == "FIG007"]
+
+
+def test_audit_companion_limits_comp010_table_notes_across_md_tex_and_docx(tmp_path: Path):
+    md_bad = tmp_path / "tbl_bad.md"
+    md_bad.write_text(
+        "Note: Regular body paragraph explaining methods.\n\n"
+        "| Model | RMSEA |\n|---|---|\n| A | 0.068 |\n\n"
+        "Note. Synthetic illustration (N = 1,200). RMSEA measures misfit across runs. "
+        "Rows 1 to 3 use the 4-item primary construct. Row 4 isolates legacy items.\n",
+        encoding="utf-8",
+    )
+    hits_md = check_table_notes(md_bad)
+    assert len(hits_md) == 1 and hits_md[0]["code"] == "COMP010"
+    assert hits_md[0]["severity"] == "diagnostic"
+    assert hits_md[0]["sentences"] == 4
+
+    md_ok = tmp_path / "tbl_ok.md"
+    md_ok.write_text(
+        "| 模型 | RMSEA [95% CI] |\n|---|---|\n| 模型 A | 0.068 [0.061, 0.075] |\n\n"
+        "註：合成資料集（N = 1,200；重複 3 次）；括號為 95% CI。\n",
+        encoding="utf-8",
+    )
+    assert check_table_notes(md_ok) == []
+
+    tex_bad = tmp_path / "tbl_bad.tex"
+    tex_bad.write_text(
+        "\\begin{table}[htbp]\n\\begin{threeparttable}\n"
+        "\\begin{tabular}{lc}\\toprule A & 1 \\\\\\bottomrule\\end{tabular}\n"
+        "\\begin{tablenotes}[flushleft]\\small\n"
+        "\\item Note. First sentence ($N = 100$). Second explanatory sentence about Fig. 1 et al. "
+        "Third interpretative sentence expanding table contents unnecessarily.\n"
+        "\\end{tablenotes}\n\\end{threeparttable}\\end{table}\n",
+        encoding="utf-8",
+    )
+    assert [f["code"] for f in check_table_notes(tex_bad)] == ["COMP010"]
+
+    docx_bad = _make_docx(
+        tmp_path / "tbl_bad.docx",
+        "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Header</w:t></w:r></w:p></w:tc></w:tr>"
+        "<w:tr><w:tc><w:p><w:r><w:t>0.068</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+        "<w:p><w:r><w:t>Note. Sentence one explains N = 1,200. Sentence two discusses scale construction. "
+        "Sentence three repeats results already stated in prose.</w:t></w:r></w:p>",
+    )
+    assert [f["code"] for f in check_table_notes(docx_bad)] == ["COMP010"]
+
+
+def test_manuscript_check_integrates_citations_and_comp010_by_stage(tmp_path: Path):
+    md = tmp_path / "manuscript.md"
+    md.write_text(
+        "# 1. Results\n\n"
+        "Outcomes align with baseline calibration (Smith, 2020).\n\n"
+        "| Model | RMSEA |\n|---|---|\n| A | 0.068 |\n\n"
+        "Note. Sentence one. Sentence two. Sentence three explains interpretation instead of main text.\n\n"
+        "# References\n\n"
+        "- Smith, A. (2020). Validated paper. https://doi.org/10.1000/s\n"
+        "- Uncited, B. (2019). Unused reference. https://doi.org/10.1000/u\n",
+        encoding="utf-8",
+    )
+    draft_rep = run_manuscript_check(md, stage="draft")
+    assert "citations" in draft_rep["checks_run"]
+    assert draft_rep["status"] == "PASS_WITH_DIAGNOSTICS"
+    assert draft_rep["blocking_count"] == 0
+    diag_codes = {f["code"] for f in draft_rep["diagnostic_findings"]}
+    assert {"CIT002", "COMP010"} <= diag_codes
+
+    sub_rep = run_manuscript_check(md, stage="submission")
+    assert sub_rep["status"] == "FINDINGS"
+    assert any(f["code"] == "CIT002" for f in sub_rep["blocking_findings"])
+
+    # CLI check exit 0 in draft with diagnostics, exit 1 in submission
+    cli_draft = subprocess.run(
+        [sys.executable, str(SCRIPTS_DIR / "manuscript_check.py"), str(md), "--stage", "draft", "--json"],
+        capture_output=True, text=True, check=False,
+    )
+    assert cli_draft.returncode == 0
+    cli_sub = subprocess.run(
+        [sys.executable, str(SCRIPTS_DIR / "manuscript_check.py"), str(md), "--stage", "submission", "--json"],
+        capture_output=True, text=True, check=False,
+    )
+    assert cli_sub.returncode == 1

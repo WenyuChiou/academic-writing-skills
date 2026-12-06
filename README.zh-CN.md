@@ -1,6 +1,6 @@
 # Academic Writing Skills
 
-[![plugin version](https://img.shields.io/badge/plugin-v2.0.3-blue.svg)](./CHANGELOG.md)
+[![plugin version](https://img.shields.io/badge/plugin-v2.1.0-blue.svg)](./CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 本项目是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
@@ -8,7 +8,7 @@
 **把论文写得更有说服力，且每个结论都锁定真实证据——同时保护您原本的数据与 Word 排版不被误改。**
 
 - **证据锁定、绝不编造：** 严格区分实证结果、文献推论与作者锁定术语；绝不捏造引文或数值。
-- **为真实投稿流程打造：** 单一命令跑完整 `.docx`／`.tex`／`.md` 体检（`manuscript_check.py`）与失败即挡下的 Word 修订追踪回写。
+- **为真实投稿流程打造：** 单一命令跑完整 `.docx`／`.tex`／`.md` 体检（`manuscript_check.py`）、正文与文末参考文献双向对账（`audit_citations.py`）及失败即挡下的 Word 修订追踪回写。
 - **30 秒立即上手：** 单段修改零配置文件即可开始；全篇或修回阶段启用四轮审稿与跨档同步。
 
 可搭配 **Claude Code**、**Codex**、**Cursor**、**Antigravity**、**OpenCode**、**Hermes Agent**、**OpenClaw (Clawdbot)**、**Meta Muse / Muse Code**、**Factory Droid** 及其他支持 **Agent Skills** 标准的 AI 工具使用（网页版 **ChatGPT / Claude.ai** 也可直接上传 `SKILL.md`）。可用工具与脚本执行能力依 host 而定。

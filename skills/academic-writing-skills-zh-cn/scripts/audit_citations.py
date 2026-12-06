@@ -1,0 +1,911 @@
+#!/usr/bin/env python3
+"""Bidirectional in-text citation and References reconciliation for .docx, .md, and .txt manuscripts."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import unicodedata
+import zipfile
+from pathlib import Path
+from typing import Any
+from xml.etree import ElementTree as ET
+
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from audit_companion_limits import (  # noqa: E402
+    W_PREFIX,
+    _collect_visible_text,
+    extract_docx_accepted_report,
+)
+
+REF_HEADING_RE = re.compile(
+    r"^(?:#{1,6}\s+)?(?:\d+(?:\.\d+)*\.?\s+)?"
+    r"(?:references|reference\s+list|bibliography|works\s+cited|literature\s+cited|"
+    r"參考文獻|参考文献)\s*:?\s*$",
+    re.IGNORECASE,
+)
+SM_REF_HEADING_RE = re.compile(
+    r"^(?:#{1,6}\s+)?(?:\d+(?:\.\d+)*\.?\s+)?"
+    r"(?:references\s+from\s+(?:the\s+)?supporting\s+information|"
+    r"supporting\s+information\s+references|supplementary\s+references)\s*:?\s*$",
+    re.IGNORECASE,
+)
+POST_REF_BODY_HEADING_RE = re.compile(
+    r"^(?:#{1,6}\s+)?(?:\d+(?:\.\d+)*\.?\s+)?"
+    r"(?:tables?|figures?|figure\s+captions?|table\s+captions?|"
+    r"appendix(?:\s+[a-z0-9]+)?|appendices|supplementary\s+(?:material|information|data)|"
+    r"supporting\s+information|acknowledg(?:e)?ments?|author\s+contributions?|"
+    r"open\s+research|data\s+availability|funding|conflict(?:s)?\s+of\s+interest|"
+    r"附錄|附录|圖表|图表|誌謝|致谢)\b",
+    re.IGNORECASE,
+)
+
+NUMERIC_REF_PREFIX_RE = re.compile(r"^\s*(?:\[(\d+)\]|(\d+)\.)\s+\S")
+NUMERIC_BRACKET_RE = re.compile(
+    r"\[(\s*\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*\s*)\]"
+)
+
+YEAR_PAREN_RE = re.compile(
+    r"[（(]((?:19|20)\d{2}[a-z]?|n\.d\.)"
+    r"(?:\s*[,，]\s*(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
+    r"Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|"
+    r"Spring|Summer|Fall|Autumn|Winter)[^)）]{0,20})?[)）]",
+    re.IGNORECASE,
+)
+YEAR_FALLBACK_RE = re.compile(r"[.,;\s]\s*((?:19|20)\d{2}[a-z]?)\b")
+YEAR_TOKEN_RE = re.compile(r"^((?:19|20)\d{2})([a-z]?)$", re.IGNORECASE)
+DOI_OR_URL_RE = re.compile(r"(?:https?://|doi\.org/|doi\s*:)", re.IGNORECASE)
+
+SURNAME_PARTICLES = frozenset({
+    "al", "ap", "ben", "bin", "da", "de", "del", "della", "den", "der", "des",
+    "di", "dos", "du", "el", "ibn", "la", "le", "mac", "mc", "st", "ten", "ter",
+    "van", "von", "zu", "zum", "zur",
+})
+
+NON_AUTHOR_WORDS = frozenset({
+    "about", "above", "accessed", "according", "across", "after", "against",
+    "all", "along", "also", "although", "among", "an", "and", "another",
+    "any", "appendix", "approximately", "around", "as", "at", "available",
+    "b", "based", "because", "before", "below", "between", "beyond", "both",
+    "by", "c", "ca", "case", "chapter", "circa", "ci", "compared",
+    "conversely", "cyclone", "cyclones", "data", "dataset", "disaster",
+    "disasters", "during", "each", "earthquake", "earthquakes", "ed",
+    "edition", "eg", "either", "eq", "equation", "equivalently", "et", "etc",
+    "even", "event", "events", "every", "example", "experiment", "fig",
+    "figure", "findings", "flood", "flooding", "floods", "following", "for",
+    "from", "furthermore", "hence", "here", "however", "hurricane",
+    "hurricanes", "ie", "if", "in", "including", "indeed", "instead", "into",
+    "it", "its", "july", "june", "april", "august", "december", "february",
+    "january", "march", "may", "november", "october", "september", "later",
+    "like", "many", "means", "method", "methods", "model", "models",
+    "moreover", "most", "n", "near", "neither", "no", "non", "none",
+    "nor", "not", "note", "notes", "now", "number", "observed", "of", "on",
+    "one", "only", "or", "other", "our", "ours", "over", "overall", "p",
+    "page", "pages", "pandemic", "panel", "part", "per", "phase", "pp",
+    "prior", "published", "r", "r2", "recent", "report", "reported",
+    "respectively", "results", "retrieved", "round", "run", "runs", "same",
+    "sample", "samples", "scenario", "scenarios", "sd", "se", "second",
+    "section", "sections", "see", "series", "several", "should", "shown",
+    "similarly", "since", "so", "some", "specifically", "step", "steps",
+    "storm", "storms", "study", "studies", "such", "superstorm", "supplement",
+    "survey", "surveys", "tab", "table", "tables", "than", "that", "the",
+    "their", "them", "then", "there", "these", "they", "this", "those",
+    "though", "three", "through", "thus", "time", "to", "total", "toward",
+    "towards", "tropical", "two", "typhoon", "under", "unlike", "until", "up",
+    "upon", "using", "version", "versus", "via", "vs", "wave", "waves", "we",
+    "were", "what", "when", "where", "whereas", "whether", "which", "while",
+    "who", "whose", "wildfire", "with", "within", "without", "work", "year",
+    "years", "yet",
+})
+
+LEADING_CONNECTOR_WORDS = frozenset({
+    "according", "after", "against", "also", "although", "among", "and", "as",
+    "at", "based", "because", "before", "between", "both", "by", "cf", "cf.",
+    "compared", "conversely", "during", "e.g.", "eg", "especially", "for",
+    "following", "from", "furthermore", "however", "i.e.", "ie", "if", "in",
+    "including", "instead", "like", "moreover", "neither", "not", "per",
+    "see", "similarly", "since", "specifically", "than", "the", "though",
+    "through", "to", "under", "unlike", "until", "using", "versus", "via",
+    "vs", "when", "whereas", "while", "with", "within", "without",
+    "見", "见", "如", "參見", "参见", "依", "依據", "依据", "參考", "参考",
+})
+
+
+def _norm_author(raw: str) -> str:
+    """Normalize surname or group author using NFKD accent folding and lowercasing."""
+    decomposed = unicodedata.normalize("NFKD", raw)
+    stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    cleaned = stripped.replace("’", "'").replace("‘", "'").replace("–", "-").replace("—", "-")
+    cleaned = re.sub(r"[^A-Za-z0-9\u3400-\u9fff'&-]+", " ", cleaned).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    return cleaned.casefold()
+
+
+def _extract_docx_note_paragraphs(path: Path) -> list[str]:
+    """Extract visible paragraphs from word/footnotes.xml and word/endnotes.xml when present."""
+    paragraphs: list[str] = []
+    with zipfile.ZipFile(path, "r") as archive:
+        note_parts = sorted(
+            name for name in archive.namelist()
+            if re.fullmatch(r"word/(?:footnotes|endnotes)\.xml", name)
+        )
+        for part_name in note_parts:
+            root = ET.fromstring(archive.read(part_name))
+            for para in root.iter(f"{W_PREFIX}p"):
+                buf: list[str] = []
+                _collect_visible_text(para, buf)
+                text = re.sub(r"[ \t]+", " ", "".join(buf)).strip()
+                if text:
+                    paragraphs.append(text)
+    return paragraphs
+
+
+def extract_document_paragraphs(path: Path) -> list[str]:
+    """Extract logical paragraphs for citation auditing from .docx, .md, or .txt."""
+    suffix = path.suffix.lower()
+    if suffix == ".docx":
+        report = extract_docx_accepted_report(path)
+        paras = list(report["paragraphs"])
+        paras.extend(_extract_docx_note_paragraphs(path))
+        return paras
+
+    if suffix in {".md", ".markdown", ".txt"}:
+        raw = path.read_text(encoding="utf-8-sig")
+        raw = re.sub(r"\A---\s*\n.*?\n---\s*(?:\n|$)", "", raw, flags=re.DOTALL)
+        raw = re.sub(r"^```[^\n]*\n.*?^```[^\n]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
+        raw = re.sub(r"`[^`\n]+`", " ", raw)
+
+        blocks: list[str] = []
+        current: list[str] = []
+
+        def flush() -> None:
+            if current:
+                text = " ".join(current).strip()
+                current.clear()
+                if text:
+                    blocks.append(text)
+
+        for raw_line in raw.splitlines():
+            line = raw_line.strip()
+            if not line:
+                flush()
+                continue
+            is_heading = bool(re.match(r"^#{1,6}\s+\S", line)) or bool(REF_HEADING_RE.match(line)) or bool(SM_REF_HEADING_RE.match(line))
+            is_new_list_item = bool(re.match(r"^(?:[-*•]\s+|\[\d+\]\s+|\d+\.\s+\S)", line))
+            is_table_row = line.startswith("|")
+            if is_heading:
+                flush()
+                blocks.append(line)
+            elif is_new_list_item or is_table_row:
+                flush()
+                current.append(line)
+            else:
+                current.append(line)
+        flush()
+        return blocks
+
+    raise ValueError(f"Unsupported file format for audit_citations.py: {path.suffix}")
+
+
+def _split_inline_references_if_needed(lines: list[str]) -> list[str]:
+    """Split single-paragraph Markdown reference blocks containing multiple newline-free list entries."""
+    out: list[str] = []
+    for item in lines:
+        cleaned = re.sub(r"^\s*[-*•]\s+", "", item).strip()
+        if cleaned:
+            out.append(cleaned)
+    return out
+
+
+def partition_body_and_references(paragraphs: list[str]) -> tuple[list[str], list[str], dict[str, Any]]:
+    """Split extracted paragraphs into main body text and the active main References list."""
+    ref_indices = [idx for idx, p in enumerate(paragraphs) if REF_HEADING_RE.match(p.strip())]
+    if not ref_indices:
+        return list(paragraphs), [], {"found_references": False}
+
+    ref_start = ref_indices[-1]
+    body_paragraphs = list(paragraphs[:ref_start])
+    ref_paragraphs: list[str] = []
+    mode = "refs"
+
+    for p in paragraphs[ref_start + 1:]:
+        stripped = p.strip()
+        if not stripped:
+            continue
+        is_short = len(stripped) <= 90
+        if mode == "refs":
+            if SM_REF_HEADING_RE.match(stripped):
+                mode = "sm_refs"
+                continue
+            if (is_short and POST_REF_BODY_HEADING_RE.match(stripped)) or re.match(r"^#{1,2}\s+\S", stripped):
+                mode = "post_body"
+                body_paragraphs.append(stripped)
+                continue
+            ref_paragraphs.append(stripped)
+        elif mode == "sm_refs":
+            if (is_short and POST_REF_BODY_HEADING_RE.match(stripped) and not SM_REF_HEADING_RE.match(stripped)) or re.match(r"^#{1,2}\s+\S", stripped):
+                mode = "post_body"
+                body_paragraphs.append(stripped)
+        else:
+            if SM_REF_HEADING_RE.match(stripped):
+                mode = "sm_refs"
+            else:
+                body_paragraphs.append(stripped)
+
+    ref_paragraphs = _split_inline_references_if_needed(ref_paragraphs)
+    return body_paragraphs, ref_paragraphs, {
+        "found_references": True,
+        "references_heading": paragraphs[ref_start].strip(),
+        "body_paragraphs": len(body_paragraphs),
+        "reference_entries": len(ref_paragraphs),
+    }
+
+
+def detect_citation_style(ref_lines: list[str], style: str = "auto") -> str:
+    """Detect whether the References list uses numeric ([1] / 1.) or author-year entries."""
+    if style in {"author-year", "numeric"}:
+        return style
+    non_empty = [line for line in ref_lines if line.strip()]
+    if not non_empty:
+        return "author-year"
+    num_hits = sum(1 for line in non_empty if NUMERIC_REF_PREFIX_RE.match(line))
+    return "numeric" if (num_hits / len(non_empty)) >= 0.6 else "author-year"
+
+
+def _expand_numeric_spec(spec: str, *, allow_years: bool) -> list[int]:
+    """Expand a validated bracket expression like '1, 3-5' into sorted integer keys."""
+    nums: list[int] = []
+    for part in spec.split(","):
+        token = part.strip()
+        if not token:
+            continue
+        rng = re.fullmatch(r"(\d+)\s*[-–—]\s*(\d+)", token)
+        if rng:
+            lo, hi = int(rng.group(1)), int(rng.group(2))
+            if not allow_years and lo >= 1900 and hi >= 1900:
+                continue
+            if hi < lo or (hi - lo) > 50:
+                continue
+            nums.extend(range(lo, hi + 1))
+        elif token.isdigit():
+            val = int(token)
+            if not allow_years and 1900 <= val <= 2100:
+                continue
+            if val <= 0:
+                continue
+            nums.append(val)
+    return nums
+
+
+def audit_numeric_citations(
+    body_paragraphs: list[str],
+    ref_lines: list[str],
+    artifact: str,
+    *,
+    check_doi: bool = False,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Reconcile bracketed numeric citations ([1], [2-4]) against numbered References entries."""
+    findings: list[dict[str, Any]] = []
+    refs_by_num: dict[int, str] = {}
+    duplicate_nums: list[int] = []
+
+    for line in ref_lines:
+        match = NUMERIC_REF_PREFIX_RE.match(line)
+        if not match:
+            continue
+        num = int(match.group(1) or match.group(2))
+        if num in refs_by_num:
+            duplicate_nums.append(num)
+        else:
+            refs_by_num[num] = line
+        if check_doi and not DOI_OR_URL_RE.search(line):
+            findings.append({
+                "code": "CIT004",
+                "severity": "diagnostic",
+                "artifact": artifact,
+                "key": f"[{num}]",
+                "message": f"Reference [{num}] lacks a DOI or URL identifier",
+            })
+
+    for num in sorted(set(duplicate_nums)):
+        findings.append({
+            "code": "CIT003",
+            "severity": "error",
+            "artifact": artifact,
+            "key": f"[{num}]",
+            "message": f"Duplicate numeric reference index [{num}] in References list",
+        })
+
+    max_ref = max(refs_by_num, default=0)
+    if refs_by_num:
+        expected = set(range(1, max_ref + 1))
+        missing_seq = sorted(expected - set(refs_by_num))
+        if missing_seq and len(missing_seq) <= 25:
+            for gap in missing_seq:
+                findings.append({
+                    "code": "CIT003",
+                    "severity": "error",
+                    "artifact": artifact,
+                    "key": f"[{gap}]",
+                    "message": f"Numbering gap in References list: missing entry [{gap}] between 1 and {max_ref}",
+                })
+
+    allow_years = max_ref >= 1900
+    cited_nums: set[int] = set()
+    citations_extracted = 0
+    for para in body_paragraphs:
+        for match in NUMERIC_BRACKET_RE.finditer(para):
+            expanded = _expand_numeric_spec(match.group(1), allow_years=allow_years)
+            if expanded:
+                citations_extracted += len(expanded)
+                cited_nums.update(expanded)
+
+    for num in sorted(cited_nums - set(refs_by_num)):
+        findings.append({
+            "code": "CIT001",
+            "severity": "error",
+            "artifact": artifact,
+            "key": f"[{num}]",
+            "message": f"In-text citation [{num}] has no matching entry in References list",
+        })
+
+    for num in sorted(set(refs_by_num) - cited_nums):
+        findings.append({
+            "code": "CIT002",
+            "severity": "diagnostic",
+            "artifact": artifact,
+            "key": f"[{num}]",
+            "message": f"Reference [{num}] appears in References list but is never cited in the manuscript text",
+        })
+
+    return findings, {
+        "references_count": len(refs_by_num),
+        "citations_extracted": citations_extracted,
+    }
+
+
+def _extract_second_author(author_block: str) -> str:
+    """Extract second author surname in APA/Harvard two-author strings like 'Lin, Y., & Mitchell, K. E.'."""
+    sep = re.search(r"(?:,\s*&|\s+&\s+|\s+and\s+|、)", author_block, re.IGNORECASE)
+    if not sep:
+        return ""
+    rest = author_block[sep.end():].strip()
+    if "," in rest:
+        cand = rest.split(",", 1)[0].strip()
+    else:
+        cand = rest.split()[0].strip() if rest else ""
+    if "et al" in rest.lower():
+        return ""
+    return _norm_author(cand)
+
+
+def _strip_trailing_initials(chunk: str) -> str:
+    """Drop APA author initials from a comma-less segment if needed."""
+    cleaned = re.sub(r"\s+(?:[A-Z]\.?\s*)+$", "", chunk).strip()
+    return cleaned or chunk.strip()
+
+
+def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
+    """Parse an author-year reference entry into normalized lead surname(s), aliases, year, and suffix."""
+    text = line.strip()
+    if not text:
+        return None
+    text = re.sub(r"^(?:[-*•]|\d+[.)])\s+", "", text).strip()
+
+    year_match = YEAR_PAREN_RE.search(text)
+    if not year_match:
+        year_match = YEAR_FALLBACK_RE.search(text)
+    if not year_match:
+        return None
+
+    raw_year = year_match.group(1).lower()
+    if raw_year == "n.d.":
+        base_year, suffix = "n.d.", ""
+    else:
+        ym = YEAR_TOKEN_RE.match(raw_year)
+        if not ym:
+            return None
+        base_year, suffix = ym.group(1), ym.group(2)
+
+    author_block = text[:year_match.start()].strip().rstrip(".,;:")
+    if not author_block:
+        return None
+
+    aliases: set[str] = set()
+    for br in re.finditer(r"\[([A-Za-z0-9&.-]{2,20})\]", author_block):
+        aliases.add(_norm_author(br.group(1)))
+    author_clean = re.sub(r"\s*\[[^\]]+\]", "", author_block).strip()
+
+    if "," in author_clean:
+        lead_raw = author_clean.split(",", 1)[0].strip()
+    elif "、" in author_clean:
+        lead_raw = author_clean.split("、", 1)[0].strip()
+    else:
+        and_m = re.search(r"\s+(?:&|and)\s+", author_clean, re.IGNORECASE)
+        if and_m:
+            lead_raw = _strip_trailing_initials(author_clean[:and_m.start()])
+        else:
+            lead_raw = _strip_trailing_initials(author_clean)
+
+    lead_norm = _norm_author(lead_raw)
+    if not lead_norm:
+        return None
+    aliases.add(lead_norm)
+
+    second_norm = _extract_second_author(author_clean)
+    has_et_al = bool(re.search(r"\bet\s+al\.?\b", author_clean, re.IGNORECASE))
+    multi_author = (
+        has_et_al
+        or len(re.findall(r",\s*[A-Z]\.", author_clean)) >= 3
+        or len(re.findall(r"\s+(?:&|and)\s+|、", author_clean, re.IGNORECASE)) >= 2
+    )
+
+    return {
+        "raw": text,
+        "lead": lead_norm,
+        "aliases": aliases,
+        "coauthor": second_norm if not multi_author else "",
+        "multi_author": multi_author,
+        "year": f"{base_year}{suffix}",
+        "base_year": base_year,
+        "suffix": suffix,
+        "has_doi_or_url": bool(DOI_OR_URL_RE.search(text)),
+    }
+
+
+def _expand_year_list(raw_years: str) -> list[str]:
+    """Parse '2020, 2021a, b' or '2026a, 2026b' into normalized year tokens."""
+    years: list[str] = []
+    last_base = ""
+    for item in re.split(r"[,，、;；/&]+|\band\b", raw_years):
+        tok = item.strip().strip(".").lower()
+        if not tok:
+            continue
+        if tok == "n.d.":
+            years.append("n.d.")
+            last_base = ""
+            continue
+        m = YEAR_TOKEN_RE.match(tok)
+        if m:
+            last_base = m.group(1)
+            years.append(f"{m.group(1)}{m.group(2)}")
+        elif last_base and re.fullmatch(r"[a-z]", tok):
+            years.append(f"{last_base}{tok}")
+    return years
+
+
+def _strip_leading_connectors(phrase: str) -> str:
+    """Remove leading discourse words ('although', 'in', 'see', 'according to') from an author phrase."""
+    tokens = phrase.strip().split()
+    while tokens:
+        head_clean = tokens[0].strip(",;:\"“”'’()[]{}").lower()
+        if head_clean in LEADING_CONNECTOR_WORDS:
+            tokens.pop(0)
+            continue
+        # Handle multi-word 'according to'
+        if len(tokens) >= 2 and head_clean in {"according", "based"} and tokens[1].lower() in {"to", "on"}:
+            tokens = tokens[2:]
+            continue
+        break
+    return " ".join(tokens)
+
+
+def _extract_cite_lead_and_coauthor(raw_author: str) -> tuple[str, str, list[str]]:
+    """Normalize an in-text author phrase into (lead, coauthor, candidate_aliases)."""
+    phrase = _strip_leading_connectors(raw_author)
+    if not phrase:
+        return "", "", []
+
+    # Reject text spanning multiple sentences (ignore abbreviation periods like 'U.S.' or initials 'J.')
+    if re.search(r"[!?;。！？]|(?<=[a-z]{2})\.\s+[A-Z]", phrase):
+        return "", "", []
+
+    aliases: list[str] = []
+    bracket_match = re.search(r"\[([A-Za-z0-9&.-]{2,24})\]", phrase)
+    if bracket_match:
+        acronym_norm = _norm_author(bracket_match.group(1))
+        if acronym_norm:
+            aliases.append(acronym_norm)
+    phrase_no_bracket = re.sub(r"\s*\[[^\]]+\]", "", phrase).strip()
+
+    has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", phrase_no_bracket, re.IGNORECASE))
+    cleaned = re.sub(r"\s*,?\s*(?:et\s+al\.?|等)\s*$", "", phrase_no_bracket, flags=re.IGNORECASE).strip()
+
+    coauthor = ""
+    if not has_et_al:
+        sep = re.search(r"(?:\s+&\s+|\s+and\s+|、|與|和|与)", cleaned, re.IGNORECASE)
+        if sep:
+            second = cleaned[sep.end():].strip()
+            cleaned = cleaned[:sep.start()].strip()
+            if "," in second:
+                second = second.split(",", 1)[0].strip()
+            elif " " in second:
+                parts = second.split()
+                if parts[0].endswith(".") or len(parts[0]) == 1:
+                    second = " ".join(parts[1:])
+            coauthor = _norm_author(second)
+
+    parts = cleaned.split()
+    while len(parts) >= 2 and (re.fullmatch(r"[A-Za-z]\.", parts[0]) or len(parts[0]) == 1):
+        parts.pop(0)
+    lead_norm = _norm_author(" ".join(parts))
+
+    if aliases and not lead_norm:
+        lead_norm = aliases[0]
+    if not lead_norm or len(lead_norm) > 80:
+        return "", "", []
+    first_tok = lead_norm.split()[0]
+    if not bracket_match:
+        if first_tok.isdigit() or lead_norm in NON_AUTHOR_WORDS or first_tok in NON_AUTHOR_WORDS:
+            return "", "", []
+        if lead_norm in SURNAME_PARTICLES and len(lead_norm.split()) == 1:
+            return "", "", []
+        raw_head_tok = parts[0] if parts else ""
+        if raw_head_tok and raw_head_tok[0].islower() and raw_head_tok.lower() not in SURNAME_PARTICLES:
+            return "", "", []
+    if lead_norm not in aliases:
+        aliases.append(lead_norm)
+    return (aliases[0] if bracket_match else lead_norm), coauthor, aliases
+
+
+def _parse_parenthetical_segment(seg: str) -> list[tuple[str, str, list[str], str]]:
+    """Parse one ';' segment inside parentheses such as 'e.g., Mondino et al., 2020, 2021a'."""
+    segment = seg.strip()
+    if not segment:
+        return []
+    segment = re.sub(
+        r",\s*(?:pp?\.|ch\.|chap\.|sect?\.|fig(?:ure)?\.?|tab(?:le)?\.?|eq\.?)\s*.*$",
+        "",
+        segment,
+        flags=re.IGNORECASE,
+    ).strip()
+
+    year_seq = r"(?:(?:19|20)\d{2}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:(?:19|20)\d{2}[a-z]?|[a-z]|n\.d\.))*"
+    m = re.search(rf"^(?P<author>.+?)(?:,\s*|\s+|，\s*)(?P<years>{year_seq})\s*$", segment, re.IGNORECASE)
+    if not m:
+        return []
+    author_raw = m.group("author").strip()
+    years = _expand_year_list(m.group("years"))
+    if not years:
+        return []
+    lead, coauthor, aliases = _extract_cite_lead_and_coauthor(author_raw)
+    if not lead:
+        return []
+    return [(lead, coauthor, aliases, y) for y in years]
+
+
+def _extract_in_text_author_year(body_paragraphs: list[str]) -> list[tuple[str, str, list[str], str]]:
+    """Extract all (lead_norm, coauthor_norm, aliases, year_with_suffix) tuples from body text."""
+    extracted: list[tuple[str, str, list[str], str]] = []
+    seen_spans_per_para: list[tuple[int, int]] = []
+    year_list_pat = r"(?:(?:19|20)\d{2}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:(?:19|20)\d{2}[a-z]?|[a-z]|n\.d\.))*"
+
+    paren_re = re.compile(r"[（(]([^()（）\n]{4,260})[)）]")
+    narrative_re = re.compile(
+        rf"(?<![A-Za-z0-9_])"
+        rf"(?P<author>(?:[A-Z][A-Za-z'’.-]+(?:\s+(?:de|del|della|der|di|du|la|le|van|von|and|of|the|for|[A-Z][A-Za-z'’.-]+)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
+        rf"[\u4e00-\u9fff]{{2,5}})"
+        rf"(?:\s*(?:&|and|、|與|和|与)\s*(?:[A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+)?|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?|等))?)"
+        rf"\s*[（(](?P<years>{year_list_pat})(?:,\s*(?:pp?\.|ch\.|fig\.|tab\.|table|figure)[^)）]*)?[)）]"
+    )
+
+    for para in body_paragraphs:
+        seen_spans_per_para.clear()
+        for nm in narrative_re.finditer(para):
+            lead, coauthor, aliases = _extract_cite_lead_and_coauthor(nm.group("author"))
+            if not lead:
+                continue
+            years = _expand_year_list(nm.group("years"))
+            if years:
+                seen_spans_per_para.append((nm.start("years") - 1, nm.end()))
+                for y in years:
+                    extracted.append((lead, coauthor, aliases, y))
+
+        for pm in paren_re.finditer(para):
+            if any(s <= pm.start() and pm.end() <= e for s, e in seen_spans_per_para):
+                continue
+            inner = pm.group(1)
+            if not re.search(r"(?:19|20)\d{2}|n\.d\.", inner, re.IGNORECASE):
+                continue
+            for seg in re.split(r"[;；]", inner):
+                extracted.extend(_parse_parenthetical_segment(seg))
+
+    return extracted
+
+
+def _match_reference_indices(
+    aliases: list[str],
+    coauthor: str,
+    year: str,
+    refs: list[dict[str, Any]],
+) -> tuple[list[int], str | None]:
+    """Match an extracted in-text citation against References using primary lead or [ACRONYM] alias."""
+    base_ym = YEAR_TOKEN_RE.match(year)
+    base_year = base_ym.group(1) if base_ym else year
+    has_suffix = bool(base_ym and base_ym.group(2))
+
+    lead_matches: list[int] = []
+    exact_matches: list[int] = []
+    bare_ambig_matches: list[int] = []
+
+    for idx, ref in enumerate(refs):
+        matches_author = any(al in ref["aliases"] for al in aliases)
+        if not matches_author:
+            for al in aliases:
+                if len(al.split()) == 1:
+                    org_tokens = [tok for tok in ref["lead"].split() if tok not in {"of", "the", "and", "for"}]
+                    if len(org_tokens) >= 2 and "".join(t[0] for t in org_tokens) == al:
+                        matches_author = True
+                        break
+        if not matches_author:
+            continue
+
+        lead_matches.append(idx)
+        if ref["year"] == year:
+            exact_matches.append(idx)
+        elif not has_suffix and ref["base_year"] == base_year and ref["suffix"]:
+            bare_ambig_matches.append(idx)
+
+    if exact_matches:
+        if coauthor and len(exact_matches) > 1:
+            filtered = [i for i in exact_matches if refs[i]["coauthor"] == coauthor]
+            if filtered:
+                return filtered, None
+        return exact_matches, None
+
+    if bare_ambig_matches:
+        return [], "BARE_YEAR_SUFFIX_OMITTED"
+
+    if lead_matches:
+        return [], "YEAR_MISMATCH"
+    return [], "MISSING_AUTHOR"
+
+
+def audit_author_year_citations(
+    body_paragraphs: list[str],
+    ref_lines: list[str],
+    artifact: str,
+    *,
+    check_doi: bool = False,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Reconcile APA/Harvard/CJK author-year citations against References entries."""
+    findings: list[dict[str, Any]] = []
+    refs: list[dict[str, Any]] = []
+    unparsed = 0
+
+    for line in ref_lines:
+        parsed = _parse_author_year_ref(line)
+        if parsed is None:
+            unparsed += 1
+            continue
+        refs.append(parsed)
+        if check_doi and not parsed["has_doi_or_url"]:
+            findings.append({
+                "code": "CIT004",
+                "severity": "diagnostic",
+                "artifact": artifact,
+                "key": f"{parsed['lead']} ({parsed['year']})",
+                "message": f"Reference '{parsed['lead']} ({parsed['year']})' lacks a DOI or URL identifier",
+            })
+
+    # Detect duplicate (lead, year) or ambiguous same-author/coauthor bare year entries
+    by_exact: dict[tuple[str, str, str], int] = {}
+    by_bare_sig: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    for ref in refs:
+        co_sig = "et_al" if ref["multi_author"] else ref["coauthor"]
+        exact_key = (ref["lead"], co_sig, ref["year"])
+        by_exact[exact_key] = by_exact.get(exact_key, 0) + 1
+        bare_key = (ref["lead"], co_sig, ref["base_year"])
+        by_bare_sig.setdefault(bare_key, []).append(ref)
+
+    for (lead, _co, year), count in sorted(by_exact.items()):
+        if count > 1:
+            findings.append({
+                "code": "CIT003",
+                "severity": "error",
+                "artifact": artifact,
+                "key": f"{lead} ({year})",
+                "message": f"Duplicate or un-disambiguated References entries for '{lead} ({year})'",
+            })
+
+    for (lead, _co, base_year), group in sorted(by_bare_sig.items()):
+        if len(group) > 1 and any(not r["suffix"] for r in group) and len({r["year"] for r in group}) < len(group):
+            findings.append({
+                "code": "CIT003",
+                "severity": "error",
+                "artifact": artifact,
+                "key": f"{lead} ({base_year})",
+                "message": f"Multiple References for '{lead} ({base_year})' lack distinguishing letter suffixes ({base_year}a/{base_year}b)",
+            })
+
+    extracted = _extract_in_text_author_year(body_paragraphs)
+    cited_ref_indices: set[int] = set()
+    reported_missing: set[tuple[str, str]] = set()
+    reported_bare_ambig: set[tuple[str, str]] = set()
+
+    for lead, coauthor, aliases, year in extracted:
+        matched_indices, reason = _match_reference_indices(aliases, coauthor, year, refs)
+        if matched_indices:
+            cited_ref_indices.update(matched_indices)
+            continue
+        if reason == "BARE_YEAR_SUFFIX_OMITTED":
+            key_pair = (lead, year)
+            if key_pair not in reported_bare_ambig:
+                reported_bare_ambig.add(key_pair)
+                suffixed = sorted({
+                    refs[i]["year"]
+                    for i, r in enumerate(refs)
+                    if any(al in r["aliases"] for al in aliases) and r["base_year"] == year
+                })
+                findings.append({
+                    "code": "CIT003",
+                    "severity": "error",
+                    "artifact": artifact,
+                    "key": f"{lead} ({year})",
+                    "message": (
+                        f"In-text citation '{lead} ({year})' omits year-disambiguation suffix; "
+                        f"References define {', '.join(suffixed)}"
+                    ),
+                })
+        else:
+            key_pair = (lead, year)
+            if key_pair not in reported_missing:
+                reported_missing.add(key_pair)
+                near_years = sorted({
+                    r["year"] for r in refs if any(al in r["aliases"] for al in aliases)
+                })
+                hint = f" (closest author match in References: {', '.join(near_years)})" if near_years else ""
+                findings.append({
+                    "code": "CIT001",
+                    "severity": "error",
+                    "artifact": artifact,
+                    "key": f"{lead} ({year})",
+                    "message": f"In-text citation '{lead} ({year})' has no matching entry in References list{hint}",
+                })
+
+    for idx, ref in enumerate(refs):
+        if idx not in cited_ref_indices:
+            findings.append({
+                "code": "CIT002",
+                "severity": "diagnostic",
+                "artifact": artifact,
+                "key": f"{ref['lead']} ({ref['year']})",
+                "message": f"Reference '{ref['lead']} ({ref['year']})' appears in References list but is never cited in the manuscript text",
+            })
+
+    return findings, {
+        "references_count": len(refs),
+        "unparsed_reference_lines": unparsed,
+        "citations_extracted": len(extracted),
+    }
+
+
+def audit_citations(
+    path: Path,
+    *,
+    style: str = "auto",
+    check_doi: bool = False,
+) -> dict[str, Any]:
+    """Run bidirectional in-text citation <-> References list audit on .docx, .md, or .txt manuscripts."""
+    ms_path = path.expanduser().resolve()
+    if not ms_path.is_file():
+        return {
+            "status": "ERROR",
+            "artifact": str(ms_path),
+            "error": f"Manuscript file not found: {ms_path}",
+            "findings": [],
+        }
+
+    try:
+        paragraphs = extract_document_paragraphs(ms_path)
+    except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError, UnicodeDecodeError) as exc:
+        return {
+            "status": "ERROR",
+            "artifact": str(ms_path),
+            "error": f"Unable to extract text from {ms_path.name}: {exc}",
+            "findings": [],
+        }
+
+    body_paragraphs, ref_lines, part_info = partition_body_and_references(paragraphs)
+    if not part_info["found_references"]:
+        return {
+            "status": "SKIPPED_NO_REFERENCES",
+            "artifact": str(ms_path),
+            "style": style,
+            "references_count": 0,
+            "citations_extracted": 0,
+            "blocking_count": 0,
+            "diagnostic_count": 0,
+            "findings": [],
+            "verification_scope": "No standalone References/Bibliography heading found; bidirectional citation check skipped.",
+        }
+
+    resolved_style = detect_citation_style(ref_lines, style=style)
+    if resolved_style == "numeric":
+        findings, counts = audit_numeric_citations(
+            body_paragraphs, ref_lines, str(ms_path), check_doi=check_doi
+        )
+    else:
+        findings, counts = audit_author_year_citations(
+            body_paragraphs, ref_lines, str(ms_path), check_doi=check_doi
+        )
+
+    blocking = [f for f in findings if f.get("severity") != "diagnostic"]
+    diagnostics = [f for f in findings if f.get("severity") == "diagnostic"]
+    if blocking:
+        status = "FINDINGS"
+    elif diagnostics:
+        status = "PASS_WITH_DIAGNOSTICS"
+    else:
+        status = "PASS"
+
+    return {
+        "status": status,
+        "artifact": str(ms_path),
+        "style": resolved_style,
+        "references_count": counts["references_count"],
+        "citations_extracted": counts["citations_extracted"],
+        "blocking_count": len(blocking),
+        "diagnostic_count": len(diagnostics),
+        "findings": findings,
+        "verification_scope": (
+            "Bidirectional deterministic string reconciliation between accepted-view body text "
+            "(skipping tracked deletions and instrText) and main References list; does not verify "
+            "whether cited claims are substantively supported by source papers."
+        ),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manuscript", type=Path, help="Path to .docx, .md, or .txt manuscript")
+    parser.add_argument(
+        "--style",
+        choices=("auto", "author-year", "numeric"),
+        default="auto",
+        help="Citation style (default: auto)",
+    )
+    parser.add_argument(
+        "--check-doi",
+        action="store_true",
+        help="Emit diagnostic CIT004 for References entries missing a DOI or URL",
+    )
+    parser.add_argument("--json", action="store_true", dest="as_json", help="Emit structured JSON report")
+    args = parser.parse_args(argv)
+
+    report = audit_citations(args.manuscript, style=args.style, check_doi=args.check_doi)
+    if args.as_json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        if report["status"] == "ERROR":
+            print(f"ERROR: {report.get('error', 'Unknown error')}")
+        elif report["status"] == "SKIPPED_NO_REFERENCES":
+            print(f"SKIPPED: no References heading in {report['artifact']}")
+        else:
+            print(
+                f"{report['status']} ({report['style']}): "
+                f"{report['citations_extracted']} citation(s), {report['references_count']} ref(s), "
+                f"{report['blocking_count']} blocking, {report['diagnostic_count']} diagnostic"
+            )
+            for item in report["findings"]:
+                print(f"  [{item['code']}] ({item['severity']}) {item['message']}")
+
+    if report["status"] == "ERROR":
+        return 2
+    if report["status"] == "FINDINGS":
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
