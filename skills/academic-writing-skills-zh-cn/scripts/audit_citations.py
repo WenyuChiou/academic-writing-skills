@@ -174,10 +174,15 @@ LEADING_CONNECTOR_WORDS = frozenset({
 })
 
 
+def _fold_latin_accents(text: str) -> str:
+    """Fold Latin diacritics to ASCII base letters via NFKD while preserving letter case."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+
+
 def _norm_author(raw: str) -> str:
     """Normalize surname or group author using NFKD accent folding and lowercasing."""
-    decomposed = unicodedata.normalize("NFKD", raw)
-    stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    stripped = _fold_latin_accents(raw)
     cleaned = stripped.replace("’", "'").replace("‘", "'").replace("–", "-").replace("—", "-")
     cleaned = re.sub(r"[^A-Za-z0-9\u3400-\u9fff'&-]+", " ", cleaned).strip()
     cleaned = re.sub(r"\s+", " ", cleaned)
@@ -448,7 +453,7 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
             i += 1
             continue
         fn_id = m_fn.group(1).strip()
-        cleaned_first, in_html_comment = _strip_inline_html_comments_on_line(m_fn.group(2))
+        cleaned_first, in_html_comment, _ = _strip_inline_html_comments_on_line(m_fn.group(2))
         first_part = cleaned_first.strip()
         parts: list[str] = [first_part] if first_part else []
         prev_blank = not bool(first_part)
@@ -479,7 +484,7 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
                         i += 1
                         continue
                     in_html_comment = False
-                    cleaned_after, in_html_comment = _strip_inline_html_comments_on_line(inner_exp[end_c + 3:])
+                    cleaned_after, in_html_comment, _ = _strip_inline_html_comments_on_line(inner_exp[end_c + 3:])
                     if cleaned_after.strip():
                         parts.append(cleaned_after.strip())
                         prev_blank = False
@@ -514,7 +519,7 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
                         fn_list_cols.append(c_col)
                     else:
                         fn_list_cols[-1] = c_col
-                cleaned_inner, in_html_comment = _strip_inline_html_comments_on_line(inner_exp)
+                cleaned_inner, in_html_comment, _ = _strip_inline_html_comments_on_line(inner_exp)
                 stripped_inner = cleaned_inner.strip()
                 if stripped_inner:
                     parts.append(stripped_inner)
@@ -538,7 +543,7 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
     return "\n".join(cleaned), footnotes
 
 
-_HTML_CODE_TAG_RE = re.compile(r"(?<!\\)<(pre|code)\b[^>]*>.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
+_HTML_CODE_TAG_RE = re.compile(r"(?<!\\)<(pre|code|script|style)\b[^>]*>.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
 _HTML_INLINE_TAG_RE = re.compile(
     r"(?<!\\)<(em|i|strong|b|u|span|cite|small|mark|ins|sub|sup|abbr|q)\b(?:\s[^<>]*)?>"
     r"((?:(?!</?\1\b).)*?)</\1\s*>",
@@ -845,11 +850,46 @@ def _strip_markdown_code_spans(text: str, *, strip_html_comments: bool = False) 
     return "".join(out)
 
 
-def _strip_inline_html_comments_on_line(line: str) -> tuple[str, bool]:
-    """Strip HTML comments on one line outside inline backtick code spans; return (cleaned, unclosed)."""
-    out: list[str] = []
+def _find_matching_tick_in_paragraph(
+    lines: list[str],
+    start_idx: int,
+    tick_len: int,
+    *,
+    is_md: bool = True,
+) -> tuple[int, int] | None:
+    """Find closing backtick run of exact tick_len on a later line within the same paragraph."""
+    for k in range(start_idx + 1, len(lines)):
+        raw_k = lines[k]
+        rest_k = _strip_bq_markers(raw_k.expandtabs(4))[1] if is_md else raw_k
+        if not rest_k.strip():
+            return None
+        j = 0
+        n_k = len(raw_k)
+        while j < n_k:
+            nxt = raw_k.find("`", j)
+            if nxt == -1:
+                break
+            c_end = nxt + 1
+            while c_end < n_k and raw_k[c_end] == "`":
+                c_end += 1
+            if (c_end - nxt) == tick_len:
+                return k, c_end
+            j = c_end
+    return None
+
+
+def _strip_inline_html_comments_on_line(
+    line: str,
+    *,
+    lines: list[str] | None = None,
+    line_idx: int = -1,
+    start_pos: int = 0,
+    is_md: bool = True,
+) -> tuple[str, bool, tuple[int, int] | None]:
+    """Strip HTML comments outside single- or multi-line code spans; return (cleaned, unclosed_comment, span_end)."""
+    out: list[str] = [line[:start_pos]] if start_pos > 0 else []
     n_len = len(line)
-    i = 0
+    i = start_pos
     while i < n_len:
         tick = line.find("`", i)
         comm = line.find("<!--", i)
@@ -869,7 +909,7 @@ def _strip_inline_html_comments_on_line(line: str) -> tuple[str, bool]:
             end_c = line.find("-->", comm + 4)
             if end_c == -1:
                 out.append(line[i:comm])
-                return "".join(out), True
+                return "".join(out), True, None
             out.append(line[i:comm])
             i = end_c + 3
             continue
@@ -900,12 +940,17 @@ def _strip_inline_html_comments_on_line(line: str) -> tuple[str, bool]:
                 break
             j = c_end
         if close_end == -1:
+            if lines is not None and line_idx >= 0:
+                span_end = _find_matching_tick_in_paragraph(lines, line_idx, tick_len, is_md=is_md)
+                if span_end is not None:
+                    out.append(line[i:])
+                    return "".join(out), False, span_end
             out.append(line[i:run_end])
             i = run_end
             continue
         out.append(line[i:close_end])
         i = close_end
-    return "".join(out), False
+    return "".join(out), False, None
 
 
 def _strip_bq_markers(exp: str, max_depth: int | None = None) -> tuple[int, str]:
@@ -922,10 +967,12 @@ def _strip_bq_markers(exp: str, max_depth: int | None = None) -> tuple[int, str]
 
 
 def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
-    """Strip HTML comments, indented code, and container/top-level fenced code blocks in CommonMark order."""
+    """Strip HTML comments, script/style blocks, indented code, and container/top-level fences cleanly."""
     lines = raw.splitlines()
     out: list[str] = []
     in_html_comment = False
+    in_raw_html_tag = ""
+    code_span_end: tuple[int, int] | None = None
     in_fence = False
     fence_bq = 0
     fence_min_col = 0
@@ -955,12 +1002,38 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                         out.append(line)
                         continue
                 in_footnote = False
-            if not in_html_comment and not in_fence and not in_indented_code and re.match(r"^[ ]{0,3}\[\^([^\]]+)\]:", line):
+            if (
+                not in_html_comment
+                and not in_raw_html_tag
+                and code_span_end is None
+                and not in_fence
+                and not in_indented_code
+                and re.match(r"^[ ]{0,3}\[\^([^\]]+)\]:", line)
+            ):
                 in_footnote = True
                 list_cols.clear()
                 prev_blank = False
                 out.append(line)
                 continue
+
+        if code_span_end is not None:
+            if idx < code_span_end[0]:
+                out.append(line)
+                prev_blank = False
+                continue
+            scan_start = code_span_end[1]
+            code_span_end = None
+            cleaned_line, opened, code_span_end = _strip_inline_html_comments_on_line(
+                line,
+                lines=lines,
+                line_idx=idx,
+                start_pos=scan_start,
+                is_md=is_md,
+            )
+            in_html_comment = opened
+            out.append(cleaned_line)
+            prev_blank = not bool(cleaned_line.strip())
+            continue
 
         if in_html_comment:
             end_c = line.find("-->")
@@ -973,7 +1046,28 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 out.append("")
                 prev_blank = True
                 continue
-            cleaned_after, opened = _strip_inline_html_comments_on_line(after)
+            cleaned_after, opened, code_span_end = _strip_inline_html_comments_on_line(
+                after, lines=lines, line_idx=idx, is_md=is_md
+            )
+            in_html_comment = opened
+            out.append(cleaned_after)
+            prev_blank = not bool(cleaned_after.strip())
+            continue
+
+        if in_raw_html_tag:
+            m_end = re.search(rf"</{in_raw_html_tag}\s*>", line, re.IGNORECASE)
+            if not m_end:
+                out.append("")
+                continue
+            in_raw_html_tag = ""
+            after = line[m_end.end():]
+            if not after.strip():
+                out.append("")
+                prev_blank = True
+                continue
+            cleaned_after, opened, code_span_end = _strip_inline_html_comments_on_line(
+                after, lines=lines, line_idx=idx, is_md=is_md
+            )
             in_html_comment = opened
             out.append(cleaned_after)
             prev_blank = not bool(cleaned_after.strip())
@@ -1046,6 +1140,21 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 out.append("")
                 continue
 
+        if is_md and indent <= base_col + 3 and re.match(r"^<(script|style)(?=[\s>/]|$)", stripped, re.IGNORECASE):
+            line = _HTML_CODE_TAG_RE.sub(" ", line)
+            m_rem = re.search(r"<(script|style)(?=[\s>/]|$)", line, re.IGNORECASE)
+            if m_rem:
+                in_raw_html_tag = m_rem.group(1).lower()
+                before_raw = line[:m_rem.start()]
+                if not before_raw.strip():
+                    out.append("")
+                    continue
+                line = before_raw
+            elif not line.strip():
+                out.append("")
+                prev_blank = True
+                continue
+
         if is_md and not in_refs and indent <= base_col + 3:
             m_li = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", rest)
             if m_li:
@@ -1056,7 +1165,9 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                     list_cols[-1] = (bq_depth, c_col)
 
         if is_md:
-            cleaned_line, opened = _strip_inline_html_comments_on_line(line)
+            cleaned_line, opened, code_span_end = _strip_inline_html_comments_on_line(
+                line, lines=lines, line_idx=idx, is_md=is_md
+            )
             if opened:
                 in_html_comment = True
         else:
@@ -1064,13 +1175,17 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
 
         c_strip = cleaned_line.strip()
         if bq_depth == 0 and c_strip:
-            if REF_HEADING_RE.match(c_strip):
+            h_cand = _unescape_markdown_text(_strip_markdown_inline_formatting(c_strip)) if is_md else c_strip
+            if is_md and re.match(r"^#{1,6}\s+\S", h_cand):
+                h_cand = re.sub(r"\s+#+$", "", h_cand).strip()
+            escaped_md_h = is_md and c_strip.startswith("\\#")
+            if REF_HEADING_RE.match(h_cand):
                 in_refs = True
                 list_cols.clear()
             elif (
-                re.match(r"^#{1,6}\s+\S", c_strip)
-                or SM_REF_HEADING_RE.match(c_strip)
-                or (len(c_strip) <= 90 and POST_REF_BODY_HEADING_RE.match(c_strip))
+                (bool(re.match(r"^#{1,6}\s+\S", h_cand)) and not escaped_md_h)
+                or SM_REF_HEADING_RE.match(h_cand)
+                or (len(h_cand) <= 90 and POST_REF_BODY_HEADING_RE.match(h_cand))
             ):
                 in_refs = False
                 list_cols.clear()
@@ -1699,11 +1814,11 @@ def _split_trailing_initial(chunk: str) -> tuple[str, str]:
     while (
         len(tokens) >= 2
         and not _COUNTRY_ABBR_RE.fullmatch(tokens[-1])
-        and _INITIAL_TOKEN_UPPER_RE.fullmatch(tokens[-1])
+        and _INITIAL_TOKEN_UPPER_RE.fullmatch(_fold_latin_accents(tokens[-1]))
     ):
-        if re.fullmatch(r"[A-Z]{2}\.?", tokens[-1]) and popped:
+        if re.fullmatch(r"[A-Z]{2}\.?", _fold_latin_accents(tokens[-1])) and popped:
             break
-        popped.insert(0, tokens.pop())
+        popped.insert(0, _fold_latin_accents(tokens.pop()))
     if popped:
         return " ".join(tokens), "".join(re.findall(r"[A-Za-z]", "".join(popped))).lower()
     return chunk.strip(), ""
@@ -1762,7 +1877,7 @@ def _looks_like_org_phrase(text: str) -> bool:
 
 def _extract_given_initials(text: str) -> str:
     """Extract lowercase initial sequence from given names/initials after a comma (stopping at suffixes)."""
-    first_after = re.split(r"\s*(?:,|&|\band\b)\s*", text, maxsplit=1, flags=re.IGNORECASE)[0]
+    first_after = re.split(r"\s*(?:,|&|\band\b)\s*", _fold_latin_accents(text), maxsplit=1, flags=re.IGNORECASE)[0]
     stop_suffixes = {"and", "et", "al", "jr", "sr", "ii", "iii", "iv", "inc", "ltd", "llc", "corp", "ed", "eds"}
     inits: list[str] = []
     for tok in re.split(r"[\s.\-–]+", first_after):
@@ -1807,9 +1922,9 @@ def _parse_ref_author_list(author_clean: str, lead_norm: str, lead_initial: str)
         while (
             len(toks) >= 2
             and not _COUNTRY_ABBR_RE.fullmatch(toks[0])
-            and _INITIAL_TOKEN_UPPER_RE.fullmatch(toks[0])
+            and _INITIAL_TOKEN_UPPER_RE.fullmatch(_fold_latin_accents(toks[0]))
         ):
-            lead_inits.extend(re.findall(r"[A-Za-z]", toks.pop(0)))
+            lead_inits.extend(re.findall(r"[A-Za-z]", _fold_latin_accents(toks.pop(0))))
         if lead_inits:
             tok = _norm_author(" ".join(toks))
             return (tok, "".join(lead_inits).lower()) if _is_valid_person_surname(tok) else None
@@ -2125,9 +2240,9 @@ def _parse_cite_coauthor_chunk(chunk: str, known_ref_authors: frozenset[str]) ->
         while (
             len(parts_s) >= 2
             and not _COUNTRY_ABBR_RE.fullmatch(parts_s[0])
-            and _INITIAL_TOKEN_CITE_RE.fullmatch(parts_s[0])
+            and _INITIAL_TOKEN_CITE_RE.fullmatch(_fold_latin_accents(parts_s[0]))
         ):
-            init_toks.extend(re.findall(r"[A-Za-z]", parts_s.pop(0)))
+            init_toks.extend(re.findall(r"[A-Za-z]", _fold_latin_accents(parts_s.pop(0))))
         if init_toks:
             co_init = "".join(init_toks).lower()
             sur_text = " ".join(parts_s)
@@ -2188,15 +2303,17 @@ def _extract_cite_lead_and_coauthor(
         _ignore_comma_tail = {"jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "inc", "inc.", "ltd", "ltd.", "llc", "corp", "co", "phd", "md"}
         if len(comma_segs) >= 2 and comma_segs[1].lower() not in _ignore_comma_tail:
             cleaned = comma_segs[0]
-            if not lead_initial and not _COUNTRY_ABBR_RE.fullmatch(comma_segs[1]) and _INITIAL_SEG_CITE_RE.fullmatch(comma_segs[1]):
-                lead_initial = "".join(re.findall(r"[A-Za-z]", comma_segs[1])).lower()
+            folded_c1 = _fold_latin_accents(comma_segs[1])
+            if not lead_initial and not _COUNTRY_ABBR_RE.fullmatch(comma_segs[1]) and _INITIAL_SEG_CITE_RE.fullmatch(folded_c1):
+                lead_initial = "".join(re.findall(r"[A-Za-z]", folded_c1)).lower()
             mid_coauthors: list[tuple[str, str]] = []
             for seg_item in comma_segs[1:]:
                 if seg_item.lower() in _ignore_comma_tail:
                     continue
-                if not _COUNTRY_ABBR_RE.fullmatch(seg_item) and _INITIAL_SEG_CITE_RE.fullmatch(seg_item):
+                folded_seg = _fold_latin_accents(seg_item)
+                if not _COUNTRY_ABBR_RE.fullmatch(seg_item) and _INITIAL_SEG_CITE_RE.fullmatch(folded_seg):
                     if mid_coauthors and not mid_coauthors[-1][1]:
-                        mid_coauthors[-1] = (mid_coauthors[-1][0], "".join(re.findall(r"[A-Za-z]", seg_item)).lower())
+                        mid_coauthors[-1] = (mid_coauthors[-1][0], "".join(re.findall(r"[A-Za-z]", folded_seg)).lower())
                     continue
                 norm_seg, init_seg = _parse_cite_coauthor_chunk(seg_item, known_ref_authors)
                 if norm_seg:
@@ -2223,9 +2340,9 @@ def _extract_cite_lead_and_coauthor(
         while (
             len(parts) >= 2
             and not _COUNTRY_ABBR_RE.fullmatch(parts[0])
-            and _INITIAL_TOKEN_CITE_RE.fullmatch(parts[0])
+            and _INITIAL_TOKEN_CITE_RE.fullmatch(_fold_latin_accents(parts[0]))
         ):
-            lead_inits.extend(re.findall(r"[A-Za-z]", parts.pop(0)))
+            lead_inits.extend(re.findall(r"[A-Za-z]", _fold_latin_accents(parts.pop(0))))
     if not lead_initial and lead_inits:
         lead_initial = "".join(lead_inits).lower()
     raw_lead = _norm_author(" ".join(parts))

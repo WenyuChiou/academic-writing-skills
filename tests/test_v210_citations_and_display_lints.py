@@ -1731,3 +1731,84 @@ def test_audit_citations_markdown_list_nested_fenced_code_excluded(tmp_path: Pat
     rep = audit_citations(md_path)
     assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
     assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_multiline_code_span_with_html_comment_preserves_references(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_multiline_tick_comment.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "We show `multiline\n"
+        "<!--\n"
+        "example` and Smith (2020) disagrees with (Ghost, 2021).\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "FINDINGS" and rep["references_count"] == 1 and any(
+        f["code"] == "CIT001" and f["key"] == "ghost (2021)" for f in rep["findings"]
+    ), rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "FINDINGS"
+
+
+def test_audit_citations_markdown_formatted_references_heading_preserves_indented_doi(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_formatted_refs_indented_doi.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) establishes the result.\n\n"
+        "**References**\n\n"
+        "Smith, A. (2020). Study.\n\n"
+        "    https://doi.org/10.1000/smith\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=True)
+    assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_accented_given_name_initial_normalization(tmp_path: Path) -> None:
+    refs = "## References\n\n- Smith, Émile (2020). Paper. *Journal*, 1(1), 1-4.\n"
+    ok_md = tmp_path / "accent_initial_ok.md"
+    ok_md.write_text(
+        f"# Manuscript\n\nBoth E. Smith (2020) and É. Smith (2020) refer to the same work.\n\n{refs}",
+        encoding="utf-8",
+    )
+    rep_ok = audit_citations(ok_md)
+    assert rep_ok["status"] == "PASS" and rep_ok["references_count"] == 1 and not rep_ok["findings"], rep_ok
+    assert run_manuscript_check(ok_md, stage="submission")["status"] == "PASS"
+
+    bad_md = tmp_path / "accent_initial_mismatch.md"
+    bad_md.write_text(
+        f"# Manuscript\n\nM. Smith (2020) is a different author.\n\n{refs}",
+        encoding="utf-8",
+    )
+    rep_bad = audit_citations(bad_md)
+    assert rep_bad["status"] == "FINDINGS" and any(
+        f["code"] == "CIT001" for f in rep_bad["findings"]
+    ) and any(
+        f["code"] == "CIT002" for f in rep_bad["findings"]
+    ), rep_bad
+    assert run_manuscript_check(bad_md, stage="submission")["status"] == "FINDINGS"
+
+
+def test_audit_citations_markdown_script_and_style_blocks_excluded(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_script_style.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Visible body prose cites nothing.\n\n"
+        "<script>\n"
+        'const cite = "Smith (2020)";\n'
+        "</script>\n\n"
+        "<style>\n"
+        "/* Jones (2021) */\n"
+        "</style>\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Script exclusion. *Journal*, 1(1), 1-3.\n"
+        "- Jones, B. (2021). Style exclusion. *Review*, 2(1), 4-7.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "PASS_WITH_DIAGNOSTICS" and rep["citations_extracted"] == 0, rep
+    cit002 = {f["key"] for f in rep["findings"] if f["code"] == "CIT002"}
+    assert {"smith (2020)", "jones (2021)"} <= cit002, rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "FINDINGS"
