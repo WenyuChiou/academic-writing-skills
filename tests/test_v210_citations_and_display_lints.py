@@ -144,7 +144,7 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
         "Discussion builds on (Smith, 2020, Fig. 2(a)), (The model (FEMA, 2020) agrees; WHO, 2021), and Jones (2021, Fig. 1(b)).\n\n"
         "References\n"
         "Smith, A. (2020).\n"
-        "Data availability in ecological research 2019. Journal of Research.\n"
+        "Data availability: Practices and challenges. Journal of Research.\n"
         "Jones, B. (2021). Second line reference without blank separator.\n"
         "FEMA. 2020. First report.\n"
         "WHO. 2021. Second report.\n",
@@ -219,23 +219,26 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     plain_app_rep = audit_citations(plain_app_txt)
     assert plain_app_rep["status"] == "PASS" and plain_app_rep["references_count"] == 1, plain_app_rep
 
-    # Explicit author initials disambiguate same-surname, same-year refs and reject wrong-initial citations
+    # Explicit author initials (including comma-less refs) disambiguate same-surname entries,
+    # and unparenthesized Harvard pub years beat parenthesized title years ('(2019)')
     init_ok_md = tmp_path / "init_ok.md"
     init_ok_md.write_text(
-        "# 1. Intro\n\nEvidence follows (A. Smith, 2020; B. Smith, 2020).\n\n"
+        "# 1. Intro\n\nEvidence follows (A. Smith, 2020; B. Smith, 2020; A. Jones, 2021) and Taylor (2020).\n\n"
         "# References\n\n"
+        "- Jones A. (2021). Comma-less initial ref.\n"
         "- Smith, A. (2020). First Smith paper.\n"
-        "- Smith, B. (2020). Second Smith paper.\n",
+        "- Smith, B. (2020). Second Smith paper.\n"
+        "- Taylor, C. 2020. A review of the earlier survey (2019). Journal.\n",
         encoding="utf-8",
     )
     init_ok_rep = audit_citations(init_ok_md)
-    assert init_ok_rep["status"] == "PASS" and init_ok_rep["references_count"] == 2, init_ok_rep
+    assert init_ok_rep["status"] == "PASS" and init_ok_rep["references_count"] == 4, init_ok_rep
 
     init_bad_md = tmp_path / "init_bad.md"
     init_bad_md.write_text(
         "# 1. Intro\n\nWrong initial cites (B. Smith, 2020).\n\n"
         "# References\n\n"
-        "- Smith, A. (2020). First Smith paper.\n",
+        "- Smith A. (2020). First Smith paper.\n",
         encoding="utf-8",
     )
     init_bad_rep = audit_citations(init_bad_md)

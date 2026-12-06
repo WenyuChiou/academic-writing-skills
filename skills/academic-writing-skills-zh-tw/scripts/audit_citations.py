@@ -51,7 +51,7 @@ _SI_CORE = (
 )
 SUPPLEMENT_HEADING_RE = re.compile(
     rf"^(?:#{{1,6}}\s+(?:\d+(?:\.\d+)*\.?\s+)?{_SI_CORE}\b|"
-    rf"(?:\d+(?:\.\d+)*\.?\s+)?{_SI_CORE}(?:\s*:\s*[^.。]+|\s*:?\s*$))",
+    rf"(?:\d+(?:\.\d+)*\.?\s+)?{_SI_CORE}(?:\s*:\s*[^.。]+|\s*:?)\s*$)",
     re.IGNORECASE,
 )
 _POST_CORE = (
@@ -64,7 +64,7 @@ _POST_CORE = (
 )
 POST_REF_BODY_HEADING_RE = re.compile(
     rf"^(?:#{{1,6}}\s+(?:\d+(?:\.\d+)*\.?\s+)?{_POST_CORE}\b|"
-    rf"(?:\d+(?:\.\d+)*\.?\s+)?{_POST_CORE}(?:\s*:\s*[^.。]+|\s*:?\s*$))",
+    rf"(?:\d+(?:\.\d+)*\.?\s+)?{_POST_CORE}(?:\s*:\s*[^.。]+|\s*:?)\s*$)",
     re.IGNORECASE,
 )
 
@@ -496,7 +496,7 @@ def partition_body_and_references(paragraphs: list[str]) -> tuple[list[str], lis
                     r"figure\s+captions?|table\s+captions?|"
                     r"acknowledg(?:e)?ments?|author\s+contributions?|"
                     r"open\s+research|data\s+availability(?:\s+statement)?|funding|conflict(?:s)?\s+of\s+interest|"
-                    r"圖表|图表|誌謝|致谢)(?:\s*:\s*[^.。]+|\s*:?\s*$)",
+                    r"圖表|图表|誌謝|致谢)(?:\s*:\s*[^.。]+|\s*:?)\s*$",
                     stripped,
                     re.IGNORECASE,
                 )
@@ -731,11 +731,12 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         return None
     text = re.sub(r"^(?:[-*•]|\d+[.)])\s+", "", text).strip()
 
-    year_match = YEAR_PAREN_RE.search(text)
-    if not year_match:
-        year_match = YEAR_FALLBACK_RE.search(text)
-    if not year_match:
+    m_paren = YEAR_PAREN_RE.search(text)
+    m_fall = YEAR_FALLBACK_RE.search(text)
+    year_cands = [m for m in (m_paren, m_fall) if m is not None]
+    if not year_cands:
         return None
+    year_match = min(year_cands, key=lambda m: m.start(1))
 
     raw_year = year_match.group(1).lower()
     if raw_year == "n.d.":
@@ -766,10 +767,13 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         lead_raw = author_clean.split("、", 1)[0].strip()
     else:
         and_m = re.search(r"\s+(?:&|and)\s+", author_clean, re.IGNORECASE)
-        if and_m:
-            lead_raw = _strip_trailing_initials(author_clean[:and_m.start()])
+        raw_first = (author_clean[:and_m.start()] if and_m else author_clean).strip()
+        m_trail = re.search(r"\s+((?:[A-Z]\.\s*)+|[A-Z]{1,2}\.?)$", raw_first)
+        if m_trail and raw_first[:m_trail.start()].strip():
+            lead_raw = raw_first[:m_trail.start()].strip()
+            lead_initial = m_trail.group(1).strip()[0].lower()
         else:
-            lead_raw = _strip_trailing_initials(author_clean)
+            lead_raw = raw_first
 
     lead_norm = _norm_author(lead_raw)
     if not lead_norm:
@@ -1187,7 +1191,10 @@ def _match_reference_indices(
 
     if exact_matches:
         if lead_initial:
-            exact_matches = [i for i in exact_matches if refs[i].get("lead_initial", "") == lead_initial]
+            exact_matches = [
+                i for i in exact_matches
+                if not refs[i].get("lead_initial") or refs[i].get("lead_initial", "") == lead_initial
+            ]
             if not exact_matches:
                 return [], "INITIAL_MISMATCH"
         if coauthors:
