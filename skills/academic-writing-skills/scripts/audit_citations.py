@@ -20,7 +20,13 @@ if str(_SCRIPTS_DIR) not in sys.path:
 from audit_companion_limits import (  # noqa: E402
     W_PREFIX,
     _collect_visible_text,
+    _has_deleted_paragraph_mark,
     extract_docx_accepted_report,
+)
+from build_context_envelope import (  # noqa: E402
+    _format_docx_num_value,
+    _parse_docx_numbering,
+    _parse_docx_styles,
 )
 
 REF_HEADING_RE = re.compile(
@@ -145,12 +151,115 @@ def _extract_docx_note_paragraphs(path: Path) -> list[str]:
     return paragraphs
 
 
+def _extract_docx_paragraphs_with_numbering(path: Path) -> list[str]:
+    """Extract accepted-view .docx paragraphs while resolving word/numbering.xml reference list prefixes."""
+    with zipfile.ZipFile(path, "r") as archive:
+        if "word/numbering.xml" not in archive.namelist():
+            return list(extract_docx_accepted_report(path)["paragraphs"])
+        styles = _parse_docx_styles(archive)
+        numbering = _parse_docx_numbering(archive, styles)
+        doc_root = ET.fromstring(archive.read("word/document.xml"))
+
+    body = doc_root.find(f"./{W_PREFIX}body")
+    if body is None:
+        return list(extract_docx_accepted_report(path)["paragraphs"])
+
+    abstract_nums = numbering.get("abstract_nums") or {}
+    nums = numbering.get("nums") or {}
+    style_to_num = numbering.get("style_to_num") or {}
+    counters: dict[str, dict[int, int]] = {}
+    seen_start: set[tuple[str, int]] = set()
+
+    def resolve_lvl_def(num_id: str, ilvl: int) -> tuple[str | None, dict[str, Any] | None]:
+        num_entry = nums.get(num_id)
+        if num_entry is None:
+            return None, None
+        ab_id = str(num_entry["abstract_num_id"])
+        ab_levels = (abstract_nums.get(ab_id) or {}).get("levels") or {}
+        ov_entry = (num_entry.get("overrides") or {}).get(ilvl) or {}
+        base_lvl = dict(ab_levels.get(ilvl) or {})
+        if "lvl" in ov_entry:
+            base_lvl = dict(ov_entry["lvl"])
+        if not base_lvl:
+            return ab_id, None
+        if "start_override" in ov_entry:
+            base_lvl["start_override"] = ov_entry["start_override"]
+        return ab_id, base_lvl
+
+    def next_label(para: ET.Element) -> str | None:
+        p_pr = para.find(f"./{W_PREFIX}pPr")
+        style_id = "Normal"
+        p_num_id: str | None = None
+        p_ilvl = 0
+        if p_pr is not None:
+            st_el = p_pr.find(f"./{W_PREFIX}pStyle")
+            if st_el is not None:
+                style_id = st_el.attrib.get(f"{W_PREFIX}val", "Normal")
+            num_pr = p_pr.find(f"./{W_PREFIX}numPr")
+            if num_pr is not None:
+                nid_el = num_pr.find(f"./{W_PREFIX}numId")
+                if nid_el is not None:
+                    p_num_id = nid_el.attrib.get(f"{W_PREFIX}val", "").strip() or None
+                ilv_el = num_pr.find(f"./{W_PREFIX}ilvl")
+                if ilv_el is not None and (ilv_el.attrib.get(f"{W_PREFIX}val", "").strip().isdigit()):
+                    p_ilvl = int(ilv_el.attrib[f"{W_PREFIX}val"].strip())
+
+        st_info = styles.get(style_id) or {}
+        if p_num_id is None:
+            if st_info.get("num_id") is not None:
+                p_num_id = str(st_info["num_id"])
+                if st_info.get("ilvl") is not None:
+                    p_ilvl = int(st_info["ilvl"])
+            elif style_id in style_to_num:
+                p_num_id, p_ilvl = style_to_num[style_id]
+        if not p_num_id or p_num_id == "0":
+            return None
+        ab_id, lvl_def = resolve_lvl_def(p_num_id, p_ilvl)
+        if ab_id is None or lvl_def is None or lvl_def.get("num_fmt") in {"bullet", "none"}:
+            return None
+
+        state = counters.setdefault(ab_id, {})
+        if "start_override" in lvl_def and (p_num_id, p_ilvl) not in seen_start:
+            state[p_ilvl] = int(lvl_def["start_override"])
+            seen_start.add((p_num_id, p_ilvl))
+        elif p_ilvl not in state:
+            state[p_ilvl] = int(lvl_def.get("start", 1))
+        else:
+            state[p_ilvl] += 1
+        lvl_text = str(lvl_def.get("lvl_text") or f"%{p_ilvl + 1}.")
+        rendered = re.sub(
+            r"%([1-9])",
+            lambda m: _format_docx_num_value(state.get(int(m.group(1)) - 1, 1), str(lvl_def.get("num_fmt", "decimal"))),
+            lvl_text,
+        ).strip()
+        return rendered or None
+
+    paragraphs: list[str] = []
+    for node in doc_root.iter(f"{W_PREFIX}p"):
+        if _has_deleted_paragraph_mark(node):
+            continue
+        parts: list[str] = []
+        _collect_visible_text(node, parts)
+        txt = re.sub(r"[ \t]+", " ", "".join(parts)).strip()
+        if not txt:
+            continue
+        label = next_label(node)
+        if label and not re.match(r"^(?:\[\d+\]|\d+[.)])\s", txt) and not REF_HEADING_RE.match(txt):
+            if label.endswith(".") or label.endswith("]"):
+                txt = f"{label} {txt}"
+            elif label.isdigit():
+                txt = f"{label}. {txt}"
+            else:
+                txt = f"{label} {txt}"
+        paragraphs.append(txt)
+    return paragraphs
+
+
 def extract_document_paragraphs(path: Path) -> list[str]:
     """Extract logical paragraphs for citation auditing from .docx, .md, or .txt."""
     suffix = path.suffix.lower()
     if suffix == ".docx":
-        report = extract_docx_accepted_report(path)
-        return list(report["paragraphs"])
+        return _extract_docx_paragraphs_with_numbering(path)
 
     if suffix in {".md", ".markdown", ".txt"}:
         raw = path.read_text(encoding="utf-8-sig")
@@ -486,13 +595,14 @@ def _expand_year_list(raw_years: str) -> list[str]:
     years: list[str] = []
     last_base = ""
     for item in re.split(r"[,，、;；/&]+|\band\b", raw_years):
-        tok = item.strip().strip(".").lower()
+        tok = item.strip().lower()
         if not tok:
             continue
-        if tok == "n.d.":
+        if tok in {"n.d.", "n.d"}:
             years.append("n.d.")
             last_base = ""
             continue
+        tok = tok.strip(".")
         m = YEAR_TOKEN_RE.match(tok)
         if m:
             last_base = m.group(1)
@@ -610,12 +720,13 @@ def _extract_in_text_author_year(body_paragraphs: list[str]) -> list[tuple[str, 
 
     _lat_u = r"A-Z\u00C0-\u00D6\u00D8-\u00DE\u0100-\u024E\u1E00-\u1EFE"
     _lat_c = r"A-Za-z\u00C0-\u024F\u1E00-\u1EFF'’.-"
+    _particle = r"(?:al|ap|ben|bin|da|de|del|della|den|der|des|di|dos|du|el|ibn|la|le|ten|ter|van|von|zu|zum|zur)"
     paren_re = re.compile(r"[（(]([^()（）\n]{4,260})[)）]")
     narrative_re = re.compile(
         rf"(?<![A-Za-z0-9_])"
-        rf"(?P<author>(?:[{_lat_u}][{_lat_c}]+(?:\s+(?:de|del|della|der|di|du|la|le|van|von|and|of|the|for|[{_lat_u}][{_lat_c}]+)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
+        rf"(?P<author>(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+(?:{_particle}|and|of|the|for|[{_lat_u}][{_lat_c}]+)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
         rf"[\u4e00-\u9fff]{{2,5}})"
-        rf"(?:\s*(?:&|and|、|與|和|与)\s*(?:[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?|等))?)"
+        rf"(?:\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?|等))?)"
         rf"\s*[（(](?P<years>{year_list_pat})(?:,\s*(?:pp?\.|ch\.|fig\.|tab\.|table|figure)[^)）]*)?[)）]"
     )
 

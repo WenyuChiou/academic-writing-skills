@@ -55,8 +55,8 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
         "as well as recent federal reviews (U.S. Government Accountability Office, 2026) and agency manuals "
         "(Intergovernmental Panel on Climate Change [IPCC], 2022; Federal Emergency Management Agency [FEMA], 2026a, b). "
         "Avila and Cangialosi (2011) document the Hurricane Irene (2011) baseline, while Nikolic (2021) extends it; "
-        "García (2020) and Müller and Schäfer (2021) corroborate those slopes "
-        "(cf. Lin & Mitchell, 2020; Lin & Adams, 2020); "
+        "García (2020), van Dijk (2020), and Müller and Schäfer (2021) corroborate those slopes while Rogers (n.d.) provides theory "
+        "(cf. Lin & Mitchell, 2020; Lin & Adams, 2020; Smith, n.d.); "
         "中文研究亦指出相同方向（王小明，2022）。New Jersey data come from New Jersey Department of Community Affairs [NJDCA] (2023) "
         "and state blogs like Koller (2025).\n\n"
         "# References\n\n"
@@ -73,7 +73,10 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
         "- Müller, H., & Schäfer, K. (2021). Dual accented narrative match. https://doi.org/10.1000/muller\n"
         "- New Jersey Department of Community Affairs [NJDCA]. (2023). Blue Acres Manual. https://example.org/njdca\n"
         "- Nikolić, I., & Dam, K. H. (2021). Agent adaptation models. https://doi.org/10.1000/nikolic\n"
+        "- Rogers, R. W. (n.d.). Protection motivation draft. https://doi.org/10.1000/rogers-nd\n"
+        "- Smith, A. (n.d.). Undated baseline note. https://doi.org/10.1000/smith-nd\n"
         "- U.S. Government Accountability Office. (2026). Flood risk mitigation. https://www.gao.gov/2026\n"
+        "- van Dijk, T. A. (2020). Lowercase particle surname in narrative prose. https://doi.org/10.1000/vandijk\n"
         "- 王小明（2022）。台灣流域社區調適分析。水資源期刊。https://doi.org/10.1000/wang\n\n"
         "# Tables\n\n"
         "| Variable | Source |\n|---|---|\n| Claims | FEMA (2026a) |\n",
@@ -82,7 +85,7 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
     report = audit_citations(md, check_doi=True)
     assert report["status"] == "PASS", report
     assert report["style"] == "author-year"
-    assert report["references_count"] == 15
+    assert report["references_count"] == 18
     assert report["blocking_count"] == 0
     assert report["diagnostic_count"] == 0
 
@@ -170,6 +173,35 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
     )
     tail_rep = audit_citations(tail_ref_docx)
     assert tail_rep["status"] == "PASS" and tail_rep["references_count"] == 2, tail_rep
+
+    # Word automatic numbered References via w:numPr + word/numbering.xml resolve cleanly in numeric mode
+    numpr_docx = tmp_path / "numpr_refs.docx"
+    numpr_doc_xml = (
+        f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:document xmlns:w="{W_NS}"><w:body>'
+        '<w:p><w:r><w:t>Adopted framing follows [1, 2].</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="5"/></w:numPr></w:pPr>'
+        '<w:r><w:t>Alpha A. Auto-numbered first ref.</w:t></w:r></w:p>'
+        '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="5"/></w:numPr></w:pPr>'
+        '<w:r><w:t>Beta B. Auto-numbered second ref.</w:t></w:r></w:p>'
+        '</w:body></w:document>'
+    )
+    numbering_xml = (
+        f'<?xml version="1.0" encoding="UTF-8"?>'
+        f'<w:numbering xmlns:w="{W_NS}">'
+        '<w:abstractNum w:abstractNumId="10"><w:lvl w:ilvl="0">'
+        '<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="[%1]"/>'
+        '</w:lvl></w:abstractNum>'
+        '<w:num w:numId="5"><w:abstractNumId w:val="10"/></w:num>'
+        '</w:numbering>'
+    )
+    with zipfile.ZipFile(numpr_docx, "w") as zf:
+        zf.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>')
+        zf.writestr("word/document.xml", numpr_doc_xml)
+        zf.writestr("word/numbering.xml", numbering_xml)
+    numpr_rep = audit_citations(numpr_docx)
+    assert numpr_rep["status"] == "PASS" and numpr_rep["style"] == "numeric" and numpr_rep["references_count"] == 2, numpr_rep
 
 
 def test_audit_citations_numeric_handles_ranges_decimals_gaps_and_duplicates(tmp_path: Path):
