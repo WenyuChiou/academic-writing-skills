@@ -361,6 +361,21 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     md_fn_rep = audit_citations(md_footnote_file)
     assert md_fn_rep["status"] == "PASS" and md_fn_rep["references_count"] == 2, md_fn_rep
 
+    # Inline emphasis, closing ATX hashes, lowercase surname particles, and 2-space indented adjacent footnotes
+    md_edge_file = tmp_path / "md_emphasis_hashes_particle_fn.md"
+    md_edge_file.write_text(
+        "# 1. Intro #\n\nSmith *et al.* (2020) and **dos Santos** (2021) agree.[^b]\n\n"
+        "## References ##\n\n"
+        "Smith, A., Jones, B., & Brown, C. (2020). First.\n"
+        "dos Santos, B. (2021). Second.\n"
+        "Miller, C. (2022). Third.\n\n"
+        "[^a]: First note.\n"
+        "  [^b]: Miller (2022) confirms it.\n",
+        encoding="utf-8",
+    )
+    md_edge_rep = audit_citations(md_edge_file)
+    assert md_edge_rep["status"] == "PASS" and md_edge_rep["references_count"] == 3, md_edge_rep
+
     # Multi-initial disambiguation keeps J. T. Smith distinct from J. R. Smith
     multi_init_ok = tmp_path / "multi_init_ok.md"
     multi_init_ok.write_text(
@@ -567,6 +582,17 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
     unnum_rep = audit_citations(unnum_after_num_docx)
     assert unnum_rep["status"] == "FINDINGS" and unnum_rep["unparsed_references_count"] == 1, unnum_rep
     assert any(f["code"] == "CIT003" and f["key"] == "references" for f in unnum_rep["findings"]), unnum_rep
+
+    # Numeric Word split reference with venue + year + pages + DOI on continuation paragraph merges cleanly
+    split_venue_docx = _make_docx(
+        tmp_path / "split_venue_num.docx",
+        '<w:p><w:r><w:t>Body text cites [1].</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>[1] Smith A. Study.</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Journal of Research 12 (2020): 1-10. https://doi.org/10.1000/test</w:t></w:r></w:p>',
+    )
+    split_venue_rep = audit_citations(split_venue_docx, check_doi=True)
+    assert split_venue_rep["status"] == "PASS" and split_venue_rep["style"] == "numeric" and split_venue_rep["references_count"] == 1 and split_venue_rep["unparsed_references_count"] == 0, split_venue_rep
     assert any(f["code"] == "CIT002" and f["key"] == "[1]" for f in body_list_rep["findings"]), body_list_rep
 
 

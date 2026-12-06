@@ -35,13 +35,13 @@ from build_context_envelope import (  # noqa: E402
 REF_HEADING_RE = re.compile(
     r"^(?:#{1,6}\s+)?(?:\d+(?:\.\d+)*\.?\s+)?"
     r"(?:references|reference\s+list|bibliography|works\s+cited|literature\s+cited|"
-    r"參考文獻|参考文献)\s*:?\s*$",
+    r"參考文獻|参考文献)\s*:?(?:\s+#+)?\s*$",
     re.IGNORECASE,
 )
 SM_REF_HEADING_RE = re.compile(
     r"^(?:#{1,6}\s+)?(?:\d+(?:\.\d+)*\.?\s+)?"
     r"(?:references\s+from\s+(?:the\s+)?supporting\s+information|"
-    r"supporting\s+information\s+references|supplementary\s+references)\s*:?\s*$",
+    r"supporting\s+information\s+references|supplementary\s+references)\s*:?(?:\s+#+)?\s*$",
     re.IGNORECASE,
 )
 _SI_CORE = (
@@ -383,6 +383,8 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
         i += 1
         while i < len(lines):
             nxt = lines[i]
+            if re.match(r"^[ ]{0,3}\[\^([^\]]+)\]:", nxt):
+                break
             if re.match(r"^(?:[ ]{2,}|\t)\S", nxt):
                 parts.append(nxt.strip())
                 i += 1
@@ -391,7 +393,11 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
                 j = i + 1
                 while j < len(lines) and not lines[j].strip():
                     j += 1
-                if j < len(lines) and re.match(r"^(?:[ ]{4,}|\t)\S", lines[j]):
+                if (
+                    j < len(lines)
+                    and not re.match(r"^[ ]{0,3}\[\^([^\]]+)\]:", lines[j])
+                    and re.match(r"^(?:[ ]{4,}|\t)\S", lines[j])
+                ):
                     i = j
                     continue
             break
@@ -399,20 +405,34 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
     return "\n".join(cleaned), footnotes
 
 
+def _strip_markdown_inline_formatting(text: str) -> str:
+    """Unwrap Markdown emphasis/strong markers (**x**, *x*, __x__, _x_) while preserving list bullets and snake_case."""
+    out = text
+    for _ in range(2):
+        out = re.sub(r"\*\*(\S(?:[^*\n]*?\S)?)\*\*", r"\1", out)
+        out = re.sub(r"(?<!\w)__(\S(?:[^_\n]*?\S)?)__(?!\w)", r"\1", out)
+        out = re.sub(r"(?<!\*)\*(\S(?:[^*\n]*?\S)?)\*(?!\*)", r"\1", out)
+        out = re.sub(r"(?<!\w)_(\S(?:[^_\n]*?\S)?)_(?!\w)", r"\1", out)
+    return out
+
+
 def _starts_markdown_ref_entry(line: str) -> bool:
     """Return True only when a line within References begins a new entry rather than wrapping a title/venue."""
+    _particle_pfx = (
+        r"(?:(?:al|ap|ben|bin|da|de|del|della|den|der|des|di|dos|du|el|ibn|la|le|ten|ter|van|von|zu|zum|zur)\s+){0,2}"
+    )
     if re.match(
-        r"^(?:[A-Z\u00C0-\u024F\u4e00-\u9fff][^,()]{0,48},\s*(?:[A-Z]\.|&|and\b)|[\u4e00-\u9fff]{2,5}(?:\s*[,，、等]|\s*[（(]))",
+        rf"^(?:{_particle_pfx}[A-Z\u00C0-\u024F\u4e00-\u9fff][^,()]{{0,48}},\s*(?:[A-Z]\.|&|and\b)|[\u4e00-\u9fff]{{2,5}}(?:\s*[,，、等]|\s*[（(]))",
         line,
     ):
         return True
     if re.match(
-        rf"^[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F0-9.&'’ -]{{1,70}}\.\s+{YEAR_DIGITS}[a-z]?\.\s+\S",
+        rf"^{_particle_pfx}[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F0-9.&'’ -]{{1,70}}\.\s+{YEAR_DIGITS}[a-z]?\.\s+\S",
         line,
     ):
         return True
     if re.match(
-        rf"^[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F'’.-]{{1,35}}\s+(?:[A-Z]\.?|[A-Z]{{2}}\.?)\b.*?\(\s*(?:{YEAR_DIGITS}[a-z]?|n\.d\.)\s*\)",
+        rf"^{_particle_pfx}[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F'’.-]{{1,35}}\s+(?:[A-Z]\.?|[A-Z]{{2}}\.?)\b.*?\(\s*(?:{YEAR_DIGITS}[a-z]?|n\.d\.)\s*\)",
         line,
     ):
         return True
@@ -425,12 +445,11 @@ def _starts_markdown_ref_entry(line: str) -> bool:
     prefix_clean = re.sub(r"\s*\[[^\]]+\]", "", prefix).rstrip(". ").strip()
     if not prefix_clean:
         return False
+    if re.match(r"^\s*[:;]\s*\d+", line[m_yr.end():]) or re.search(r"\b\d{1,3}\s*$", prefix_clean):
+        return False
     if re.match(r"^(?:A|An|On|In|Toward|Towards)\s+", prefix_clean) and not ORG_NOUN_RE.search(prefix_clean):
         return False
-    allowed_conn = {
-        "of", "for", "the", "and", "in", "on", "to", "de", "del", "della", "da", "di", "du",
-        "la", "le", "van", "von", "der", "den", "des", "ten", "ter", "al", "el", "et",
-    }
+    allowed_conn = {"of", "for", "the", "and", "in", "on", "to", "et"} | SURNAME_PARTICLES
     for tok in prefix_clean.split():
         core = tok.strip(".,&'’()-")
         if not core or core.isdigit() or re.fullmatch(rf"{YEAR_DIGITS}", core):
@@ -454,6 +473,7 @@ def _extract_text_paragraph_entries_and_footnotes(
     md_footnotes: dict[str, str] = {}
     if suffix in {".md", ".markdown"}:
         raw = re.sub(r"<!--.*?-->", "", raw, flags=re.DOTALL)
+        raw = _strip_markdown_inline_formatting(raw)
         raw, md_footnotes = _strip_markdown_footnotes(raw)
 
     blocks: list[str] = []
@@ -471,6 +491,8 @@ def _extract_text_paragraph_entries_and_footnotes(
     idx = 0
     while idx < len(raw_lines):
         line = raw_lines[idx].strip()
+        if suffix in {".md", ".markdown"} and re.match(r"^#{1,6}\s+\S", line):
+            line = re.sub(r"\s+#+$", "", line).strip()
         idx += 1
         if not line:
             flush()
@@ -744,19 +766,25 @@ def _merge_split_reference_continuations(ref_lines: list[str], *, numeric: bool)
             )
             or re.match(r"^(?:[a-z]|pp?\.\s*\d|vol\.\s*\d|no\.\s*\d|\d+\s*(?:\(\d+\))?\s*[,:]\s*\d|in:\s)", st)
             or (
-                len(st) <= 140
-                and not re.search(r"\b(?:18|19|20)\d{2}[a-z]?\b", st)
+                len(st) <= 180
                 and bool(re.search(r"(?:doi\.org/|10\.\d{4,9}/|\bpp?\.\s*\d+|\b\d+\s*\(\d+\)\s*[,:]\s*\d+)", st, re.IGNORECASE))
             )
         )
         starts_new_entry = bool(
             NUMERIC_REF_PREFIX_RE.match(st)
             or re.search(r"\((?:in\s+press|forthcoming|submitted|under\s+review|to\s+appear|n\.d\.)\)", st, re.IGNORECASE)
-            or re.match(r"^[A-Z\u00C0-\u024F][^,()]{0,40},\s*[A-Z](?:\.|\b)", st)
-            or re.match(r"^[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F'’.-]{1,35}\s+(?:[A-Z]\.|[A-Z]{1,2}\.(?:\s|$))", st)
+            or re.match(
+                r"^(?:(?:al|ap|ben|bin|da|de|del|della|den|der|des|di|dos|du|el|ibn|la|le|ten|ter|van|von|zu|zum|zur)\s+){0,2}"
+                r"[A-Z\u00C0-\u024F][^,()]{0,40},\s*[A-Z](?:\.|\b)",
+                st,
+            )
+            or re.match(
+                r"^(?:(?:al|ap|ben|bin|da|de|del|della|den|der|des|di|dos|du|el|ibn|la|le|ten|ter|van|von|zu|zum|zur)\s+){0,2}"
+                r"[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F'’.-]{1,35}\s+(?:[A-Z]\.|[A-Z]{1,2}\.(?:\s|$))",
+                st,
+            )
             or re.match(r"^[\u4e00-\u9fff]{2,5}(?:\s*[,，、等]|\s*[（(])", st)
-            or YEAR_PAREN_RE.search(st)
-            or YEAR_PUB_FALLBACK_RE.search(st)
+            or (not numeric and _starts_markdown_ref_entry(st))
         )
         if merged and is_cont_cue and not starts_new_entry:
             merged[-1] = f"{merged[-1]} {st}"
