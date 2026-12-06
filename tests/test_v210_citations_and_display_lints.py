@@ -418,15 +418,17 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     links_and_locators_md.write_text(
         "# 1. Intro\n\n"
         "[Smith](https://example.org/paper) (2020), [Smith][s1] (2020: 12), "
-        "(Smith, 2020: 12), and (Smith, 2020, 12) agree; "
+        "(Smith, 2020: 12), (Smith, 2020, 12), and Jones (2021) agree; "
         "see [note](https://example.org/(GhostUrl,2021)).\n\n"
-        "[s1]: https://example.org/(GhostDef,2022)\n\n"
+        "[s1]: https://example.org/(GhostDef,2022)\n"
+        "[paper]: https://doi.org/10.1000/study\n\n"
         "# References\n\n"
+        "- Jones, B. (2021). [Study][paper].\n"
         "- Smith, A. (2020). [One](https://doi.org/10.1000/one).\n",
         encoding="utf-8",
     )
     links_loc_rep = audit_citations(links_and_locators_md, check_doi=True)
-    assert links_loc_rep["status"] == "PASS" and links_loc_rep["references_count"] == 1, links_loc_rep
+    assert links_loc_rep["status"] == "PASS" and links_loc_rep["references_count"] == 2, links_loc_rep
 
     # Multi-initial disambiguation keeps J. T. Smith distinct from J. R. Smith
     multi_init_ok = tmp_path / "multi_init_ok.md"
@@ -686,6 +688,17 @@ def test_audit_citations_numeric_handles_ranges_decimals_gaps_and_duplicates(tmp
     )
     clean_rep = audit_citations(clean_md)
     assert clean_rep["status"] == "PASS" and clean_rep["references_count"] == 5, clean_rep
+
+    adj_md = tmp_path / "num_adjacent.md"
+    adj_md.write_text(
+        "# 1. Methods\n\nEvidence [1][2].\n\n"
+        "## References\n\n"
+        "[1] Alpha A. One. 2020.\n"
+        "[2] Beta B. Two. 2021.\n",
+        encoding="utf-8",
+    )
+    adj_rep = audit_citations(adj_md)
+    assert adj_rep["status"] == "PASS" and adj_rep["references_count"] == 2, adj_rep
     bad_md = tmp_path / "num_bad.md"
     bad_md.write_text(
         "# 1. Methods\n\n"

@@ -405,7 +405,32 @@ def _strip_markdown_inline_formatting(text: str) -> str:
     return out
 
 
-def _unwrap_markdown_links(line: str, *, preserve_urls_at_end: bool = False) -> str:
+def _strip_markdown_link_defs(raw: str) -> tuple[str, dict[str, str]]:
+    """Extract Markdown [id]: url link definitions separately while preserving paragraph breaks."""
+    cleaned: list[str] = []
+    link_defs: dict[str, str] = {}
+    link_def_re = re.compile(
+        r"^[ ]{0,3}\[(?!\^)([^\]\n]+)\]:[ \t]*<?((?:https?://|www\.|mailto:|/|#)[^\s<>\"']*)>?"
+        r"(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$",
+        re.IGNORECASE,
+    )
+    for line in raw.splitlines():
+        m_def = link_def_re.match(line)
+        if m_def:
+            key = m_def.group(1).strip().casefold()
+            link_defs.setdefault(key, m_def.group(2).strip())
+            cleaned.append("")
+        else:
+            cleaned.append(line)
+    return "\n".join(cleaned), link_defs
+
+
+def _unwrap_markdown_links(
+    line: str,
+    *,
+    link_defs: dict[str, str] | None = None,
+    preserve_urls_at_end: bool = False,
+) -> str:
     """Convert Markdown links/images to visible text while optionally keeping DOI/URL destinations in References."""
     out = re.sub(
         r"!\[[^\]\n]*\]\((?:\([^()\n]*\)|[^()\s\n])+(?:\s+\"[^\"\n]*\")?\)",
@@ -427,7 +452,29 @@ def _unwrap_markdown_links(line: str, *, preserve_urls_at_end: bool = False) -> 
         _repl_inline,
         out,
     )
-    out = re.sub(r"(?<!\!)\[(?!\^)([^\]\n]+)\]\[[^\]\n]*\]", r"\1", out)
+    if link_defs:
+        def _repl_ref_img(match: re.Match[str]) -> str:
+            ref_key = (match.group(2) or match.group(1)).strip().casefold()
+            return "" if ref_key in link_defs else match.group(0)
+
+        out = re.sub(r"!\[([^\]\n]*)\]\[([^\]\n]*)\]", _repl_ref_img, out)
+
+        def _repl_ref_link(match: re.Match[str]) -> str:
+            label = match.group(1)
+            ref_key = (match.group(2) or label).strip().casefold()
+            dest = link_defs.get(ref_key)
+            if dest is None:
+                return match.group(0)
+            if preserve_urls_at_end and DOI_OR_URL_RE.search(dest) and not DOI_OR_URL_RE.search(label):
+                if dest not in preserved:
+                    preserved.append(dest)
+            return label
+
+        out = re.sub(
+            r"(?<!\!)\[(?!\^)((?:\[[^\]\n]+\]|[^\]\n])+)\]\[([^\]\n]*)\]",
+            _repl_ref_link,
+            out,
+        )
     if preserved:
         out = f"{out.rstrip()} {' '.join(preserved)}".strip()
     return out
@@ -511,13 +558,15 @@ def _extract_text_paragraph_entries_and_footnotes(
     raw = re.sub(r"^[ ]{0,3}(~{3,})[^\n]*\n.*?^[ ]{0,3}\1~*[ \t]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
     raw = re.sub(r"`[^`\n]+`", " ", raw)
     md_footnotes: dict[str, str] = {}
+    md_link_defs: dict[str, str] = {}
     if suffix in {".md", ".markdown"}:
         raw = re.sub(r"<!--.*?-->", "", raw, flags=re.DOTALL)
         raw = _strip_markdown_inline_formatting(raw)
         raw, md_footnotes = _strip_markdown_footnotes(raw)
+        raw, md_link_defs = _strip_markdown_link_defs(raw)
         if md_footnotes:
             md_footnotes = {
-                k: _unwrap_markdown_links(v, preserve_urls_at_end=False).strip()
+                k: _unwrap_markdown_links(v, link_defs=md_link_defs, preserve_urls_at_end=False).strip()
                 for k, v in md_footnotes.items()
             }
 
@@ -536,14 +585,6 @@ def _extract_text_paragraph_entries_and_footnotes(
     idx = 0
     while idx < len(raw_lines):
         raw_cur = raw_lines[idx]
-        if suffix in {".md", ".markdown"} and re.match(
-            r"^[ ]{0,3}\[(?!\^)([^\]\n]+)\]:[ \t]*(?:https?://|www\.|mailto:|/|#|<https?://)",
-            raw_cur,
-            re.IGNORECASE,
-        ):
-            idx += 1
-            flush()
-            continue
         line = raw_cur.strip()
         if suffix in {".md", ".markdown"} and re.match(r"^#{1,6}\s+\S", line):
             line = re.sub(r"\s+#+$", "", line).strip()
@@ -567,7 +608,7 @@ def _extract_text_paragraph_entries_and_footnotes(
             flush()
             continue
         if suffix in {".md", ".markdown"}:
-            line = _unwrap_markdown_links(line, preserve_urls_at_end=in_refs)
+            line = _unwrap_markdown_links(line, link_defs=md_link_defs, preserve_urls_at_end=in_refs)
             if not line:
                 continue
         is_ref_head = bool(REF_HEADING_RE.match(line))
