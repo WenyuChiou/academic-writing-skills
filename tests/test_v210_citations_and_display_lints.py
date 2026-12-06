@@ -55,7 +55,7 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
         "as well as recent federal reviews (U.S. Government Accountability Office, 2026) and agency manuals "
         "(Intergovernmental Panel on Climate Change [IPCC], 2022; Federal Emergency Management Agency [FEMA], 2026a, b). "
         "Avila and Cangialosi (2011) document the Hurricane Irene (2011) baseline, while Nikolic (2021) extends it; "
-        "García (2020), van Dijk (2020), and Müller and Schäfer (2021) corroborate those slopes while Rogers (n.d.) provides theory "
+        "García (2020), van Dijk (2020), May (2020), and Müller and Schäfer (2021) corroborate those slopes while Rogers (n.d.) provides theory "
         "(cf. Lin & Mitchell, 2020; Lin & Adams, 2020; Smith, n.d.); "
         "中文研究亦指出相同方向（王小明，2022）。New Jersey data come from New Jersey Department of Community Affairs [NJDCA] (2023) "
         "and state blogs like Koller (2025).\n\n"
@@ -69,6 +69,7 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
         "- Koller, S. (2025, December 9). Renters vulnerable to climate disasters. https://example.org/koller\n"
         "- Lin, Y., & Adams, R. T. (2020). Two-author disambiguation two. https://doi.org/10.1000/lin-adams\n"
         "- Lin, Y., & Mitchell, K. E. (2020). Two-author disambiguation one. https://doi.org/10.1000/lin-mitchell\n"
+        "- May, A. (2020). Month-homonym surname regression check. https://doi.org/10.1000/may\n"
         "- Mondino, E., Scolobig, A., Borga, M., & Di Baldassarre, G. (2020). Flood risk awareness. Water. https://doi.org/10.1000/mondino\n"
         "- Müller, H., & Schäfer, K. (2021). Dual accented narrative match. https://doi.org/10.1000/muller\n"
         "- New Jersey Department of Community Affairs [NJDCA]. (2023). Blue Acres Manual. https://example.org/njdca\n"
@@ -85,7 +86,7 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
     report = audit_citations(md, check_doi=True)
     assert report["status"] == "PASS", report
     assert report["style"] == "author-year"
-    assert report["references_count"] == 18
+    assert report["references_count"] == 19
     assert report["blocking_count"] == 0
     assert report["diagnostic_count"] == 0
 
@@ -94,7 +95,7 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     md = tmp_path / "errors.md"
     md.write_text(
         "# 1. Results\n\n"
-        "Claims depend on prior fits (Ghost, 2024; FEMA, 2026; Chen, 2020; Avila & WrongCo, 2011; Avila & Cangialosi, 2012).\n\n"
+        "Claims depend on prior fits (Ghost, 2024; FEMA, 2026; Chen, 2020; Avila & WrongCo, 2011; Avila & Cangialosi, 2012; Case, 2020; Page, 2020).\n\n"
         "# References\n\n"
         "- Avila, L. A., & Cangialosi, J. (2011). Hurricane report. https://doi.org/10.1000/irene\n"
         "- Chen, X. (2020). First 2020 paper. https://doi.org/10.1000/c1\n"
@@ -114,16 +115,19 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     assert "ghost (2024)" in cit001_keys
     assert "avila (2011)" in cit001_keys  # explicit wrong coauthor rejected
     assert "avila (2012)" in cit001_keys
+    assert "case (2020)" in cit001_keys and "page (2020)" in cit001_keys
     # Closest year hint when author exists in References
     avila_msg = next(f["message"] for f in by_code["CIT001"] if f["key"] == "avila (2012)")
     assert "2011" in avila_msg
 
-    # Unbulleted plain-text consecutive reference lines without blank lines stay distinct
+    # Unbulleted plain-text consecutive reference lines without blank lines stay distinct,
+    # while hard-wrapped title lines mentioning another year stay part of one reference
     unbulleted_txt = tmp_path / "plain_refs.txt"
     unbulleted_txt.write_text(
         "Discussion builds on Smith (2020) and Jones (2021).\n\n"
         "References\n"
-        "Smith, A. (2020). First line reference.\n"
+        "Smith, A. (2020).\n"
+        "Flood impacts in 2019. Journal of Research.\n"
         "Jones, B. (2021). Second line reference without blank separator.\n",
         encoding="utf-8",
     )
@@ -174,12 +178,17 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
     tail_rep = audit_citations(tail_ref_docx)
     assert tail_rep["status"] == "PASS" and tail_rep["references_count"] == 2, tail_rep
 
-    # Word automatic numbered References via w:numPr + word/numbering.xml resolve cleanly in numeric mode
+    # Word automatic numbered References via w:numPr + word/numbering.xml keep per-numId counters independent,
+    # exclude deleted table rows, and merge deleted-paragraph-mark runs without duplicating entries
     numpr_docx = tmp_path / "numpr_refs.docx"
     numpr_doc_xml = (
         f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<w:document xmlns:w="{W_NS}"><w:body>'
-        '<w:p><w:r><w:t>Adopted framing follows [1, 2].</w:t></w:r></w:p>'
+        '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'
+        '<w:r><w:t>Body item one cites [1, 2].</w:t></w:r></w:p>'
+        '<w:tbl><w:tr><w:trPr><w:del/></w:trPr><w:tc><w:p><w:r><w:t>Deleted row cites [99].</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+        '<w:p><w:pPr><w:rPr><w:del/></w:rPr></w:pPr><w:r><w:t>Adopted framing </w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>follows [1].</w:t></w:r></w:p>'
         '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
         '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="5"/></w:numPr></w:pPr>'
         '<w:r><w:t>Alpha A. Auto-numbered first ref.</w:t></w:r></w:p>'
@@ -193,6 +202,7 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
         '<w:abstractNum w:abstractNumId="10"><w:lvl w:ilvl="0">'
         '<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="[%1]"/>'
         '</w:lvl></w:abstractNum>'
+        '<w:num w:numId="1"><w:abstractNumId w:val="10"/></w:num>'
         '<w:num w:numId="5"><w:abstractNumId w:val="10"/></w:num>'
         '</w:numbering>'
     )

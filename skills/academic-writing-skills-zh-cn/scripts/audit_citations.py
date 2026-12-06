@@ -18,9 +18,12 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from audit_companion_limits import (  # noqa: E402
+    HIDDEN_TAGS,
     W_PREFIX,
     _collect_visible_text,
+    _flush_pending_paragraph,
     _has_deleted_paragraph_mark,
+    _is_deleted_table_row,
     extract_docx_accepted_report,
 )
 from build_context_envelope import (  # noqa: E402
@@ -78,7 +81,7 @@ NON_AUTHOR_WORDS = frozenset({
     "all", "along", "also", "although", "among", "an", "and", "another",
     "any", "appendix", "approximately", "around", "as", "at", "available",
     "b", "based", "because", "before", "below", "between", "beyond", "both",
-    "by", "c", "ca", "case", "chapter", "circa", "ci", "compared",
+    "by", "c", "ca", "chapter", "circa", "ci", "compared",
     "conversely", "cyclone", "cyclones", "data", "dataset", "disaster",
     "disasters", "during", "each", "earthquake", "earthquakes", "ed",
     "edition", "eg", "either", "eq", "equation", "equivalently", "et", "etc",
@@ -92,7 +95,7 @@ NON_AUTHOR_WORDS = frozenset({
     "moreover", "most", "n", "near", "neither", "no", "non", "none",
     "nor", "not", "note", "notes", "now", "number", "observed", "of", "on",
     "one", "only", "or", "other", "our", "ours", "over", "overall", "p",
-    "page", "pages", "pandemic", "panel", "part", "per", "phase", "pp",
+    "pandemic", "panel", "part", "per", "phase", "pp",
     "prior", "published", "r", "r2", "recent", "report", "reported",
     "respectively", "results", "retrieved", "round", "run", "runs", "same",
     "sample", "samples", "scenario", "scenarios", "sd", "se", "second",
@@ -218,7 +221,7 @@ def _extract_docx_paragraphs_with_numbering(path: Path) -> list[str]:
         if ab_id is None or lvl_def is None or lvl_def.get("num_fmt") in {"bullet", "none"}:
             return None
 
-        state = counters.setdefault(ab_id, {})
+        state = counters.setdefault(p_num_id, {})
         if "start_override" in lvl_def and (p_num_id, p_ilvl) not in seen_start:
             state[p_ilvl] = int(lvl_def["start_override"])
             seen_start.add((p_num_id, p_ilvl))
@@ -235,23 +238,38 @@ def _extract_docx_paragraphs_with_numbering(path: Path) -> list[str]:
         return rendered or None
 
     paragraphs: list[str] = []
-    for node in doc_root.iter(f"{W_PREFIX}p"):
-        if _has_deleted_paragraph_mark(node):
-            continue
-        parts: list[str] = []
-        _collect_visible_text(node, parts)
-        txt = re.sub(r"[ \t]+", " ", "".join(parts)).strip()
-        if not txt:
-            continue
-        label = next_label(node)
-        if label and not re.match(r"^(?:\[\d+\]|\d+[.)])\s", txt) and not REF_HEADING_RE.match(txt):
-            if label.endswith(".") or label.endswith("]"):
-                txt = f"{label} {txt}"
-            elif label.isdigit():
-                txt = f"{label}. {txt}"
-            else:
-                txt = f"{label} {txt}"
-        paragraphs.append(txt)
+
+    def walk_numbered(node: ET.Element, pending: list[str], active_label: list[str | None]) -> None:
+        if node.tag in HIDDEN_TAGS or _is_deleted_table_row(node):
+            return
+        if node.tag == f"{W_PREFIX}p":
+            parts: list[str] = []
+            _collect_visible_text(node, parts)
+            lbl = next_label(node)
+            if active_label[0] is None and lbl is not None:
+                active_label[0] = lbl
+            pending.extend(parts)
+            if not _has_deleted_paragraph_mark(node):
+                joined = re.sub(r"[ \t]+", " ", "".join(pending)).strip()
+                pending.clear()
+                lbl_out = active_label[0]
+                active_label[0] = None
+                if joined:
+                    if lbl_out and not re.match(r"^(?:\[\d+\]|\d+[.)])\s", joined) and not REF_HEADING_RE.match(joined):
+                        joined = f"{lbl_out} {joined}"
+                    paragraphs.append(joined)
+            return
+        if node.tag in {f"{W_PREFIX}body", f"{W_PREFIX}tc", f"{W_PREFIX}txbxContent"}:
+            scope_pending: list[str] = []
+            scope_lbl: list[str | None] = [None]
+            for child in node:
+                walk_numbered(child, scope_pending, scope_lbl)
+            _flush_pending_paragraph(scope_pending, paragraphs)
+            return
+        for child in node:
+            walk_numbered(child, pending, active_label)
+
+    walk_numbered(doc_root, [], [None])
     return paragraphs
 
 
@@ -302,7 +320,13 @@ def extract_document_paragraphs(path: Path) -> list[str]:
             elif (
                 in_refs
                 and current
-                and (YEAR_PAREN_RE.search(line) or YEAR_FALLBACK_RE.search(line))
+                and (
+                    YEAR_PAREN_RE.search(line)
+                    or re.match(
+                        r"^(?:[A-Z\u00C0-\u024F\u4e00-\u9fff][^,()]{0,48},\s*(?:[A-Z]\.|&|and\b)|[\u4e00-\u9fff]{2,5}(?:\s*[,，、等]|\s*[（(]))",
+                        line,
+                    )
+                )
                 and (YEAR_PAREN_RE.search(" ".join(current)) or YEAR_FALLBACK_RE.search(" ".join(current)))
             ):
                 flush()
@@ -628,7 +652,10 @@ def _strip_leading_connectors(phrase: str) -> str:
     return " ".join(tokens)
 
 
-def _extract_cite_lead_and_coauthor(raw_author: str) -> tuple[str, str, list[str]]:
+def _extract_cite_lead_and_coauthor(
+    raw_author: str,
+    known_ref_authors: frozenset[str] = frozenset(),
+) -> tuple[str, str, list[str]]:
     """Normalize an in-text author phrase into (lead, coauthor, candidate_aliases)."""
     phrase = _strip_leading_connectors(raw_author)
     if not phrase:
@@ -673,7 +700,8 @@ def _extract_cite_lead_and_coauthor(raw_author: str) -> tuple[str, str, list[str
     if not lead_norm or len(lead_norm) > 80:
         return "", "", []
     first_tok = lead_norm.split()[0]
-    if not bracket_match:
+    in_refs = lead_norm in known_ref_authors or any(al in known_ref_authors for al in aliases)
+    if not bracket_match and not in_refs:
         if first_tok.isdigit() or lead_norm in NON_AUTHOR_WORDS or first_tok in NON_AUTHOR_WORDS:
             return "", "", []
         if lead_norm in SURNAME_PARTICLES and len(lead_norm.split()) == 1:
@@ -686,7 +714,10 @@ def _extract_cite_lead_and_coauthor(raw_author: str) -> tuple[str, str, list[str
     return (aliases[0] if bracket_match else lead_norm), coauthor, aliases
 
 
-def _parse_parenthetical_segment(seg: str) -> list[tuple[str, str, list[str], str]]:
+def _parse_parenthetical_segment(
+    seg: str,
+    known_ref_authors: frozenset[str] = frozenset(),
+) -> list[tuple[str, str, list[str], str]]:
     """Parse one ';' segment inside parentheses such as 'e.g., Mondino et al., 2020, 2021a'."""
     segment = seg.strip()
     if not segment:
@@ -706,13 +737,16 @@ def _parse_parenthetical_segment(seg: str) -> list[tuple[str, str, list[str], st
     years = _expand_year_list(m.group("years"))
     if not years:
         return []
-    lead, coauthor, aliases = _extract_cite_lead_and_coauthor(author_raw)
+    lead, coauthor, aliases = _extract_cite_lead_and_coauthor(author_raw, known_ref_authors=known_ref_authors)
     if not lead:
         return []
     return [(lead, coauthor, aliases, y) for y in years]
 
 
-def _extract_in_text_author_year(body_paragraphs: list[str]) -> list[tuple[str, str, list[str], str]]:
+def _extract_in_text_author_year(
+    body_paragraphs: list[str],
+    known_ref_authors: frozenset[str] = frozenset(),
+) -> list[tuple[str, str, list[str], str]]:
     """Extract all (lead_norm, coauthor_norm, aliases, year_with_suffix) tuples from body text."""
     extracted: list[tuple[str, str, list[str], str]] = []
     seen_spans_per_para: list[tuple[int, int]] = []
@@ -733,7 +767,10 @@ def _extract_in_text_author_year(body_paragraphs: list[str]) -> list[tuple[str, 
     for para in body_paragraphs:
         seen_spans_per_para.clear()
         for nm in narrative_re.finditer(para):
-            lead, coauthor, aliases = _extract_cite_lead_and_coauthor(nm.group("author"))
+            lead, coauthor, aliases = _extract_cite_lead_and_coauthor(
+                nm.group("author"),
+                known_ref_authors=known_ref_authors,
+            )
             if not lead:
                 continue
             years = _expand_year_list(nm.group("years"))
@@ -749,7 +786,7 @@ def _extract_in_text_author_year(body_paragraphs: list[str]) -> list[tuple[str, 
             if not re.search(r"(?:19|20)\d{2}|n\.d\.", inner, re.IGNORECASE):
                 continue
             for seg in re.split(r"[;；]", inner):
-                extracted.extend(_parse_parenthetical_segment(seg))
+                extracted.extend(_parse_parenthetical_segment(seg, known_ref_authors=known_ref_authors))
 
     return extracted
 
@@ -865,7 +902,8 @@ def audit_author_year_citations(
                 "message": f"Multiple References for '{lead} ({base_year})' lack distinguishing letter suffixes ({base_year}a/{base_year}b)",
             })
 
-    extracted = _extract_in_text_author_year(body_paragraphs)
+    known_ref_authors = frozenset(al for r in refs for al in r["aliases"])
+    extracted = _extract_in_text_author_year(body_paragraphs, known_ref_authors=known_ref_authors)
     cited_ref_indices: set[int] = set()
     reported_missing: set[tuple[str, str]] = set()
     reported_bare_ambig: set[tuple[str, str]] = set()
