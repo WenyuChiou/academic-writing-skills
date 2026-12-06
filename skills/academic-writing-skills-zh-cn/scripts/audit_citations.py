@@ -551,6 +551,21 @@ def _unwrap_markdown_links(
                     preserved.append(dest)
             if NUMERIC_BRACKET_RE.fullmatch(match.group(0)):
                 return match.group(0)
+            before = out[:match.start()]
+            after = out[match.end():]
+            prev_word_m = re.search(r"([A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F'’.-]*)\s+$", before)
+            if (
+                prev_word_m
+                and prev_word_m.group(1).lower() not in (NON_AUTHOR_WORDS | LEADING_CONNECTOR_WORDS)
+                and re.fullmatch(r"[A-Za-z0-9&.-]{2,20}", label)
+                and sum(ch.isupper() for ch in label) >= 2
+                and re.match(
+                    rf"^(?:\.?\s*[（(]?\s*(?:{YEAR_DIGITS}|n\.d\.)|\s*[,，]\s*(?:{YEAR_DIGITS}|n\.d\.))",
+                    after,
+                    re.IGNORECASE,
+                )
+            ):
+                return match.group(0)
             return label
 
         out = re.sub(
@@ -2063,16 +2078,20 @@ def _match_reference_indices(
     lead_matches: list[int] = []
     exact_matches: list[int] = []
     bare_ambig_matches: list[int] = []
+    full_aliases = [al for al in aliases if len(al.split()) >= 2]
 
     for idx, ref in enumerate(refs):
-        matches_author = any(al in ref["aliases"] for al in aliases)
-        if not matches_author and ref.get("is_org"):
-            for al in aliases:
-                if len(al.split()) == 1:
-                    org_tokens = [tok for tok in ref["lead"].split() if tok not in {"of", "the", "and", "for"}]
-                    if len(org_tokens) >= 2 and "".join(t[0] for t in org_tokens) == al:
-                        matches_author = True
-                        break
+        if full_aliases and len(ref["lead"].split()) >= 2:
+            matches_author = any(al in ref["aliases"] for al in full_aliases)
+        else:
+            matches_author = any(al in ref["aliases"] for al in aliases)
+            if not matches_author and ref.get("is_org"):
+                for al in aliases:
+                    if len(al.split()) == 1:
+                        org_tokens = [tok for tok in ref["lead"].split() if tok not in {"of", "the", "and", "for"}]
+                        if len(org_tokens) >= 2 and "".join(t[0] for t in org_tokens) == al:
+                            matches_author = True
+                            break
         if not matches_author:
             continue
 
@@ -2215,6 +2234,19 @@ def audit_author_year_citations(
 
     known_ref_authors = frozenset(al for r in refs for al in r["aliases"])
     extracted = _extract_in_text_author_year(body_paragraphs, known_ref_authors=known_ref_authors)
+    for _lead, _coauthors, _aliases, _year, _is_et_al, _lead_initial in extracted:
+        _full = [al for al in _aliases if len(al.split()) >= 2]
+        _short = [al for al in _aliases if len(al.split()) == 1]
+        if not (_full and _short):
+            continue
+        _matched, _ = _match_reference_indices(
+            _aliases, _coauthors, _year, refs, is_et_al=_is_et_al, lead_initial=_lead_initial
+        )
+        for _idx in _matched:
+            _target_lead = refs[_idx]["lead"]
+            for _r in refs:
+                if _r["lead"] == _target_lead:
+                    _r["aliases"].update(_short)
     cited_ref_indices: set[int] = set()
     reported_missing: set[tuple[str, str, str]] = set()
     reported_bare_ambig: set[tuple[str, str, str]] = set()

@@ -1287,6 +1287,49 @@ def test_audit_citations_markdown_shortcut_reference_links(tmp_path: Path):
     assert rep_num["status"] == "PASS" and rep_num["style"] == "numeric" and rep_num["references_count"] == 1 and not rep_num["findings"], rep_num
 
 
+def test_audit_citations_linked_agency_aliases_propagated_acronyms_and_contradictory_org_names(tmp_path: Path):
+    # 1. Shortcut link definition with same acronym must NOT erase [CDC] alias in References
+    linked_agency_md = tmp_path / "linked_agency.md"
+    linked_agency_md.write_text(
+        "# 1. Intro\n\n"
+        "Guidance follows CDC (2020).\n\n"
+        "## References\n\n"
+        "- Centers for Disease Control and Prevention [CDC]. (2020). Report.\n\n"
+        "[CDC]: https://example.org/cdc\n",
+        encoding="utf-8",
+    )
+    rep_linked = audit_citations(linked_agency_md, check_doi=True)
+    assert rep_linked["status"] == "PASS" and rep_linked["references_count"] == 1 and not rep_linked["findings"], rep_linked
+
+    # 2. Body-declared organization alias propagates across citations when References lacks [CDC]
+    prop_md = tmp_path / "propagated_org_alias.md"
+    prop_md.write_text(
+        "# 1. Intro\n\n"
+        "Initial notice (Centers for Disease Control and Prevention [CDC], 2020) and later updates (CDC, 2020) agree.\n\n"
+        "## References\n\n"
+        "- Centers for Disease Control and Prevention. (2020). Report.\n",
+        encoding="utf-8",
+    )
+    rep_prop = audit_citations(prop_md)
+    assert rep_prop["status"] == "PASS" and rep_prop["references_count"] == 1 and not rep_prop["findings"], rep_prop
+    assert run_manuscript_check(prop_md, stage="submission")["status"] == "PASS"
+
+    # 3. Contradictory full org name must NOT match solely via acronym collision
+    contradict_md = tmp_path / "contradict_org_alias.md"
+    contradict_md.write_text(
+        "# 1. Intro\n\n"
+        "Mismatch claim (Other Organization [WHO], 2020).\n\n"
+        "## References\n\n"
+        "- World Health Organization. (2020). A report.\n",
+        encoding="utf-8",
+    )
+    rep_contr = audit_citations(contradict_md)
+    assert rep_contr["status"] == "FINDINGS" and any(f["code"] == "CIT001" for f in rep_contr["findings"]), rep_contr
+    assert any(f["code"] == "CIT002" for f in rep_contr["findings"]), rep_contr
+    assert run_manuscript_check(contradict_md, stage="submission")["status"] == "FINDINGS"
+
+
+
 
 
 
