@@ -295,17 +295,34 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     org_and_md.write_text(
         "# 1. Intro\n\nFederal guidance (Centers for Disease Control and Prevention [CDC], 2020), "
         "national reports (National Academies of Sciences, Engineering, and Medicine, 2020), "
-        "academic pairs (Smith and Service, 2020), "
+        "wildlife data from USFWS (2020), academic pairs (Smith and Service, 2020), "
         "and global reports (Food and Agriculture Organization, 2020) agree.\n\n"
+        "~~~\n"
+        "Example code block (GhostTilde, 2021) should be ignored.\n"
+        "~~~\n\n"
         "# References\n\n"
         "- CDC. (2020). Report.\n"
         "- Food and Agriculture Organization. (2020). Report.\n"
         "- National Academies of Sciences, Engineering, and Medicine. (2020). A report.\n"
-        "- Smith A. and Service B. (2020). Study.\n",
+        "- Smith A. and Service B. (2020). Study.\n"
+        "- U.S. Fish and Wildlife Service. (2020). Report.\n",
         encoding="utf-8",
     )
     org_and_rep = audit_citations(org_and_md)
-    assert org_and_rep["status"] == "PASS" and org_and_rep["references_count"] == 4, org_and_rep
+    assert org_and_rep["status"] == "PASS" and org_and_rep["references_count"] == 5, org_and_rep
+
+    # Partially unparsed bibliographies must still emit CIT003 incomplete-audit finding
+    partial_unparsed_md = tmp_path / "partial_unparsed.md"
+    partial_unparsed_md.write_text(
+        "# 1. Intro\n\nValid citation Smith (2020).\n\n"
+        "# References\n\n"
+        "- Smith, A. (2020). One.\n"
+        "- Jones, B. (in press). Uncited work.\n",
+        encoding="utf-8",
+    )
+    partial_rep = audit_citations(partial_unparsed_md)
+    assert partial_rep["status"] == "FINDINGS" and partial_rep["unparsed_references_count"] == 1, partial_rep
+    assert any(f["code"] == "CIT003" and f["key"] == "references" for f in partial_rep["findings"]), partial_rep
 
     # 'et al.' citation must NOT match a solo reference even when only one reference shares author/year
     et_al_solo_md = tmp_path / "et_al_solo_mismatch.md"

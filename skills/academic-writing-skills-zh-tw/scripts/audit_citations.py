@@ -375,7 +375,8 @@ def extract_document_paragraph_entries(path: Path) -> list[tuple[str, str | None
     if suffix in {".md", ".markdown", ".txt"}:
         raw = path.read_text(encoding="utf-8-sig")
         raw = re.sub(r"\A---\s*\n.*?\n---\s*(?:\n|$)", "", raw, flags=re.DOTALL)
-        raw = re.sub(r"^```[^\n]*\n.*?^```[^\n]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
+        raw = re.sub(r"^[ ]{0,3}(`{3,})[^\n]*\n.*?^[ ]{0,3}\1`*[ \t]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
+        raw = re.sub(r"^[ ]{0,3}(~{3,})[^\n]*\n.*?^[ ]{0,3}\1~*[ \t]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
         raw = re.sub(r"`[^`\n]+`", " ", raw)
         if suffix in {".md", ".markdown"}:
             raw = re.sub(r"<!--.*?-->", "", raw, flags=re.DOTALL)
@@ -717,13 +718,18 @@ def audit_numeric_citations(
             "message": f"Reference [{num}] appears in References list but is never cited in the manuscript text",
         })
 
-    if not refs_by_num and unparsed > 0:
+    if unparsed > 0:
+        msg = (
+            f"Found {unparsed} References entry line(s) under the heading, but none matched a supported numeric citation format"
+            if not refs_by_num
+            else f"{unparsed} References entry line(s) could not be parsed as numeric entries; citation audit is incomplete"
+        )
         findings.append({
             "code": "CIT003",
             "severity": "error",
             "artifact": artifact,
             "key": "references",
-            "message": f"Found {unparsed} References entry line(s) under the heading, but none matched a supported numeric citation format",
+            "message": msg,
         })
 
     return findings, {
@@ -782,7 +788,7 @@ def _has_personal_initials(text: str) -> bool:
         if re.fullmatch(r"(?:[A-Z]\.(?:\s*[A-Z]\.)*|[A-Z](?:\s+[A-Z])*)", seg):
             return True
         # Leading personal initial(s) before a surname: 'A. Smith', 'J. R. Smith' (excluding 'U.S.' / 'U.K.' / 'U.N.')
-        if not re.match(r"^(?:U\.S\.|U\.K\.|U\.N\.)\b", seg) and re.match(
+        if not re.match(r"^(?:U\.S\.|U\.K\.|U\.N\.|U\.A\.E\.)(?=\s|$)", seg) and re.match(
             r"^(?:[A-Z]\.(?:\s*[A-Z]\.)*|[A-Z])\s+[A-Za-z\u00C0-\u024F]", seg
         ):
             return True
@@ -1515,13 +1521,18 @@ def audit_author_year_citations(
                 "message": f"Reference '{ref['lead']} ({ref['year']})' appears in References list but is never cited in the manuscript text",
             })
 
-    if not refs and unparsed > 0:
+    if unparsed > 0:
+        msg = (
+            f"Found {unparsed} References entry line(s) under the heading, but none matched a supported author-year format"
+            if not refs
+            else f"{unparsed} References entry line(s) could not be parsed as author-year entries; citation audit is incomplete"
+        )
         findings.append({
             "code": "CIT003",
             "severity": "error",
             "artifact": artifact,
             "key": "references",
-            "message": f"Found {unparsed} References entry line(s) under the heading, but none matched a supported author-year format",
+            "message": msg,
         })
 
     return findings, {
