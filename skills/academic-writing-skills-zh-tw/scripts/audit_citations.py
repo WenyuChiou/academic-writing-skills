@@ -405,20 +405,25 @@ def _strip_markdown_inline_formatting(text: str) -> str:
     return out
 
 
+def _norm_md_link_key(key: str) -> str:
+    """Normalize a Markdown link reference label per CommonMark (trim, collapse spaces/tabs, casefold)."""
+    return re.sub(r"\s+", " ", key.strip()).casefold()
+
+
 def _strip_markdown_link_defs(raw: str) -> tuple[str, dict[str, str]]:
     """Extract Markdown [id]: url link definitions separately while preserving paragraph breaks."""
     cleaned: list[str] = []
     link_defs: dict[str, str] = {}
     link_def_re = re.compile(
-        r"^[ ]{0,3}\[(?!\^)([^\]\n]+)\]:[ \t]*<?((?:https?://|www\.|mailto:|/|#)[^\s<>\"']*)>?"
+        r"^[ ]{0,3}\[(?!\^)([^\]\n]+)\]:[ \t]*(?:<([^>\n]+)>|([^\s<>]*(?:[./:#@?]|mailto:)[^\s<>]*))"
         r"(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$",
         re.IGNORECASE,
     )
     for line in raw.splitlines():
         m_def = link_def_re.match(line)
         if m_def:
-            key = m_def.group(1).strip().casefold()
-            link_defs.setdefault(key, m_def.group(2).strip())
+            dest = (m_def.group(2) or m_def.group(3) or "").strip()
+            link_defs.setdefault(_norm_md_link_key(m_def.group(1)), dest)
             cleaned.append("")
         else:
             cleaned.append(line)
@@ -454,14 +459,14 @@ def _unwrap_markdown_links(
     )
     if link_defs:
         def _repl_ref_img(match: re.Match[str]) -> str:
-            ref_key = (match.group(2) or match.group(1)).strip().casefold()
+            ref_key = _norm_md_link_key(match.group(2) or match.group(1))
             return "" if ref_key in link_defs else match.group(0)
 
         out = re.sub(r"!\[([^\]\n]*)\]\[([^\]\n]*)\]", _repl_ref_img, out)
 
         def _repl_ref_link(match: re.Match[str]) -> str:
             label = match.group(1)
-            ref_key = (match.group(2) or label).strip().casefold()
+            ref_key = _norm_md_link_key(match.group(2) or label)
             dest = link_defs.get(ref_key)
             if dest is None:
                 return match.group(0)
@@ -1077,6 +1082,24 @@ def _looks_like_org_phrase(text: str) -> bool:
     return False
 
 
+def _extract_given_initials(text: str) -> str:
+    """Extract lowercase initial sequence from given names/initials after a comma (stopping at suffixes)."""
+    first_after = re.split(r"\s*(?:,|&|\band\b)\s*", text, maxsplit=1, flags=re.IGNORECASE)[0]
+    stop_suffixes = {"and", "et", "al", "jr", "sr", "ii", "iii", "iv", "inc", "ltd", "llc", "corp", "ed", "eds"}
+    inits: list[str] = []
+    for tok in re.split(r"[\s.]+", first_after):
+        clean_tok = re.sub(r"[^A-Za-z-]", "", tok)
+        if not clean_tok:
+            continue
+        if clean_tok.lower() in stop_suffixes:
+            break
+        if clean_tok.isupper() and clean_tok.isalpha() and len(clean_tok) <= 3:
+            inits.append(clean_tok.lower())
+        else:
+            inits.append(clean_tok[0].lower())
+    return "".join(inits)
+
+
 def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
     """Parse an author-year reference entry into normalized lead surname(s), aliases, year, and suffix."""
     text = line.strip()
@@ -1120,21 +1143,7 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         first_seg, after_comma = (s.strip() for s in author_clean.split(",", 1))
         lead_raw, lead_initial = _split_trailing_initial(first_seg)
         if not lead_initial:
-            first_after = re.split(r"\s*(?:,|&|\band\b)\s*", after_comma, maxsplit=1, flags=re.IGNORECASE)[0]
-            stop_suffixes = {"and", "et", "al", "jr", "sr", "ii", "iii", "iv", "inc", "ltd", "llc", "corp", "ed", "eds"}
-            inits: list[str] = []
-            for tok in re.split(r"[\s.]+", first_after):
-                clean_tok = re.sub(r"[^A-Za-z-]", "", tok)
-                if not clean_tok:
-                    continue
-                if clean_tok.lower() in stop_suffixes:
-                    break
-                if clean_tok.isupper() and clean_tok.isalpha() and len(clean_tok) <= 3:
-                    inits.append(clean_tok.lower())
-                else:
-                    inits.append(clean_tok[0].lower())
-            if inits:
-                lead_initial = "".join(inits)
+            lead_initial = _extract_given_initials(after_comma)
     elif "、" in author_clean:
         lead_raw = author_clean.split("、", 1)[0].strip()
     else:
@@ -1151,26 +1160,39 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         second_norm = ""
         all_authors = {lead_norm}
         non_lead_authors: list[str] = []
+        non_lead_details: list[tuple[str, str]] = []
         has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", author_clean, re.IGNORECASE))
         multi_author = False
     else:
         second_norm = _extract_second_author(author_clean)
         all_authors = {lead_norm}
-        non_lead_authors = []
+        parsed_people: list[tuple[str, str]] = []
         if second_norm:
             all_authors.add(second_norm)
-        skipped_lead = False
-        for seg in re.split(r"(?:,|&|\band\b|、)", author_clean, flags=re.IGNORECASE):
-            seg_base, _ = _split_trailing_initial(seg)
+        _ref_suffixes = {"jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "inc", "inc.", "ltd", "ltd.", "llc", "corp", "co", "phd", "md", "ed", "eds", "et al", "et al."}
+        for raw_seg in re.split(r"(?:,|&|\band\b|、)", author_clean, flags=re.IGNORECASE):
+            seg = raw_seg.strip()
+            if not seg or seg.lower() in _ref_suffixes:
+                continue
+            if re.fullmatch(r"(?:[A-Z]\.(?:\s*[A-Z]\.?)*|[A-Z](?:\s+[A-Z]\.?)*)", seg):
+                if parsed_people and not parsed_people[-1][1]:
+                    parsed_people[-1] = (parsed_people[-1][0], "".join(re.findall(r"[A-Za-z]", seg)).lower())
+                continue
+            seg_base, seg_init = _split_trailing_initial(seg)
             tok = _norm_author(seg_base)
             if tok and len(tok) >= 2 and not re.fullmatch(r"[a-z](?:\s+[a-z])*", tok):
                 all_authors.add(tok)
-                if not skipped_lead and tok == lead_norm:
-                    skipped_lead = True
-                else:
-                    non_lead_authors.append(tok)
-        if second_norm and second_norm not in non_lead_authors:
-            non_lead_authors.insert(0, second_norm)
+                parsed_people.append((tok, seg_init))
+        non_lead_details = []
+        skipped_lead = False
+        for tok, tok_init in parsed_people:
+            if not skipped_lead and tok == lead_norm:
+                skipped_lead = True
+            else:
+                non_lead_details.append((tok, tok_init))
+        if second_norm and second_norm not in [s for s, _ in non_lead_details]:
+            non_lead_details.insert(0, (second_norm, ""))
+        non_lead_authors = [s for s, _ in non_lead_details]
 
         has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", author_clean, re.IGNORECASE))
         multi_author = (
@@ -1188,6 +1210,7 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         "aliases": aliases,
         "all_authors": all_authors,
         "non_lead_authors": non_lead_authors,
+        "non_lead_details": non_lead_details,
         "coauthor": second_norm if not multi_author else "",
         "multi_author": multi_author,
         "year": f"{base_year}{suffix}",
@@ -1256,11 +1279,39 @@ def _strip_possessive(text: str) -> str:
     return re.sub(r"(?:['’]s|(?<=[sSzZxX])['’])$", "", text.strip())
 
 
+def _parse_cite_coauthor_chunk(chunk: str, known_ref_authors: frozenset[str]) -> tuple[str, str]:
+    """Extract normalized (surname, initials) for an in-text coauthor phrase such as 'J. R. Jones' or 'Jones, J. R.'."""
+    raw = chunk.strip()
+    co_init = ""
+    if "," in raw:
+        sur_part, after_part = raw.split(",", 1)
+        sur_text = sur_part.strip()
+        co_init = _extract_given_initials(after_part)
+    else:
+        parts_s = raw.split()
+        init_toks: list[str] = []
+        while (
+            len(parts_s) >= 2
+            and not re.fullmatch(r"(?:U\.S\.|U\.K\.|U\.N\.|U\.A\.E\.)", parts_s[0], re.IGNORECASE)
+            and re.fullmatch(r"(?:[A-Za-z]\.)+[A-Za-z]?|[A-Za-z]", parts_s[0])
+        ):
+            init_toks.extend(re.findall(r"[A-Za-z]", parts_s.pop(0)))
+        if init_toks:
+            co_init = "".join(init_toks).lower()
+            sur_text = " ".join(parts_s)
+        else:
+            sur_text, co_init = _split_trailing_initial(raw)
+    raw_co = _norm_author(sur_text)
+    stripped_co = _norm_author(_strip_possessive(sur_text))
+    sur_norm = raw_co if raw_co in known_ref_authors or not stripped_co else stripped_co
+    return sur_norm, co_init
+
+
 def _extract_cite_lead_and_coauthor(
     raw_author: str,
     known_ref_authors: frozenset[str] = frozenset(),
-) -> tuple[str, tuple[str, ...], list[str], bool, str]:
-    """Normalize an in-text author phrase into (lead, explicit_coauthors, aliases, has_et_al, lead_initial)."""
+) -> tuple[str, tuple[tuple[str, str], ...], list[str], bool, str]:
+    """Normalize an in-text author phrase into (lead, explicit_coauthor_details, aliases, has_et_al, lead_initial)."""
     phrase = _strip_leading_connectors(raw_author, known_ref_authors=known_ref_authors)
     if not phrase:
         return "", (), [], False, ""
@@ -1280,7 +1331,7 @@ def _extract_cite_lead_and_coauthor(
     has_et_al = bool(re.search(r"(?:\bet\s+al\.?(?:['’]s)?(?=$|\W)|等)", phrase_no_bracket, re.IGNORECASE))
     cleaned = re.sub(r"\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等)\s*$", "", phrase_no_bracket, flags=re.IGNORECASE).strip()
 
-    coauthors_list: list[str] = []
+    coauthors_list: list[tuple[str, str]] = []
     lead_initial = ""
     is_known_or_org = (
         bool(bracket_match)
@@ -1294,17 +1345,9 @@ def _extract_cite_lead_and_coauthor(
             sep = seps[-1]
             second = cleaned[sep.end():].strip()
             cleaned = cleaned[:sep.start()].rstrip(" ,、")
-            if "," in second:
-                second = second.split(",", 1)[0].strip()
-            elif " " in second:
-                parts_s = second.split()
-                if parts_s[0].endswith(".") or len(parts_s[0]) == 1:
-                    second = " ".join(parts_s[1:])
-            raw_co = _norm_author(second)
-            stripped_co = _norm_author(_strip_possessive(second))
-            second_norm = raw_co if raw_co in known_ref_authors or not stripped_co else stripped_co
+            second_norm, second_init = _parse_cite_coauthor_chunk(second, known_ref_authors)
             if second_norm:
-                coauthors_list.append(second_norm)
+                coauthors_list.append((second_norm, second_init))
 
     if not is_known_or_org and "," in cleaned:
         comma_segs = [s.strip() for s in cleaned.split(",") if s.strip()]
@@ -1313,31 +1356,30 @@ def _extract_cite_lead_and_coauthor(
             cleaned = comma_segs[0]
             if not lead_initial and re.fullmatch(r"(?:[A-Za-z]\.(?:\s*[A-Za-z]\.)*|[A-Za-z](?:\s+[A-Za-z])*)", comma_segs[1]):
                 lead_initial = "".join(re.findall(r"[A-Za-z]", comma_segs[1])).lower()
-            mid_coauthors: list[str] = []
+            mid_coauthors: list[tuple[str, str]] = []
             for seg_item in comma_segs[1:]:
-                if (
-                    re.fullmatch(r"(?:[A-Za-z]\.(?:\s*[A-Za-z]\.)*|[A-Za-z](?:\s+[A-Za-z])*)", seg_item)
-                    or seg_item.lower() in _ignore_comma_tail
-                ):
+                if seg_item.lower() in _ignore_comma_tail:
                     continue
-                raw_seg = _norm_author(seg_item)
-                stripped_seg = _norm_author(_strip_possessive(seg_item))
-                norm_seg = raw_seg if raw_seg in known_ref_authors or not stripped_seg else stripped_seg
+                if re.fullmatch(r"(?:[A-Za-z]\.(?:\s*[A-Za-z]\.)*|[A-Za-z](?:\s+[A-Za-z])*)", seg_item):
+                    if mid_coauthors and not mid_coauthors[-1][1]:
+                        mid_coauthors[-1] = (mid_coauthors[-1][0], "".join(re.findall(r"[A-Za-z]", seg_item)).lower())
+                    continue
+                norm_seg, init_seg = _parse_cite_coauthor_chunk(seg_item, known_ref_authors)
                 if norm_seg:
-                    mid_coauthors.append(norm_seg)
+                    mid_coauthors.append((norm_seg, init_seg))
             if mid_coauthors and not has_et_al:
                 coauthors_list = mid_coauthors + coauthors_list
     elif not is_known_or_org and "、" in cleaned:
         cjk_segs = [s.strip() for s in cleaned.split("、") if s.strip()]
         if len(cjk_segs) >= 2:
             cleaned = cjk_segs[0]
-            mid_cjk: list[str] = []
+            mid_cjk: list[tuple[str, str]] = []
             for seg_item in cjk_segs[1:]:
                 raw_seg = _norm_author(seg_item)
                 stripped_seg = _norm_author(_strip_possessive(seg_item))
                 norm_seg = raw_seg if raw_seg in known_ref_authors or not stripped_seg else stripped_seg
                 if norm_seg:
-                    mid_cjk.append(norm_seg)
+                    mid_cjk.append((norm_seg, ""))
             if mid_cjk and not has_et_al:
                 coauthors_list = mid_cjk + coauthors_list
 
@@ -1559,7 +1601,7 @@ def _extract_in_text_author_year(
         rf"(?<![A-Za-z0-9_])"
         rf"(?P<author>(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+(?:{_particle}|and|of|the|for|[{_lat_u}0-9][0-9{_lat_c}]*)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
         rf"[\u4e00-\u9fff]{{2,5}})"
-        rf"(?:(?:,\s*(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|、\s*[\u4e00-\u9fff]{{2,5}}){{0,4}}\s*,?\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等))?)"
+        rf"(?:(?:,\s*(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+){{0,3}}|、\s*[\u4e00-\u9fff]{{2,5}}){{0,4}}\s*,?\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+){{0,3}}|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等))?)"
         rf"\s*[（(](?P<years>{year_list_pat})(?:[,，]\s*(?i:pp?\.|ch\.|chap\.|sect?\.|fig(?:ure)?\.?|tab(?:le)?\.?|eq\.?)(?:[^()（）]|\([^()]*\)|（[^（）]*）)*|[:：]\s*(?:pp?\.?\s*)?\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*|[,，]\s*(?!{YEAR_DIGITS}[a-z]?\b)\d+(?:\s*[-–—]\s*\d+)?)?[)）]"
     )
 
@@ -1611,14 +1653,21 @@ def _initials_compatible(cite_init: str, ref_init: str) -> bool:
     )
 
 
-def _coauthors_match_ref(coauthors: tuple[str, ...], ref: dict[str, Any]) -> bool:
-    """Require every explicitly named coauthor to match a distinct non-lead author occurrence in ref."""
-    remaining = list(ref.get("non_lead_authors") or [])
-    if not remaining and ref.get("coauthor"):
-        remaining = [str(ref["coauthor"])]
-    for ca in coauthors:
-        if ca in remaining:
-            remaining.remove(ca)
+def _coauthors_match_ref(coauthors: tuple[tuple[str, str], ...], ref: dict[str, Any]) -> bool:
+    """Require every explicitly named coauthor (and any initials) to match a distinct non-lead author in ref."""
+    remaining = list(ref.get("non_lead_details") or [])
+    if not remaining and ref.get("non_lead_authors"):
+        remaining = [(str(name), "") for name in ref["non_lead_authors"]]
+    elif not remaining and ref.get("coauthor"):
+        remaining = [(str(ref["coauthor"]), "")]
+    for ca_name, ca_init in coauthors:
+        matched_idx = -1
+        for r_idx, (ref_name, ref_init) in enumerate(remaining):
+            if ref_name == ca_name and _initials_compatible(ca_init, ref_init):
+                matched_idx = r_idx
+                break
+        if matched_idx >= 0:
+            remaining.pop(matched_idx)
         else:
             return False
     return True
@@ -1626,7 +1675,7 @@ def _coauthors_match_ref(coauthors: tuple[str, ...], ref: dict[str, Any]) -> boo
 
 def _match_reference_indices(
     aliases: list[str],
-    coauthors: tuple[str, ...],
+    coauthors: tuple[tuple[str, str], ...],
     year: str,
     refs: list[dict[str, Any]],
     *,
@@ -1675,7 +1724,7 @@ def _match_reference_indices(
             ]
             if filtered:
                 if len(filtered) > 1 and len(coauthors) == 1 and not is_et_al:
-                    exact_two = [i for i in filtered if not refs[i]["multi_author"] and refs[i]["coauthor"] == coauthors[0]]
+                    exact_two = [i for i in filtered if not refs[i]["multi_author"] and refs[i]["coauthor"] == coauthors[0][0]]
                     if exact_two:
                         filtered = exact_two
                 filtered_sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in filtered}
@@ -1708,8 +1757,11 @@ def _match_reference_indices(
 
 
 def _ref_team_sig(ref: dict[str, Any]) -> tuple[str, ...]:
-    """Return canonical author-team signature including lead initial so distinct authors/teams stay distinct."""
+    """Return canonical author-team signature including lead and coauthor initials so distinct teams stay distinct."""
     init = str(ref.get("lead_initial", ""))
+    details = [f"{name}:{ci}" for name, ci in (ref.get("non_lead_details") or [])]
+    if details:
+        return (init, *sorted(details))
     if ref["multi_author"]:
         return (init, *sorted(ref["all_authors"]))
     return (init, str(ref["coauthor"]))

@@ -413,14 +413,16 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     same_pair_rep = audit_citations(same_surname_pair)
     assert same_pair_rep["status"] == "PASS" and same_pair_rep["references_count"] == 1, same_pair_rep
 
-    # Markdown links normalize to visible text, and colon/bare numeric page locators are stripped after years
+    # Markdown links normalize to visible text (incl. relative paths, apostrophe URLs, multi-space keys),
+    # and colon/bare numeric page locators are stripped after years
     links_and_locators_md = tmp_path / "md_links_and_locators.md"
     links_and_locators_md.write_text(
         "# 1. Intro\n\n"
-        "[Smith](https://example.org/paper) (2020), [Smith][s1] (2020: 12), "
-        "(Smith, 2020: 12), (Smith, 2020, 12), and Jones (2021) agree; "
+        "[Smith](https://example.org/paper) (2020), [Smith][my paper] (2020: 12), "
+        "(Smith, 2020: 12), (Smith, 2020, 12), and [Jones][o'connor] (2021) agree; "
         "see [note](https://example.org/(GhostUrl,2021)).\n\n"
-        "[s1]: https://example.org/(GhostDef,2022)\n"
+        "[my  paper]: paper.html\n"
+        "[o'connor]: https://en.wikipedia.org/wiki/O'Connor\n"
         "[paper]: https://doi.org/10.1000/study\n\n"
         "# References\n\n"
         "- Jones, B. (2021). [Study][paper].\n"
@@ -429,6 +431,29 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     )
     links_loc_rep = audit_citations(links_and_locators_md, check_doi=True)
     assert links_loc_rep["status"] == "PASS" and links_loc_rep["references_count"] == 2, links_loc_rep
+
+    # Coauthor initials distinguish 'B. Jones' from 'J. R. Jones' in both parenthetical and narrative citations
+    coauth_init_ok = tmp_path / "coauthor_initials_ok.md"
+    coauth_init_ok.write_text(
+        "# 1. Intro\n\nStudies (Smith & J. R. Jones, 2020) and Smith and J. R. Jones (2020) agree.\n\n"
+        "# References\n\n"
+        "- Smith, A., & Jones, J. R. (2020). A study.\n",
+        encoding="utf-8",
+    )
+    co_ok_rep = audit_citations(coauth_init_ok)
+    assert co_ok_rep["status"] == "PASS" and co_ok_rep["references_count"] == 1, co_ok_rep
+
+    coauth_init_bad = tmp_path / "coauthor_initials_bad.md"
+    coauth_init_bad.write_text(
+        "# 1. Intro\n\nCited (Smith & B. Jones, 2020).\n\n"
+        "# References\n\n"
+        "- Smith, A., & Jones, J. R. (2020). A study.\n",
+        encoding="utf-8",
+    )
+    co_bad_rep = audit_citations(coauth_init_bad)
+    assert co_bad_rep["status"] == "FINDINGS"
+    assert any(f["code"] == "CIT001" for f in co_bad_rep["findings"]), co_bad_rep
+    assert any(f["code"] == "CIT002" for f in co_bad_rep["findings"]), co_bad_rep
 
     # Multi-initial disambiguation keeps J. T. Smith distinct from J. R. Smith
     multi_init_ok = tmp_path / "multi_init_ok.md"
