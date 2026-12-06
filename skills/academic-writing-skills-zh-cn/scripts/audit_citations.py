@@ -359,8 +359,8 @@ def _extract_docx_paragraph_entries_with_notes(
                 pending_en.clear()
                 if lbl_out and re.fullmatch(r"\d+\)?", lbl_out):
                     lbl_out = f"{lbl_out.rstrip(')')}."
-                if joined:
-                    entries.append((joined, lbl_out))
+                if joined or fn_out or en_out:
+                    entries.append((joined, lbl_out if joined else None))
                     para_note_refs.append((fn_out, en_out))
             return
         if node.tag in {f"{W_PREFIX}body", f"{W_PREFIX}tc", f"{W_PREFIX}txbxContent"}:
@@ -377,6 +377,11 @@ def _extract_docx_paragraph_entries_with_notes(
                 para_note_refs.append((set(scope_fn), set(scope_en)))
                 scope_fn.clear()
                 scope_en.clear()
+            if scope_fn or scope_en:
+                entries.append(("", None))
+                para_note_refs.append((set(scope_fn), set(scope_en)))
+                scope_fn.clear()
+                scope_en.clear()
             return
         for child in node:
             walk_numbered(child, pending, active_label, pending_fn, pending_en)
@@ -388,7 +393,7 @@ def _extract_docx_paragraph_entries_with_notes(
 def _extract_docx_paragraph_entries(path: Path) -> list[tuple[str, str | None]]:
     """Extract accepted-view .docx (raw_text, generated_num_label) pairs using word/numbering.xml."""
     entries, _ = _extract_docx_paragraph_entries_with_notes(path)
-    return entries
+    return [(text, lbl) for text, lbl in entries if text]
 
 
 def _apply_generated_label(text: str, lbl: str | None) -> str:
@@ -773,7 +778,7 @@ def partition_body_and_references(
 
     ref_indices = [idx for idx, p in enumerate(paragraphs) if REF_HEADING_RE.match(p.strip())]
     if not ref_indices:
-        return list(paragraphs), [], {
+        return [p for p in paragraphs if p.strip()], [], {
             "found_references": False,
             "body_indices": list(range(len(paragraphs))),
         }
@@ -811,7 +816,7 @@ def partition_body_and_references(
         key=lambda i: (_is_under_supplement(i), not _has_ref_entries(i), i),
     )
     ref_start = ranked[0]
-    body_paragraphs = list(paragraphs[:ref_start])
+    body_paragraphs = [p for p in paragraphs[:ref_start] if p.strip()]
     body_indices = list(range(ref_start))
     ref_paragraphs: list[str] = []
     pending_si_body: list[str] = []
@@ -822,6 +827,10 @@ def partition_body_and_references(
     for p_idx, p in enumerate(paragraphs[ref_start + 1:], start=ref_start + 1):
         stripped = p.strip()
         if not stripped:
+            if mode == "si_body":
+                pending_si_indices.append(p_idx)
+            elif mode == "post_body":
+                body_indices.append(p_idx)
             continue
         is_short = len(stripped) <= 90
         hdr_match = re.match(r"^(#{1,6})\s+\S", stripped)
@@ -1289,8 +1298,18 @@ def _parse_ref_author_list(author_clean: str, lead_norm: str, lead_initial: str)
         before_segs = [s.strip() for s in before_and.split(",") if s.strip() and s.strip().lower() not in _ref_suffixes]
         after_has_comma = "," in after_and
         after_toks = after_and.split()
+        before_has_full_given = (
+            len(before_segs) >= 2
+            and len(before_segs) % 2 == 0
+            and not _split_trailing_initial(before_segs[0])[1]
+            and not any(
+                not _COUNTRY_ABBR_RE.fullmatch(s) and _INITIAL_SEG_UPPER_RE.fullmatch(s)
+                for s in before_segs[1::2]
+            )
+        )
         after_is_first_last = (
-            (not after_has_comma)
+            before_has_full_given
+            and (not after_has_comma)
             and len(after_toks) >= 2
             and not _split_trailing_initial(after_and)[1]
             and after_toks[0].lower() not in SURNAME_PARTICLES
@@ -1643,7 +1662,7 @@ def _extract_cite_lead_and_coauthor(
                 norm_seg, init_seg = _parse_cite_coauthor_chunk(seg_item, known_ref_authors)
                 if norm_seg:
                     mid_coauthors.append((norm_seg, init_seg))
-            if mid_coauthors and not has_et_al:
+            if mid_coauthors:
                 coauthors_list = mid_coauthors + coauthors_list
     elif not is_known_or_org and "、" in cleaned:
         cjk_segs = [s.strip() for s in cleaned.split("、") if s.strip()]
@@ -1656,7 +1675,7 @@ def _extract_cite_lead_and_coauthor(
                 norm_seg = raw_seg if raw_seg in known_ref_authors or not stripped_seg else stripped_seg
                 if norm_seg:
                     mid_cjk.append((norm_seg, ""))
-            if mid_cjk and not has_et_al:
+            if mid_cjk:
                 coauthors_list = mid_cjk + coauthors_list
 
     parts = cleaned.split()
@@ -1914,7 +1933,7 @@ def _extract_in_text_author_year(
         rf"(?<![A-Za-z0-9_])"
         rf"(?P<author>(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+(?:{_particle}|and|of|the|for|[{_lat_u}0-9][0-9{_lat_c}]*)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
         rf"[\u4e00-\u9fff]{{2,5}})"
-        rf"(?:(?:,\s*(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+){{0,3}}|、\s*[\u4e00-\u9fff]{{2,5}}){{0,4}}\s*,?\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+){{0,3}}|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等))?)"
+        rf"(?:(?:,\s*(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+){{0,3}}|、\s*[\u4e00-\u9fff]{{2,5}}){{0,4}}\s*,?\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+){{0,3}}|[\u4e00-\u9fff]{{2,5}})|(?:,\s*(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+){{0,3}}|、\s*[\u4e00-\u9fff]{{2,5}}){{0,4}}\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等))?)"
         rf"\s*[（(](?P<years>{year_list_pat})(?:[,，]\s*(?i:{_CITE_LOCATOR_PAT})(?:[^()（）]|\([^()]*\)|（[^（）]*）)*|[:：]\s*(?:pp?\.?\s*)?\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*|[,，]\s*(?!{YEAR_DIGITS}[a-z]?\b)\d+(?:\s*[-–—]\s*\d+)?)?[)）]"
     )
 
@@ -2048,27 +2067,25 @@ def _match_reference_indices(
             if not exact_matches:
                 return [], "INITIAL_MISMATCH"
         if coauthors:
-            filtered = [
-                i for i in exact_matches
-                if _coauthors_match_ref(coauthors, refs[i])
-            ]
+            if is_et_al:
+                filtered = [
+                    i for i in exact_matches
+                    if refs[i]["multi_author"] and _coauthors_match_ref_ordered(coauthors, refs[i])
+                ]
+            else:
+                filtered = [
+                    i for i in exact_matches
+                    if _coauthors_match_ref_ordered(coauthors, refs[i])
+                ]
             if filtered:
                 if len(filtered) > 1 and len(coauthors) == 1 and not is_et_al:
                     exact_two = [i for i in filtered if not refs[i]["multi_author"] and refs[i]["coauthor"] == coauthors[0][0]]
                     if exact_two:
                         filtered = exact_two
-                if len(filtered) > 1:
-                    ordered_exact = [
-                        i for i in filtered
-                        if _coauthors_match_ref_ordered(coauthors, refs[i])
-                        and (is_et_al or len(coauthors) == len(_ref_non_lead_list(refs[i])))
-                    ]
-                    if ordered_exact:
-                        filtered = ordered_exact
-                    else:
-                        ordered_prefix = [i for i in filtered if _coauthors_match_ref_ordered(coauthors, refs[i])]
-                        if ordered_prefix:
-                            filtered = ordered_prefix
+                if len(filtered) > 1 and not is_et_al:
+                    exact_len = [i for i in filtered if len(coauthors) == len(_ref_non_lead_list(refs[i]))]
+                    if exact_len:
+                        filtered = exact_len
                 filtered_sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in filtered}
                 if len(filtered_sigs) > 1:
                     return [], "AMBIGUOUS_AUTHOR_YEAR"

@@ -1138,5 +1138,74 @@ def test_audit_citations_group_acronyms_full_given_names_and_docx_si_footnotes(t
     assert rep_si_isolated["status"] == "PASS" and not rep_si_isolated["findings"], rep_si_isolated
 
 
+def test_audit_citations_etal_named_coauthor_single_ref_order_compound_surname_and_empty_note_para(tmp_path: Path):
+    # 1. Explicitly named coauthor before 'et al.' must be validated against References
+    etal_bad_md = tmp_path / "etal_wrong_coauthor.md"
+    etal_bad_md.write_text(
+        "# 1. Intro\n\n"
+        "Claims differ (Smith, Wrong, et al., 2020).\n\n"
+        "## References\n\n"
+        "- Smith, A., Jones, B., & Brown, C. (2020). Paper.\n",
+        encoding="utf-8",
+    )
+    rep_etal_bad = audit_citations(etal_bad_md)
+    assert rep_etal_bad["status"] == "FINDINGS" and any(f["code"] == "CIT001" for f in rep_etal_bad["findings"]), rep_etal_bad
+    assert run_manuscript_check(etal_bad_md, stage="submission")["status"] == "FINDINGS"
+
+    etal_good_md = tmp_path / "etal_good_coauthor.md"
+    etal_good_md.write_text(
+        "# 1. Intro\n\n"
+        "Claims align (Smith, Jones, et al., 2020) and Smith, Jones, et al. (2020).\n\n"
+        "## References\n\n"
+        "- Smith, A., Jones, B., & Brown, C. (2020). Paper.\n",
+        encoding="utf-8",
+    )
+    rep_etal_good = audit_citations(etal_good_md)
+    assert rep_etal_good["status"] == "PASS" and not rep_etal_good["findings"], rep_etal_good
+
+    # 2. Single-candidate match still enforces explicit coauthor sequence
+    single_order_bad_md = tmp_path / "single_order_bad.md"
+    single_order_bad_md.write_text(
+        "# 1. Intro\n\n"
+        "Swapped order (Smith, Brown and Jones, 2020).\n\n"
+        "## References\n\n"
+        "- Smith, A., Jones, B., & Brown, C. (2020). Paper.\n",
+        encoding="utf-8",
+    )
+    rep_order_bad = audit_citations(single_order_bad_md)
+    assert rep_order_bad["status"] == "FINDINGS" and any(f["code"] == "CIT001" for f in rep_order_bad["findings"]), rep_order_bad
+    assert run_manuscript_check(single_order_bad_md, stage="submission")["status"] == "FINDINGS"
+
+    # 3. Compound coauthor surname without internal comma stays intact
+    compound_md = tmp_path / "compound_surname.md"
+    compound_md.write_text(
+        "# 1. Intro\n\n"
+        "See (Smith & García Márquez, 2020).\n\n"
+        "## References\n\n"
+        "- Smith, A., & García Márquez (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep_compound = audit_citations(compound_md)
+    assert rep_compound["status"] == "PASS" and rep_compound["references_count"] == 1 and not rep_compound["findings"], rep_compound
+
+    # 4. Textless Word paragraphs (e.g. drawing + footnote marker only) retain live footnotes
+    empty_note_docx = _make_docx(
+        tmp_path / "empty_para_footnote.docx",
+        '<w:p><w:r><w:drawing/><w:footnoteReference w:id="1"/></w:r></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Smith, A. (2020). First ref.</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Jones, B. (2021). Second ref.</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Figures</w:t></w:r></w:p>'
+        '<w:p><w:r><w:drawing/><w:footnoteReference w:id="2"/></w:r></w:p>',
+        footnotes_xml=(
+            '<w:footnote w:id="1"><w:p><w:r><w:t>Figure note cites Smith (2020).</w:t></w:r></w:p></w:footnote>'
+            '<w:footnote w:id="2"><w:p><w:r><w:t>Post-ref caption note cites Jones (2021).</w:t></w:r></w:p></w:footnote>'
+        ),
+    )
+    rep_empty_note = audit_citations(empty_note_docx)
+    assert rep_empty_note["status"] == "PASS" and rep_empty_note["references_count"] == 2 and not rep_empty_note["findings"], rep_empty_note
+
+
+
 
 
