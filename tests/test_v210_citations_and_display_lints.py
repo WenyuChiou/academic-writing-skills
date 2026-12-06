@@ -1483,13 +1483,84 @@ def test_audit_citations_markdown_multitick_code_spans_and_backslash_escapes(tmp
     assert chk["status"] == "PASS", chk
 
 
+def test_audit_citations_markdown_html_comment_backtick_and_code_span_comment(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_comment_backtick.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "<!-- draft ` marker -->\n"
+        "Smith (2020) confirms this with `code`, and use `<!--` before Jones (2021) and `-->` after.\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Comment isolation. *Journal*, 1(1), 1-5.\n"
+        "- Jones, B. (2021). Code span isolation. *Review*, 2(1), 6-10.\n",
+        encoding="utf-8",
+    )
+
+    rep = audit_citations(md_path)
+    assert rep["status"] == "PASS" and rep["references_count"] == 2 and not rep["findings"], rep
+
+    chk = run_manuscript_check(md_path, stage="submission")
+    assert chk["status"] == "PASS", chk
 
 
+def test_audit_citations_undated_disambiguation_suffixes(tmp_path: Path) -> None:
+    refs_block = (
+        "## References\n\n"
+        "- Smith, A. (n.d.-a). First undated report. https://doi.org/10.1000/nd-a\n"
+        "- Smith, A. (n.d.-b). Second undated report. https://doi.org/10.1000/nd-b\n"
+        "- Smith, A. (2020). Dated study. https://doi.org/10.1000/2020\n"
+    )
+    ok_md = tmp_path / "nd_suffix_ok.md"
+    ok_md.write_text(
+        "# Manuscript\n\n"
+        "Prior evidence (Smith, n.d.-a, n.d.-b) and Smith (n.d.-a, -b) align with (Smith, 2020, n.d.-a, n. 4).\n\n"
+        f"{refs_block}",
+        encoding="utf-8",
+    )
+    rep_ok = audit_citations(ok_md)
+    assert rep_ok["status"] == "PASS" and rep_ok["references_count"] == 3 and not rep_ok["findings"], rep_ok
+    assert run_manuscript_check(ok_md, stage="submission")["status"] == "PASS"
+
+    ambig_md = tmp_path / "nd_bare_ambig.md"
+    ambig_md.write_text(
+        "# Manuscript\n\n"
+        "Bare undated cite (Smith, n.d.) with dated (Smith, 2020).\n\n"
+        f"{refs_block}",
+        encoding="utf-8",
+    )
+    rep_ambig = audit_citations(ambig_md)
+    assert rep_ambig["status"] == "FINDINGS" and any(
+        f["code"] == "CIT003" and f["key"] == "smith (n.d.)" for f in rep_ambig["findings"]
+    ), rep_ambig
+
+    missing_md = tmp_path / "nd_suffix_missing.md"
+    missing_md.write_text(
+        "# Manuscript\n\n"
+        "See (Smith, n.d.-a, n.d.-b, n.d.-c) and (Smith, 2020).\n\n"
+        f"{refs_block}",
+        encoding="utf-8",
+    )
+    rep_missing = audit_citations(missing_md)
+    assert rep_missing["status"] == "FINDINGS" and any(
+        f["code"] == "CIT001" and f["key"] == "smith (n.d.-c)" for f in rep_missing["findings"]
+    ), rep_missing
 
 
+def test_audit_citations_numeric_large_numbering_gap_reports_capped_and_summary(tmp_path: Path) -> None:
+    gap_md = tmp_path / "numeric_large_gap.md"
+    gap_md.write_text(
+        "# Manuscript\n\n"
+        "Evidence [1, 28].\n\n"
+        "## References\n\n"
+        "[1] Alpha A. First study. 2020.\n"
+        "[28] Omega Z. Last study. 2024.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(gap_md)
+    assert rep["status"] == "FINDINGS", rep
+    cit003 = [f for f in rep["findings"] if f["code"] == "CIT003"]
+    assert {f["key"] for f in cit003} == {f"[{i}]" for i in range(2, 27)} | {"[1-28]"}, cit003
+    summary = next(f for f in cit003 if f["key"] == "[1-28]")
+    assert "1 additional missing" in summary["message"] and "26 total missing" in summary["message"], summary
 
-
-
-
-
-
+    chk = run_manuscript_check(gap_md, stage="submission")
+    assert chk["status"] == "FINDINGS", chk

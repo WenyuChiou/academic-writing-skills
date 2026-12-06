@@ -75,17 +75,43 @@ NUMERIC_BRACKET_RE = re.compile(
 )
 
 YEAR_DIGITS = r"(?:1[5-9]|20)\d{2}"
+ND_YEAR_PAT = r"n\.d\.(?:[-–—]?[a-z](?![A-Za-z]))?"
+ND_YEAR_RE = re.compile(r"^n\.d\.?(?:[-–—]?([a-z]))?$", re.IGNORECASE)
 YEAR_PAREN_RE = re.compile(
-    rf"[（(]({YEAR_DIGITS}[a-z]?|n\.d\.)"
+    rf"[（(]({YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT})"
     r"(?:\s*[,，]\s*(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
     r"Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|"
     r"Spring|Summer|Fall|Autumn|Winter)[^)）]{0,20})?[)）]",
     re.IGNORECASE,
 )
 YEAR_FALLBACK_RE = re.compile(rf"[.,;\s]\s*({YEAR_DIGITS}[a-z]?)\b")
-YEAR_PUB_FALLBACK_RE = re.compile(rf"(?:^|[.,;\s])\s*({YEAR_DIGITS}[a-z]?)(?=\s*(?:[.;:,]|$))")
+YEAR_PUB_FALLBACK_RE = re.compile(
+    rf"(?:^|[.,;\s])\s*({YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT})(?=\s*(?:[.;:,]|$))",
+    re.IGNORECASE,
+)
 YEAR_TOKEN_RE = re.compile(rf"^({YEAR_DIGITS})([a-z]?)$", re.IGNORECASE)
 DOI_OR_URL_RE = re.compile(r"(?:https?://|doi\.org/|doi\s*:)", re.IGNORECASE)
+
+
+def _split_year_token(token: str) -> tuple[str, str] | None:
+    """Split a normalized year or 'n.d.-a' token into (base_year, disambiguation_suffix)."""
+    tok = token.strip()
+    if not tok:
+        return None
+    m_nd = ND_YEAR_RE.match(tok)
+    if m_nd:
+        return "n.d.", (m_nd.group(1) or "").lower()
+    m_yr = YEAR_TOKEN_RE.match(tok.strip("."))
+    if m_yr:
+        return m_yr.group(1), m_yr.group(2).lower()
+    return None
+
+
+def _format_year_token(base_year: str, suffix: str) -> str:
+    """Format (base_year, suffix) canonically, preserving 'n.d.-a' hyphenation for undated entries."""
+    if base_year == "n.d.":
+        return f"n.d.-{suffix}" if suffix else "n.d."
+    return f"{base_year}{suffix}"
 
 SURNAME_PARTICLES = frozenset({
     "al", "ap", "ben", "bin", "da", "de", "del", "della", "den", "der", "des",
@@ -561,7 +587,7 @@ def _unwrap_markdown_links(
                 and re.fullmatch(r"[A-Za-z0-9&.-]{2,20}", label)
                 and sum(ch.isupper() for ch in label) >= 2
                 and re.match(
-                    rf"^(?:\.?\s*[（(]?\s*(?:{YEAR_DIGITS}|n\.d\.)|\s*[,，]\s*(?:{YEAR_DIGITS}|n\.d\.))",
+                    rf"^(?:\.?\s*[（(]?\s*(?:{YEAR_DIGITS}|{ND_YEAR_PAT})|\s*[,，]\s*(?:{YEAR_DIGITS}|{ND_YEAR_PAT}))",
                     after,
                     re.IGNORECASE,
                 )
@@ -600,8 +626,9 @@ def _starts_markdown_ref_entry(
     ):
         return True
     if re.match(
-        rf"^{_particle_pfx}[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F'’.-]{{1,35}}\s+(?:[A-Z]\.?|[A-Z]{{2}}\.?)\b.*?\(\s*(?:{YEAR_DIGITS}[a-z]?|n\.d\.)\s*\)",
+        rf"^{_particle_pfx}[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F'’.-]{{1,35}}\s+(?:[A-Z]\.?|[A-Z]{{2}}\.?)\b.*?\(\s*(?:{YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT})\s*\)",
         line,
+        re.IGNORECASE,
     ):
         return True
     m_yr = YEAR_PAREN_RE.search(line)
@@ -628,8 +655,9 @@ def _starts_markdown_ref_entry(
     prev_is_year_stub = bool(
         prev_text
         and re.search(
-            rf"(?:[（(]\s*(?:{YEAR_DIGITS}[a-z]?|n\.d\.)\s*[)）]|[.,]\s*{YEAR_DIGITS}[a-z]?)\.?\s*$",
+            rf"(?:[（(]\s*(?:{YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT})\s*[)）]|[.,]\s*{YEAR_DIGITS}[a-z]?)\.?\s*$",
             prev_text,
+            re.IGNORECASE,
         )
     )
     prev_incomplete = prev_is_year_stub or bool(prev_text and not re.search(r"[.!?。！？\])”\"']$", prev_text))
@@ -663,16 +691,38 @@ def _unescape_markdown_text(text: str) -> str:
     return _MD_ESCAPE_OR_ENTITY_RE.sub(_repl, text).replace("\u00a0", " ").strip()
 
 
-def _strip_markdown_code_spans(text: str) -> str:
-    """Strip CommonMark single- and multi-backtick inline code spans within paragraph boundaries."""
+def _strip_markdown_code_spans(text: str, *, strip_html_comments: bool = False) -> str:
+    """Strip CommonMark inline code spans (and optionally HTML comments) without crossing span boundaries."""
     out: list[str] = []
     n_len = len(text)
     i = 0
     while i < n_len:
         tick = text.find("`", i)
-        if tick == -1:
+        comm = text.find("<!--", i) if strip_html_comments else -1
+        if tick == -1 and comm == -1:
             out.append(text[i:])
             break
+        if comm != -1 and (tick == -1 or comm < tick):
+            bs = 0
+            k = comm - 1
+            while k >= 0 and text[k] == "\\":
+                bs += 1
+                k -= 1
+            if bs % 2 == 1:
+                out.append(text[i:comm + 4])
+                i = comm + 4
+                continue
+            end_comm = text.find("-->", comm + 4)
+            if end_comm == -1:
+                out.append(text[i:comm + 4])
+                i = comm + 4
+                continue
+            out.append(text[i:comm])
+            nl_count = text.count("\n", comm + 4, end_comm)
+            if nl_count:
+                out.append("\n" * nl_count)
+            i = end_comm + 3
+            continue
         bs = 0
         k = tick - 1
         while k >= 0 and text[k] == "\\":
@@ -721,11 +771,10 @@ def _extract_text_paragraph_entries_and_footnotes(
     raw = re.sub(r"\A---\s*\n.*?\n---\s*(?:\n|$)", "", raw, flags=re.DOTALL)
     raw = re.sub(r"^[ ]{0,3}(`{3,})[^\n]*\n.*?^[ ]{0,3}\1`*[ \t]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
     raw = re.sub(r"^[ ]{0,3}(~{3,})[^\n]*\n.*?^[ ]{0,3}\1~*[ \t]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
-    raw = _strip_markdown_code_spans(raw)
+    raw = _strip_markdown_code_spans(raw, strip_html_comments=(suffix in {".md", ".markdown"}))
     md_footnotes: dict[str, str] = {}
     md_link_defs: dict[str, str] = {}
     if suffix in {".md", ".markdown"}:
-        raw = re.sub(r"<!--.*?-->", "", raw, flags=re.DOTALL)
         raw = _strip_markdown_inline_formatting(raw)
         raw, md_footnotes = _strip_markdown_footnotes(raw)
         raw, md_link_defs = _strip_markdown_link_defs(raw)
@@ -1136,7 +1185,11 @@ def _merge_split_reference_continuations(ref_lines: list[str], *, numeric: bool)
         )
         starts_new_entry = bool(
             NUMERIC_REF_PREFIX_RE.match(st)
-            or re.search(r"\((?:in\s+press|forthcoming|submitted|under\s+review|to\s+appear|n\.d\.)\)", st, re.IGNORECASE)
+            or re.search(
+                rf"\((?:in\s+press|forthcoming|submitted|under\s+review|to\s+appear|{ND_YEAR_PAT})\)",
+                st,
+                re.IGNORECASE,
+            )
             or re.match(
                 r"^(?:(?:al|ap|ben|bin|da|de|del|della|den|der|des|di|dos|du|el|ibn|la|le|ten|ter|van|von|zu|zum|zur)\s+){0,2}"
                 r"[A-Z\u00C0-\u024F][^,()]{0,40},\s*[A-Z](?:\.|\b)",
@@ -1200,19 +1253,42 @@ def audit_numeric_citations(
             "message": f"Duplicate numeric reference index [{num}] in References list",
         })
 
-    max_ref = max(refs_by_num, default=0)
-    if refs_by_num:
-        expected = set(range(1, max_ref + 1))
-        missing_seq = sorted(expected - set(refs_by_num))
-        if missing_seq and len(missing_seq) <= 25:
-            for gap in missing_seq:
-                findings.append({
-                    "code": "CIT003",
-                    "severity": "error",
-                    "artifact": artifact,
-                    "key": f"[{gap}]",
-                    "message": f"Numbering gap in References list: missing entry [{gap}] between 1 and {max_ref}",
-                })
+    positive_nums = sorted(n for n in refs_by_num if n >= 1)
+    max_ref = positive_nums[-1] if positive_nums else 0
+    if positive_nums:
+        gap_report_cap = 25
+        total_missing = max_ref - len(positive_nums)
+        missing_sample: list[int] = []
+        prev_num = 0
+        for num in positive_nums:
+            if num > prev_num + 1:
+                for gap in range(prev_num + 1, num):
+                    missing_sample.append(gap)
+                    if len(missing_sample) >= gap_report_cap:
+                        break
+            if len(missing_sample) >= gap_report_cap:
+                break
+            prev_num = num
+        for gap in missing_sample:
+            findings.append({
+                "code": "CIT003",
+                "severity": "error",
+                "artifact": artifact,
+                "key": f"[{gap}]",
+                "message": f"Numbering gap in References list: missing entry [{gap}] between 1 and {max_ref}",
+            })
+        remaining_missing = total_missing - len(missing_sample)
+        if remaining_missing > 0:
+            findings.append({
+                "code": "CIT003",
+                "severity": "error",
+                "artifact": artifact,
+                "key": f"[1-{max_ref}]",
+                "message": (
+                    f"Numbering gap in References list: {remaining_missing} additional missing "
+                    f"entry/entries omitted ({total_missing} total missing between 1 and {max_ref})"
+                ),
+            })
 
     allow_years = max_ref >= 1900
     cited_nums: set[int] = set()
@@ -1552,14 +1628,10 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
     if not year_match:
         return None
 
-    raw_year = year_match.group(1).lower()
-    if raw_year == "n.d.":
-        base_year, suffix = "n.d.", ""
-    else:
-        ym = YEAR_TOKEN_RE.match(raw_year)
-        if not ym:
-            return None
-        base_year, suffix = ym.group(1), ym.group(2)
+    parsed_year = _split_year_token(year_match.group(1))
+    if not parsed_year:
+        return None
+    base_year, suffix = parsed_year
 
     author_block = text[:year_match.start()].strip().rstrip(".,;:")
     if not author_block:
@@ -1653,7 +1725,7 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         "multi_author": multi_author,
         "has_et_al": has_et_al,
         "is_org": is_org,
-        "year": f"{base_year}{suffix}",
+        "year": _format_year_token(base_year, suffix),
         "base_year": base_year,
         "suffix": suffix,
         "has_doi_or_url": bool(DOI_OR_URL_RE.search(text)),
@@ -1661,24 +1733,21 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
 
 
 def _expand_year_list(raw_years: str) -> list[str]:
-    """Parse '2020, 2021a, b' or '2026a, 2026b' into normalized year tokens."""
+    """Parse '2020, 2021a, b' or 'n.d.-a, -b' into normalized year tokens."""
     years: list[str] = []
     last_base = ""
     for item in re.split(r"[,，、;；/&]+|\band\b", raw_years):
         tok = item.strip().lower()
         if not tok:
             continue
-        if tok in {"n.d.", "n.d"}:
-            years.append("n.d.")
-            last_base = ""
-            continue
-        tok = tok.strip(".")
-        m = YEAR_TOKEN_RE.match(tok)
-        if m:
-            last_base = m.group(1)
-            years.append(f"{m.group(1)}{m.group(2)}")
-        elif last_base and re.fullmatch(r"[a-z]", tok):
-            years.append(f"{last_base}{tok}")
+        parsed = _split_year_token(tok)
+        if parsed:
+            last_base, suf = parsed
+            years.append(_format_year_token(last_base, suf))
+        else:
+            shorthand = re.fullmatch(r"[-–—]?([a-z])", tok.strip("."))
+            if last_base and shorthand:
+                years.append(_format_year_token(last_base, shorthand.group(1)))
     return years
 
 
@@ -1885,7 +1954,7 @@ def _extract_cite_lead_and_coauthor(
 
 _CITE_LOCATOR_PAT = (
     r"(?:"
-    r"(?:pp?|ch|pts?|ll?|nn?|ex|app)\."
+    r"(?!n\.d\.)(?:pp?|ch|pts?|ll?|nn?|ex|app)\."
     r"|(?:chaps?|secs?|sects?|paras?|figs?|tabs?|eqs?|vols?)\b\.?"
     r"|(?:pages?|chapters?|sections?|paragraphs?|appendi(?:x|ces)|figures?|tables?|equations?"
     r"|parts?|volumes?|lines?|notes?|boxes?|plates?|slides?|panels?|supplements?"
@@ -1912,7 +1981,10 @@ def _parse_parenthetical_segment(
     )
     if m_sec:
         segment = m_sec.group(1).strip()
-    year_seq = rf"(?:{YEAR_DIGITS}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|[a-z](?![A-Za-z.])|n\.d\.))*"
+    year_seq = (
+        rf"(?:{YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT})"
+        rf"(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT}|[-–—]?[a-z](?![A-Za-z.]|\s+\d)))*"
+    )
     segment = re.sub(
         rf"(\b{year_seq})\s*[,，]\s*{_CITE_LOCATOR_PAT}.*$",
         r"\1",
@@ -2069,7 +2141,10 @@ def _extract_in_text_author_year(
     """Extract all (lead_norm, coauthors, aliases, year_with_suffix, has_et_al, lead_initial) tuples from body text."""
     extracted: list[tuple[str, tuple[str, ...], list[str], str, bool, str]] = []
     seen_spans_per_para: list[tuple[int, int]] = []
-    year_list_pat = rf"(?:{YEAR_DIGITS}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|[a-z](?![A-Za-z.])|n\.d\.))*"
+    year_list_pat = (
+        rf"(?:{YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT})"
+        rf"(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT}|[-–—]?[a-z](?![A-Za-z.]|\s+\d)))*"
+    )
 
     _lat_u = r"A-Z\u00C0-\u00D6\u00D8-\u00DE\u0100-\u024E\u1E00-\u1EFE"
     _lat_c = r"A-Za-z\u00C0-\u024F\u1E00-\u1EFF'’.-"
@@ -2097,7 +2172,7 @@ def _extract_in_text_author_year(
             abs_end = base_offset + end_i
             if any(s <= abs_start and abs_end <= e for s, e in seen_spans_per_para):
                 continue
-            if len(inner) < 4 or not re.search(rf"{YEAR_DIGITS}|n\.d\.", inner, re.IGNORECASE):
+            if len(inner) < 4 or not re.search(rf"{YEAR_DIGITS}|{ND_YEAR_PAT}", inner, re.IGNORECASE):
                 if "(" in inner or "（" in inner:
                     _collect_paren_spans(inner, abs_start + 1)
                 continue
@@ -2248,9 +2323,9 @@ def _match_reference_indices(
     lead_initial: str = "",
 ) -> tuple[list[int], str | None]:
     """Match an extracted in-text citation against References using primary lead or [ACRONYM] alias."""
-    base_ym = YEAR_TOKEN_RE.match(year)
-    base_year = base_ym.group(1) if base_ym else year
-    has_suffix = bool(base_ym and base_ym.group(2))
+    parsed_year = _split_year_token(year)
+    base_year = parsed_year[0] if parsed_year else year
+    has_suffix = bool(parsed_year and parsed_year[1])
 
     lead_matches: list[int] = []
     exact_matches: list[int] = []
