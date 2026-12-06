@@ -473,7 +473,7 @@ def detect_citation_style(ref_lines: list[str], style: str = "auto") -> str:
     return "numeric" if (num_hits / len(non_empty)) >= 0.6 else "author-year"
 
 
-def _expand_numeric_spec(spec: str, *, allow_years: bool) -> list[int]:
+def _expand_numeric_spec(spec: str, *, allow_years: bool, max_ref: int = 0) -> list[int]:
     """Expand a validated bracket expression like '1, 3-5' into sorted integer keys."""
     nums: list[int] = []
     for part in spec.split(","):
@@ -485,7 +485,9 @@ def _expand_numeric_spec(spec: str, *, allow_years: bool) -> list[int]:
             lo, hi = int(rng.group(1)), int(rng.group(2))
             if not allow_years and lo >= 1900 and hi >= 1900:
                 continue
-            if hi < lo or (hi - lo) > 50:
+            if hi < lo or lo <= 0:
+                continue
+            if hi > max_ref and (hi - lo) > 50:
                 continue
             nums.extend(range(lo, hi + 1))
         elif token.isdigit():
@@ -556,7 +558,7 @@ def audit_numeric_citations(
     citations_extracted = 0
     for para in body_paragraphs:
         for match in NUMERIC_BRACKET_RE.finditer(para):
-            expanded = _expand_numeric_spec(match.group(1), allow_years=allow_years)
+            expanded = _expand_numeric_spec(match.group(1), allow_years=allow_years, max_ref=max_ref)
             if expanded:
                 citations_extracted += len(expanded)
                 cited_nums.update(expanded)
@@ -762,14 +764,22 @@ def _extract_cite_lead_and_coauthor(
                 parts = second.split()
                 if parts[0].endswith(".") or len(parts[0]) == 1:
                     second = " ".join(parts[1:])
-            coauthor = _norm_author(_strip_possessive(second))
+            raw_co = _norm_author(second)
+            stripped_co = _norm_author(_strip_possessive(second))
+            coauthor = raw_co if raw_co in known_ref_authors or not stripped_co else stripped_co
 
     parts = cleaned.split()
     while len(parts) >= 2 and (re.fullmatch(r"[A-Za-z]\.", parts[0]) or len(parts[0]) == 1):
         parts.pop(0)
-    if parts:
-        parts[-1] = _strip_possessive(parts[-1])
-    lead_norm = _norm_author(" ".join(parts))
+    raw_lead = _norm_author(" ".join(parts))
+    stripped_parts = list(parts[:-1]) + [_strip_possessive(parts[-1])] if parts else []
+    stripped_lead = _norm_author(" ".join(stripped_parts)) if stripped_parts else ""
+    if raw_lead in known_ref_authors or not stripped_lead:
+        lead_norm = raw_lead
+    else:
+        lead_norm = stripped_lead
+        if raw_lead and raw_lead != lead_norm and raw_lead not in aliases:
+            aliases.append(raw_lead)
 
     if aliases and not lead_norm:
         lead_norm = aliases[0]
@@ -893,7 +903,7 @@ def _extract_in_text_author_year(
     _lat_u = r"A-Z\u00C0-\u00D6\u00D8-\u00DE\u0100-\u024E\u1E00-\u1EFE"
     _lat_c = r"A-Za-z\u00C0-\u024F\u1E00-\u1EFF'’.-"
     _particle = r"(?:al|ap|ben|bin|da|de|del|della|den|der|des|di|dos|du|el|ibn|la|le|ten|ter|van|von|zu|zum|zur)"
-    paren_re = re.compile(r"[（(]([^()（）\n]{4,260})[)）]")
+    paren_re = re.compile(r"[（(]([^()（）\n]{4,})[)）]")
     narrative_re = re.compile(
         rf"(?<![A-Za-z0-9_])"
         rf"(?P<author>(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+(?:{_particle}|and|of|the|for|[{_lat_u}][{_lat_c}]+)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"

@@ -59,7 +59,7 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
         "Results of García (2020), van Dijk (2020), May (2020), and Müller and Schäfer (2021) corroborate those slopes while Rogers (n.d.) provides theory "
         "(cf. Lin & Mitchell, 2020; Lin & Adams, 2020; Smith, n.d.); "
         "根據王小明（2022）的研究，中文研究亦指出相同方向。New Jersey data come from New Jersey Department of Community Affairs [NJDCA] (2023) "
-        "and state blogs like Koller (2025).\n\n"
+        "and state blogs like Koller (2025) and Lloyd's (2020).\n\n"
         "# References\n\n"
         "- Avila, L. A., & Cangialosi, J. (2011). Tropical Cyclone Report: Hurricane Irene. https://doi.org/10.1000/irene\n"
         "- Darwin, C. (1859). On the origin of species. https://doi.org/10.1000/darwin\n"
@@ -72,6 +72,7 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
         "- Koller, S. (2025, December 9). Renters vulnerable to climate disasters. https://example.org/koller\n"
         "- Lin, Y., & Adams, R. T. (2020). Two-author disambiguation two. https://doi.org/10.1000/lin-adams\n"
         "- Lin, Y., & Mitchell, K. E. (2020). Two-author disambiguation one. https://doi.org/10.1000/lin-mitchell\n"
+        "- Lloyd's. (2020). Annual insurance report. https://doi.org/10.1000/lloyds\n"
         "- May, A. (2020). Month-homonym surname regression check. https://doi.org/10.1000/may\n"
         "- Mondino, E., Scolobig, A., Borga, M., & Di Baldassarre, G. (2020). Flood risk awareness. Water. https://doi.org/10.1000/mondino\n"
         "- Müller, H., & Schäfer, K. (2021). Dual accented narrative match. https://doi.org/10.1000/muller\n"
@@ -90,9 +91,19 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
     report = audit_citations(md, check_doi=True)
     assert report["status"] == "PASS", report
     assert report["style"] == "author-year"
-    assert report["references_count"] == 22
+    assert report["references_count"] == 23
     assert report["blocking_count"] == 0
     assert report["diagnostic_count"] == 0
+
+    # Long parenthetical citation group exceeding 260 characters reconciles completely
+    long_authors = [f"Author{chr(65 + i)}longname" for i in range(22)]
+    long_group = "; ".join(f"{name}, 2020" for name in long_authors)
+    assert len(long_group) > 260
+    long_refs = "\n".join(f"- {name}, A. (2020). Study {idx}." for idx, name in enumerate(long_authors, 1))
+    long_md = tmp_path / "long_group.md"
+    long_md.write_text(f"# 1. Intro\n\nEvidence spans ({long_group}).\n\n# References\n\n{long_refs}\n", encoding="utf-8")
+    long_rep = audit_citations(long_md)
+    assert long_rep["status"] == "PASS" and long_rep["references_count"] == 22, long_rep
 
 
 def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missing_doi(tmp_path: Path):
@@ -296,6 +307,13 @@ def test_audit_citations_numeric_handles_ranges_decimals_gaps_and_duplicates(tmp
     assert any(f["code"] == "CIT003" and f["key"] == "[2]" for f in rep["findings"])
     assert any(f["code"] == "CIT003" and f["key"] == "[3]" for f in rep["findings"])
     assert any(f["code"] == "CIT002" and f["key"] == "[4]" for f in rep["findings"])
+
+    # Large numeric citation range exceeding 51 entries ([1-60]) reconciles cleanly against 60 refs
+    large_refs = "\n".join(f"[{i}] Author {i}. Study {i}. 2020." for i in range(1, 61))
+    large_num_md = tmp_path / "num_large_range.md"
+    large_num_md.write_text(f"# 1. Survey\n\nComprehensive review covers [1-60].\n\n## References\n\n{large_refs}\n", encoding="utf-8")
+    large_rep = audit_citations(large_num_md)
+    assert large_rep["status"] == "PASS" and large_rep["references_count"] == 60 and large_rep["citations_extracted"] == 60, large_rep
 
 
 def test_audit_citations_skips_cleanly_without_references_and_cli_exit_codes(tmp_path: Path):
