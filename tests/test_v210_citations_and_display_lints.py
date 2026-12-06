@@ -347,6 +347,17 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     wrapped_rep = audit_citations(wrapped_title_md)
     assert wrapped_rep["status"] == "PASS" and wrapped_rep["references_count"] == 1, wrapped_rep
 
+    title_case_wrapped_md = tmp_path / "title_case_wrapped_year.md"
+    title_case_wrapped_md.write_text(
+        "# 1. Intro\n\nEvidence follows Smith (2020).\n\n"
+        "# References\n\n"
+        "Smith, A. (2020).\n"
+        "Climate Change (2019). Journal.\n",
+        encoding="utf-8",
+    )
+    title_case_wrapped_rep = audit_citations(title_case_wrapped_md)
+    assert title_case_wrapped_rep["status"] == "PASS" and title_case_wrapped_rep["references_count"] == 1, title_case_wrapped_rep
+
     # Markdown footnotes placed after References must be reconciled as live body text, not bibliography entries
     md_footnote_file = tmp_path / "trailing_footnotes.md"
     md_footnote_file.write_text(
@@ -361,20 +372,21 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     md_fn_rep = audit_citations(md_footnote_file)
     assert md_fn_rep["status"] == "PASS" and md_fn_rep["references_count"] == 2, md_fn_rep
 
-    # Inline emphasis, closing ATX hashes, lowercase surname particles, and 2-space indented adjacent footnotes
+    # Inline emphasis, closing ATX hashes, lowercase surname particles, numbered group refs, and 2-space indented adjacent footnotes
     md_edge_file = tmp_path / "md_emphasis_hashes_particle_fn.md"
     md_edge_file.write_text(
-        "# 1. Intro #\n\nSmith *et al.* (2020) and **dos Santos** (2021) agree.[^b]\n\n"
+        "# 1. Intro #\n\nSmith *et al.* (2020), **dos Santos** (2021), and IPCC Working Group 1 (2021) agree.[^b]\n\n"
         "## References ##\n\n"
         "Smith, A., Jones, B., & Brown, C. (2020). First.\n"
         "dos Santos, B. (2021). Second.\n"
+        "IPCC Working Group 1. (2021). Report.\n"
         "Miller, C. (2022). Third.\n\n"
         "[^a]: First note.\n"
         "  [^b]: Miller (2022) confirms it.\n",
         encoding="utf-8",
     )
     md_edge_rep = audit_citations(md_edge_file)
-    assert md_edge_rep["status"] == "PASS" and md_edge_rep["references_count"] == 3, md_edge_rep
+    assert md_edge_rep["status"] == "PASS" and md_edge_rep["references_count"] == 4, md_edge_rep
 
     # Multi-initial disambiguation keeps J. T. Smith distinct from J. R. Smith
     multi_init_ok = tmp_path / "multi_init_ok.md"

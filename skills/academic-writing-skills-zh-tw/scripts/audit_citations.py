@@ -445,9 +445,19 @@ def _starts_markdown_ref_entry(line: str) -> bool:
     prefix_clean = re.sub(r"\s*\[[^\]]+\]", "", prefix).rstrip(". ").strip()
     if not prefix_clean:
         return False
-    if re.match(r"^\s*[:;]\s*\d+", line[m_yr.end():]) or re.search(r"\b\d{1,3}\s*$", prefix_clean):
+    if re.match(r"^\s*[:;]\s*\d+", line[m_yr.end():]):
+        return False
+    if not prefix.endswith(".") and re.search(r"\b\d{1,3}\s*$", prefix_clean):
         return False
     if re.match(r"^(?:A|An|On|In|Toward|Towards)\s+", prefix_clean) and not ORG_NOUN_RE.search(prefix_clean):
+        return False
+    has_entry_cue = (
+        prefix.endswith(".")
+        or bool(re.search(r"\[[A-Za-z0-9&.-]{2,20}\]", prefix))
+        or bool(ORG_NOUN_RE.search(prefix_clean))
+        or (prefix_clean.isupper() and len(prefix_clean) >= 2)
+    )
+    if not has_entry_cue:
         return False
     allowed_conn = {"of", "for", "the", "and", "in", "on", "to", "et"} | SURNAME_PARTICLES
     for tok in prefix_clean.split():
