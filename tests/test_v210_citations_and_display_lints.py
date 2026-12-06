@@ -1206,6 +1206,56 @@ def test_audit_citations_etal_named_coauthor_single_ref_order_compound_surname_a
     assert rep_empty_note["status"] == "PASS" and rep_empty_note["references_count"] == 2 and not rep_empty_note["findings"], rep_empty_note
 
 
+def test_audit_citations_non_etal_requires_complete_team_and_cjk_prefix_with_coauthors(tmp_path: Path):
+    # 1. Explicit non-et-al team must match full reference team size (cannot silently drop extra authors)
+    short_team_md = tmp_path / "short_team_non_etal.md"
+    short_team_md.write_text(
+        "# 1. Intro\n\n"
+        "Claims differ (Smith and Jones, 2020).\n\n"
+        "## References\n\n"
+        "- Smith, A., Jones, B., Brown, C., & Green, D. (2020). Paper.\n",
+        encoding="utf-8",
+    )
+    rep_short = audit_citations(short_team_md)
+    assert rep_short["status"] == "FINDINGS" and any(f["code"] == "CIT001" for f in rep_short["findings"]), rep_short
+    assert run_manuscript_check(short_team_md, stage="submission")["status"] == "FINDINGS"
+
+    etal_prefix_md = tmp_path / "etal_prefix_four.md"
+    etal_prefix_md.write_text(
+        "# 1. Intro\n\n"
+        "Claims align (Smith, Jones, et al., 2020).\n\n"
+        "## References\n\n"
+        "- Smith, A., Jones, B., Brown, C., & Green, D. (2020). Paper.\n",
+        encoding="utf-8",
+    )
+    rep_etal_prefix = audit_citations(etal_prefix_md)
+    assert rep_etal_prefix["status"] == "PASS" and not rep_etal_prefix["findings"], rep_etal_prefix
+
+    # 2. CJK prose prefix before named coauthor + 等 still strips cleanly
+    cjk_prefix_md = tmp_path / "cjk_prefix_etal.md"
+    cjk_prefix_md.write_text(
+        "# 1. 前言\n\n"
+        "根據王小明、李小華等（2020）的研究，結果一致。\n\n"
+        "## 參考文獻\n\n"
+        "- 王小明、李小華、陳大明（2020）。論文。\n",
+        encoding="utf-8",
+    )
+    rep_cjk_ok = audit_citations(cjk_prefix_md)
+    assert rep_cjk_ok["status"] == "PASS" and rep_cjk_ok["references_count"] == 1 and not rep_cjk_ok["findings"], rep_cjk_ok
+
+    cjk_wrong_co_md = tmp_path / "cjk_wrong_coauthor.md"
+    cjk_wrong_co_md.write_text(
+        "# 1. 前言\n\n"
+        "根據王小明、陳大明等（2020）的研究，結果一致。\n\n"
+        "## 參考文獻\n\n"
+        "- 王小明、李小華、陳大明（2020）。論文。\n",
+        encoding="utf-8",
+    )
+    rep_cjk_bad = audit_citations(cjk_wrong_co_md)
+    assert rep_cjk_bad["status"] == "FINDINGS" and any(f["code"] == "CIT001" for f in rep_cjk_bad["findings"]), rep_cjk_bad
+
+
+
 
 
 

@@ -1505,6 +1505,7 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         "non_lead_details": non_lead_details,
         "coauthor": second_norm if not multi_author else "",
         "multi_author": multi_author,
+        "has_et_al": has_et_al,
         "is_org": is_org,
         "year": f"{base_year}{suffix}",
         "base_year": base_year,
@@ -1828,8 +1829,7 @@ def _resolve_narrative_author(
 
     first_res = _extract_cite_lead_and_coauthor(raw_clean, known_ref_authors=known_ref_authors)
     if first_res[0] and (
-        first_res[1]
-        or not known_ref_authors
+        not known_ref_authors
         or first_res[0] in known_ref_authors
         or any(al in known_ref_authors for al in first_res[2])
     ):
@@ -1845,8 +1845,7 @@ def _resolve_narrative_author(
         if trimmed and trimmed != raw_clean:
             stripped_cjk_res = _extract_cite_lead_and_coauthor(trimmed, known_ref_authors=known_ref_authors)
             if stripped_cjk_res[0] and (
-                stripped_cjk_res[1]
-                or not known_ref_authors
+                not known_ref_authors
                 or stripped_cjk_res[0] in known_ref_authors
                 or any(al in known_ref_authors for al in stripped_cjk_res[2])
             ):
@@ -2075,21 +2074,24 @@ def _match_reference_indices(
             else:
                 filtered = [
                     i for i in exact_matches
-                    if _coauthors_match_ref_ordered(coauthors, refs[i])
+                    if not refs[i].get("has_et_al", False)
+                    and len(coauthors) == len(_ref_non_lead_list(refs[i]))
+                    and (len(coauthors) >= 2 or not refs[i]["multi_author"])
+                    and _coauthors_match_ref_ordered(coauthors, refs[i])
                 ]
             if filtered:
-                if len(filtered) > 1 and len(coauthors) == 1 and not is_et_al:
-                    exact_two = [i for i in filtered if not refs[i]["multi_author"] and refs[i]["coauthor"] == coauthors[0][0]]
-                    if exact_two:
-                        filtered = exact_two
-                if len(filtered) > 1 and not is_et_al:
-                    exact_len = [i for i in filtered if len(coauthors) == len(_ref_non_lead_list(refs[i]))]
-                    if exact_len:
-                        filtered = exact_len
                 filtered_sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in filtered}
                 if len(filtered_sigs) > 1:
                     return [], "AMBIGUOUS_AUTHOR_YEAR"
                 return filtered, None
+            if not is_et_al:
+                prefix_matches = [
+                    i for i in exact_matches
+                    if _coauthors_match_ref_ordered(coauthors, refs[i])
+                ]
+                prefix_sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in prefix_matches}
+                if len(prefix_sigs) > 1:
+                    return [], "AMBIGUOUS_AUTHOR_YEAR"
             return [], "COAUTHOR_MISMATCH"
         if is_et_al:
             multi = [i for i in exact_matches if refs[i]["multi_author"]]
