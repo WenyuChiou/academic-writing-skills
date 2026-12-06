@@ -75,7 +75,7 @@ NUMERIC_BRACKET_RE = re.compile(
 )
 
 YEAR_DIGITS = r"(?:1[5-9]|20)\d{2}"
-ND_YEAR_PAT = r"n\.d\.(?:[-–—]?[a-z](?![A-Za-z]))?"
+ND_YEAR_PAT = r"(?i:n\.d\.(?:[-–—]?[a-z](?![A-Za-z]))?)"
 ND_YEAR_RE = re.compile(r"^n\.d\.?(?:[-–—]?([a-z]))?$", re.IGNORECASE)
 YEAR_PAREN_RE = re.compile(
     rf"[（(]({YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT})"
@@ -436,7 +436,7 @@ def _extract_docx_paragraphs_with_numbering(path: Path) -> list[str]:
 
 
 def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
-    """Extract Markdown [^id]: footnote definitions (including indented continuations) separately from body text."""
+    """Extract Markdown [^id]: footnote definitions cleanly, excluding nested fenced or indented code blocks."""
     lines = raw.splitlines()
     cleaned: list[str] = []
     footnotes: dict[str, str] = {}
@@ -448,14 +448,61 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
             i += 1
             continue
         fn_id = m_fn.group(1).strip()
-        parts: list[str] = [m_fn.group(2).strip()] if m_fn.group(2).strip() else []
+        first_part = m_fn.group(2).strip()
+        parts: list[str] = [first_part] if first_part else []
+        prev_blank = not bool(first_part)
+        in_fence = False
+        fence_ch = ""
+        fence_len = 0
+        in_indented_code = False
+        fn_list_cols: list[int] = []
         i += 1
         while i < len(lines):
             nxt = lines[i]
-            if re.match(r"^[ ]{0,3}\[\^([^\]]+)\]:", nxt):
+            if not in_fence and re.match(r"^[ ]{0,3}\[\^([^\]]+)\]:", nxt):
                 break
             if re.match(r"^(?:[ ]{2,}|\t)\S", nxt):
-                parts.append(nxt.strip())
+                exp = nxt.expandtabs(4)
+                indent = len(exp) - len(exp.lstrip(" "))
+                inner_exp = exp[4:] if indent >= 4 else exp.lstrip(" ")
+                inner_indent = len(inner_exp) - len(inner_exp.lstrip(" "))
+                if in_fence:
+                    if re.match(rf"^[ ]{{0,3}}{re.escape(fence_ch)}{{{fence_len},}}[ \t]*$", inner_exp):
+                        in_fence = False
+                    i += 1
+                    continue
+                if inner_indent < 4:
+                    m_f = re.match(r"^[ ]{0,3}(`{3,}|~{3,})", inner_exp)
+                    if m_f:
+                        in_fence = True
+                        fence_ch = m_f.group(1)[0]
+                        fence_len = len(m_f.group(1))
+                        prev_blank = False
+                        i += 1
+                        continue
+                code_indent = (fn_list_cols[-1] + 4) if fn_list_cols else 4
+                if in_indented_code:
+                    if inner_indent >= code_indent:
+                        i += 1
+                        continue
+                    in_indented_code = False
+                if prev_blank and inner_indent >= code_indent:
+                    in_indented_code = True
+                    i += 1
+                    continue
+                m_li = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", inner_exp)
+                stripped_inner = inner_exp.strip()
+                if m_li or prev_blank or stripped_inner.startswith(("|", ">")):
+                    while fn_list_cols and inner_indent < fn_list_cols[-1]:
+                        fn_list_cols.pop()
+                if m_li:
+                    c_col = len(m_li.group(0))
+                    if not fn_list_cols or c_col > fn_list_cols[-1]:
+                        fn_list_cols.append(c_col)
+                    else:
+                        fn_list_cols[-1] = c_col
+                parts.append(stripped_inner)
+                prev_blank = False
                 i += 1
                 continue
             if not nxt.strip():
@@ -467,6 +514,7 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
                     and not re.match(r"^[ ]{0,3}\[\^([^\]]+)\]:", lines[j])
                     and re.match(r"^(?:[ ]{4,}|\t)\S", lines[j])
                 ):
+                    prev_blank = True
                     i = j
                     continue
             break
@@ -474,10 +522,20 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
     return "\n".join(cleaned), footnotes
 
 
+_HTML_CODE_TAG_RE = re.compile(r"(?<!\\)<(pre|code)\b[^>]*>.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
+_HTML_INLINE_TAG_RE = re.compile(
+    r"(?<!\\)<(em|i|strong|b|u|span|cite|small|mark|ins|sub|sup|abbr|q)\b(?:\s[^<>]*)?>"
+    r"((?:(?!</?\1\b).)*?)</\1\s*>",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
 def _strip_markdown_inline_formatting(text: str) -> str:
-    """Unwrap Markdown emphasis/strong markers (**x**, *x*, __x__, _x_) while preserving list bullets and snake_case."""
-    out = text
-    for _ in range(2):
+    """Unwrap Markdown emphasis (**x**, *x*, __x__, _x_) and inline HTML formatting while dropping <code>/<pre>."""
+    out = _HTML_CODE_TAG_RE.sub(lambda m: "\n" * m.group(0).count("\n") or " ", text)
+    out = re.sub(r"(?<!\\)<br\s*/?>", " ", out, flags=re.IGNORECASE)
+    for _ in range(3):
+        out = _HTML_INLINE_TAG_RE.sub(r"\2", out)
         out = re.sub(r"\*\*(\S(?:[^*\n]*?\S)?)\*\*", r"\1", out)
         out = re.sub(r"(?<!\w)__(\S(?:[^_\n]*?\S)?)__(?!\w)", r"\1", out)
         out = re.sub(r"(?<!\*)\*(\S(?:[^*\n]*?\S)?)\*(?!\*)", r"\1", out)
@@ -600,6 +658,18 @@ def _unwrap_markdown_links(
             _repl_shortcut_link,
             out,
         )
+
+    def _repl_html_link(match: re.Match[str]) -> str:
+        attrs = match.group(1)
+        inner = match.group(2)
+        m_href = re.search(r"""\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", attrs, re.IGNORECASE)
+        href = html.unescape((m_href.group(1) or m_href.group(2) or m_href.group(3) or "") if m_href else "").strip()
+        if preserve_urls_at_end and href and DOI_OR_URL_RE.search(href) and not DOI_OR_URL_RE.search(inner):
+            if href not in preserved:
+                preserved.append(href)
+        return inner
+
+    out = re.sub(r"(?<!\\)<a\b([^<>]*)>(.*?)</a>", _repl_html_link, out, flags=re.IGNORECASE | re.DOTALL)
     if preserved:
         out = f"{out.rstrip()} {' '.join(preserved)}".strip()
     return out
@@ -628,7 +698,6 @@ def _starts_markdown_ref_entry(
     if re.match(
         rf"^{_particle_pfx}[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F'’.-]{{1,35}}\s+(?:[A-Z]\.?|[A-Z]{{2}}\.?)\b.*?\(\s*(?:{YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT})\s*\)",
         line,
-        re.IGNORECASE,
     ):
         return True
     m_yr = YEAR_PAREN_RE.search(line)
@@ -657,7 +726,6 @@ def _starts_markdown_ref_entry(
         and re.search(
             rf"(?:[（(]\s*(?:{YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT})\s*[)）]|[.,]\s*{YEAR_DIGITS}[a-z]?)\.?\s*$",
             prev_text,
-            re.IGNORECASE,
         )
     )
     prev_incomplete = prev_is_year_stub or bool(prev_text and not re.search(r"[.!?。！？\])”\"']$", prev_text))

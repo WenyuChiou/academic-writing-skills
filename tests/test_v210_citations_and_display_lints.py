@@ -1564,3 +1564,58 @@ def test_audit_citations_numeric_large_numbering_gap_reports_capped_and_summary(
 
     chk = run_manuscript_check(gap_md, stage="submission")
     assert chk["status"] == "FINDINGS", chk
+
+
+def test_audit_citations_markdown_wrapped_title_not_split_as_reference(tmp_path: Path) -> None:
+    for prefix in ("- ", ""):
+        md_path = tmp_path / f"wrapped_title_{'bullet' if prefix else 'plain'}.md"
+        md_path.write_text(
+            "# Manuscript\n\n"
+            "Smith (2020) establishes the baseline.\n\n"
+            "## References\n\n"
+            f"{prefix}Smith, A. (2020).\n"
+            "Impacts of climate change (2019). Journal.\n",
+            encoding="utf-8",
+        )
+        rep = audit_citations(md_path)
+        assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
+        assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_footnote_excludes_indented_and_fenced_code(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_footnote_code.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) agrees.[^n]\n\n"
+        "[^n]: An example:\n\n"
+        '        print("(Ghost, 2021)")\n\n'
+        "    ```python\n"
+        '    print("(Phantom, 2022)")\n'
+        "    ```\n\n"
+        "    And Jones (2021) concurs.\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Main result. *Journal*, 1(1), 1-4.\n"
+        "- Jones, B. (2021). Footnote corroboration. *Review*, 2(1), 5-9.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "PASS" and rep["references_count"] == 2 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_inline_html_formatting_and_code_tags(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_inline_html.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "<em>Smith</em> (2020), <strong>Jones</strong> (2021), and "
+        '<a href="https://example.org/paper">Lee</a> (2022) report results '
+        "while <code>(Ghost, 2023)</code> is literal code.\n\n"
+        "## References\n\n"
+        '- <em>Smith</em>, A. (2020). Emphasized ref. https://doi.org/10.1000/smith\n'
+        "- Jones, B. (2021). Plain ref. https://doi.org/10.1000/jones\n"
+        '- Lee, C. (2022). <a href="https://doi.org/10.1000/lee">Paper</a>.\n',
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=True)
+    assert rep["status"] == "PASS" and rep["references_count"] == 3 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
