@@ -1119,6 +1119,7 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
     in_footnote = False
     in_refs = False
     prev_blank = True
+    setext_underline_idx = -1
     list_cols: list[tuple[int, int]] = []
 
     for idx, line in enumerate(lines):
@@ -1282,12 +1283,16 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 continue
 
         if is_md:
+            _is_tb_peek = bool(
+                re.fullmatch(r"(?:-(?:[ \t]*-){2,}|\*(?:[ \t]*\*){2,}|_(?:[ \t]*_){2,})", stripped.rstrip())
+            )
             m_li_peek = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", rest)
             if (
                 m_li_peek
                 or prev_blank
                 or stripped.startswith(("|", ">"))
                 or re.match(r"^#{1,6}(?:\s|$)", stripped)
+                or _is_tb_peek
                 or bq_depth < (list_cols[-1][0] if list_cols else 0)
             ):
                 while list_cols and (
@@ -1295,8 +1300,10 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 ):
                     list_cols.pop()
             base_col = list_cols[-1][1] if (list_cols and list_cols[-1][0] == bq_depth) else 0
+            is_thematic_break = indent <= base_col + 3 and _is_tb_peek
         else:
             base_col = 0
+            is_thematic_break = False
 
         if is_md and not in_refs:
             code_indent = base_col + 4
@@ -1315,7 +1322,7 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
         content_base_col = base_col
         content_indent = indent
         content_stripped = stripped
-        if is_md and not in_refs and indent <= base_col + 3 and (prev_blank or cur_in_list or re.match(r"^[ ]*(?:[-*•+]\s+\S|1[.)]\s+\S)", rest)):
+        if is_md and not in_refs and not is_thematic_break and indent <= base_col + 3 and (prev_blank or cur_in_list or re.match(r"^[ ]*(?:[-*•+]\s+\S|1[.)]\s+\S)", rest)):
             m_li = re.match(r"^([ ]*)(?:[-*•+]\s+|\d{1,9}[.)]\s+)", rest)
             if m_li:
                 c_col = len(m_li.group(0))
@@ -1371,24 +1378,27 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
             cleaned_line = line
 
         c_strip = cleaned_line.strip()
-        is_setext_here = (
-            is_md
-            and bq_depth == 0
-            and idx + 1 < len(lines)
-            and re.fullmatch(r"(?:={2,}|-{2,})", lines[idx + 1].strip())
-            and not re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\||#{1,6}\s)", c_strip)
-        )
+        is_setext_underline = is_md and idx == setext_underline_idx
         is_atx_here = (
             is_md
             and indent <= base_col + 3
             and bool(re.match(r"^#{1,6}(?:\s|$)", stripped))
             and not stripped.startswith("\\#")
         )
-        is_rule_here = (
+        is_setext_here = (
             is_md
-            and indent <= base_col + 3
-            and bool(re.fullmatch(r"(?:={2,}|-{2,}|(?:[-*_]\s*){3,})", stripped))
+            and bq_depth == 0
+            and not list_cols
+            and bool(c_strip)
+            and not is_setext_underline
+            and not is_atx_here
+            and not is_thematic_break
+            and idx + 1 < len(lines)
+            and bool(re.fullmatch(r"[ ]{0,3}(?:={2,}|-{2,})[ \t]*", lines[idx + 1].expandtabs(4)))
+            and not re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\||#{1,6}(?:\s|$))", c_strip)
         )
+        if is_setext_here:
+            setext_underline_idx = idx + 1
         if bq_depth == 0 and not list_cols and c_strip:
             h_cand = _unescape_markdown_text(_strip_markdown_inline_formatting(c_strip)) if is_md else c_strip
             if is_md and re.match(r"^#{1,6}\s+\S", h_cand):
@@ -1407,7 +1417,7 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 list_cols.clear()
 
         out.append(cleaned_line)
-        prev_blank = (not bool(c_strip)) or is_setext_here or is_atx_here or is_rule_here
+        prev_blank = (not bool(c_strip)) or is_setext_here or is_setext_underline or is_atx_here or is_thematic_break
 
     return "\n".join(out)
 

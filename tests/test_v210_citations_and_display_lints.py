@@ -2082,3 +2082,26 @@ def test_audit_citations_markdown_nested_heading_inside_list_preserves_list_cont
     rep = audit_citations(md_path, check_doi=False)
     assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
     assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_standalone_dashes_and_equals_not_breaks(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_dashes_equals.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "--\n"
+        "    Smith (2020) agrees.\n\n"
+        "===\n"
+        "    Jones (2021) concurs.\n\n"
+        "Section\n"
+        "==\n"
+        "    (Ghost1, 2020)\n\n"
+        "- - -\n"
+        "    (Ghost2, 2021)\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). First study.\n"
+        "- Jones, B. (2021). Second study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=False)
+    assert rep["status"] == "PASS" and rep["references_count"] == 2 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
