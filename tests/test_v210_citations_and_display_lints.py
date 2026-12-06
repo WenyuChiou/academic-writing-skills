@@ -177,13 +177,13 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     assert any(f["code"] == "CIT003" and f["key"] == "smith (2020)" for f in ambig_rep["findings"]), ambig_rep
     assert sum(1 for f in ambig_rep["findings"] if f["code"] == "CIT002") == 2, ambig_rep
 
-    # Supplementary 'References' under Supporting Information must NOT replace main References list
+    # Supplementary 'References' under Supporting Information (including nested ## Methods) must NOT replace main References
     si_refs_md = tmp_path / "si_refs.md"
     si_refs_md.write_text(
         "# 1. Intro\n\nMain finding builds on Smith (2020).\n\n"
         "# References\n\n"
         "- Smith, A. (2020). Main manuscript reference.\n\n"
-        "# Supporting Information\n\nSupplement cites Jones (2021).\n\n"
+        "# Supporting Information\n\n## Methods\n\nSupplement cites Jones (2021).\n\n"
         "## References\n\n"
         "- Jones, B. (2021). Supporting reference.\n",
         encoding="utf-8",
@@ -191,17 +191,31 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     si_rep = audit_citations(si_refs_md)
     assert si_rep["status"] == "PASS" and si_rep["references_count"] == 1, si_rep
 
-    # Comma-separated 3-author parenthetical & narrative citations normalize lead and final author cleanly
+    # Comma-separated 3-author citations validate ALL listed surnames and strip comparison clauses ('Unlike Smith, ...')
     three_auth_md = tmp_path / "three_authors.md"
     three_auth_md.write_text(
         "# 1. Intro\n\nEvidence aligns (Smith, Jones and Brown, 2020); "
-        "Smith, Jones, and Brown (2020) further confirm it.\n\n"
+        "Smith, Jones, and Brown (2020) confirm it. "
+        "Unlike Smith, Jones and Brown (2021) reach a nuanced result.\n\n"
         "# References\n\n"
+        "- Jones, A., & Brown, B. (2021). Comparison clause target.\n"
         "- Smith, A., Jones, B., & Brown, C. (2020). Three-author work.\n",
         encoding="utf-8",
     )
     three_rep = audit_citations(three_auth_md)
-    assert three_rep["status"] == "PASS" and three_rep["references_count"] == 1, three_rep
+    assert three_rep["status"] == "PASS" and three_rep["references_count"] == 2, three_rep
+
+    wrong_mid_md = tmp_path / "wrong_mid_author.md"
+    wrong_mid_md.write_text(
+        "# 1. Intro\n\nCited team (Smith, Wrong and Brown, 2020).\n\n"
+        "# References\n\n"
+        "- Smith, A., Jones, B., & Brown, C. (2020). Three-author work.\n",
+        encoding="utf-8",
+    )
+    wrong_mid_rep = audit_citations(wrong_mid_md)
+    assert wrong_mid_rep["status"] == "FINDINGS"
+    assert any(f["code"] == "CIT001" and f["key"] == "smith (2020)" for f in wrong_mid_rep["findings"]), wrong_mid_rep
+    assert any(f["code"] == "CIT002" and f["key"] == "smith (2020)" for f in wrong_mid_rep["findings"]), wrong_mid_rep
 
     assert any(f["key"] == "orphanref (2019)" for f in by_code["CIT002"])
     cit003_keys = {f["key"] for f in by_code["CIT003"]}
@@ -354,6 +368,26 @@ def test_audit_citations_numeric_handles_ranges_decimals_gaps_and_duplicates(tmp
     large_num_md.write_text(f"# 1. Survey\n\nComprehensive review covers [1-60].\n\n## References\n\n{large_refs}\n", encoding="utf-8")
     large_rep = audit_citations(large_num_md)
     assert large_rep["status"] == "PASS" and large_rep["references_count"] == 60 and large_rep["citations_extracted"] == 60, large_rep
+
+    # Parenthesized-right numeric format (1) Author...) reconciles cleanly; unparseable bibliography emits CIT003 instead of PASS
+    paren_num_md = tmp_path / "num_right_paren.md"
+    paren_num_md.write_text(
+        "# 1. Intro\n\nEvidence [1-3] agrees.\n\n## References\n\n"
+        "1) Alpha A. Study one.\n2) Beta B. Study two.\n3) Gamma C. Study three.\n",
+        encoding="utf-8",
+    )
+    paren_num_rep = audit_citations(paren_num_md)
+    assert paren_num_rep["status"] == "PASS" and paren_num_rep["references_count"] == 3, paren_num_rep
+
+    unparsed_md = tmp_path / "unparsed_refs.md"
+    unparsed_md.write_text(
+        "# 1. Intro\n\nSome text without standard citations.\n\n## References\n\n"
+        "- Entry without year or numeric index\n- Second unsupported entry\n",
+        encoding="utf-8",
+    )
+    unparsed_rep = audit_citations(unparsed_md)
+    assert unparsed_rep["status"] == "FINDINGS" and unparsed_rep["unparsed_references_count"] == 2, unparsed_rep
+    assert any(f["code"] == "CIT003" and f["key"] == "references" for f in unparsed_rep["findings"]), unparsed_rep
 
 
 def test_audit_citations_skips_cleanly_without_references_and_cli_exit_codes(tmp_path: Path):

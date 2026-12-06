@@ -61,7 +61,7 @@ POST_REF_BODY_HEADING_RE = re.compile(
     re.IGNORECASE,
 )
 
-NUMERIC_REF_PREFIX_RE = re.compile(r"^\s*(?:\[(\d+)\]|(\d+)\.)\s+\S")
+NUMERIC_REF_PREFIX_RE = re.compile(r"^\s*(?:\[(\d+)\]|(\d+)[.)])\s+\S")
 NUMERIC_BRACKET_RE = re.compile(
     r"\[(\s*\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*\s*)\]"
 )
@@ -380,7 +380,7 @@ def extract_document_paragraphs(path: Path) -> list[str]:
                 or bool(SM_REF_HEADING_RE.match(line))
                 or (len(line) <= 90 and bool(POST_REF_BODY_HEADING_RE.match(line)))
             )
-            is_new_list_item = bool(re.match(r"^(?:[-*•]\s+|\[\d+\]\s+|\d+\.\s+\S)", line))
+            is_new_list_item = bool(re.match(r"^(?:[-*•]\s+|\[\d+\]\s+|\d+[.)]\s+\S)", line))
             is_table_row = line.startswith("|")
             if is_heading:
                 flush()
@@ -466,6 +466,7 @@ def partition_body_and_references(paragraphs: list[str]) -> tuple[list[str], lis
     body_paragraphs = list(paragraphs[:ref_start])
     ref_paragraphs: list[str] = []
     pending_si_body: list[str] = []
+    si_level = 0
     mode = "refs"
 
     for p in paragraphs[ref_start + 1:]:
@@ -473,8 +474,26 @@ def partition_body_and_references(paragraphs: list[str]) -> tuple[list[str], lis
         if not stripped:
             continue
         is_short = len(stripped) <= 90
+        hdr_match = re.match(r"^(#{1,6})\s+\S", stripped)
+        hdr_level = len(hdr_match.group(1)) if hdr_match else 0
         is_si_head = is_short and bool(SUPPLEMENT_HEADING_RE.match(stripped))
-        is_post_head = (is_short and bool(POST_REF_BODY_HEADING_RE.match(stripped))) or bool(re.match(r"^#{1,2}\s+\S", stripped))
+        is_post_head = (is_short and bool(POST_REF_BODY_HEADING_RE.match(stripped))) or bool(hdr_match and hdr_level <= 2)
+        is_plain_non_si_exit = (
+            not hdr_match
+            and is_short
+            and not is_si_head
+            and bool(
+                re.match(
+                    r"^(?:\d+(?:\.\d+)*\.?\s+)?"
+                    r"(?:tables?|figures?|figure\s+captions?|table\s+captions?|"
+                    r"acknowledg(?:e)?ments?|author\s+contributions?|"
+                    r"open\s+research|data\s+availability|funding|conflict(?:s)?\s+of\s+interest|"
+                    r"圖表|图表|誌謝|致谢)\b",
+                    stripped,
+                    re.IGNORECASE,
+                )
+            )
+        )
         is_sm_or_ref = bool(SM_REF_HEADING_RE.match(stripped) or REF_HEADING_RE.match(stripped))
         if mode == "refs":
             if SM_REF_HEADING_RE.match(stripped):
@@ -482,6 +501,7 @@ def partition_body_and_references(paragraphs: list[str]) -> tuple[list[str], lis
                 continue
             if is_si_head:
                 mode = "si_body"
+                si_level = hdr_level
                 pending_si_body.append(stripped)
                 continue
             if is_post_head:
@@ -492,17 +512,25 @@ def partition_body_and_references(paragraphs: list[str]) -> tuple[list[str], lis
         elif mode == "si_body":
             if is_sm_or_ref:
                 pending_si_body.clear()
+                si_level = 0
                 mode = "sm_refs"
-            elif is_post_head and not is_si_head:
+            elif (
+                (hdr_match and si_level > 0 and hdr_level <= si_level and not is_si_head)
+                or is_plain_non_si_exit
+            ):
                 body_paragraphs.extend(pending_si_body)
                 pending_si_body.clear()
+                si_level = 0
                 mode = "post_body"
                 body_paragraphs.append(stripped)
             else:
+                if is_si_head and hdr_level > 0 and (si_level == 0 or hdr_level < si_level):
+                    si_level = hdr_level
                 pending_si_body.append(stripped)
         elif mode == "sm_refs":
             if is_si_head:
                 mode = "si_body"
+                si_level = hdr_level
                 pending_si_body.append(stripped)
             elif is_post_head and not is_sm_or_ref:
                 mode = "post_body"
@@ -512,6 +540,7 @@ def partition_body_and_references(paragraphs: list[str]) -> tuple[list[str], lis
                 mode = "sm_refs"
             elif is_si_head:
                 mode = "si_body"
+                si_level = hdr_level
                 pending_si_body.append(stripped)
             else:
                 body_paragraphs.append(stripped)
@@ -577,10 +606,13 @@ def audit_numeric_citations(
     findings: list[dict[str, Any]] = []
     refs_by_num: dict[int, str] = {}
     duplicate_nums: list[int] = []
+    unparsed = 0
 
     for line in ref_lines:
         match = NUMERIC_REF_PREFIX_RE.match(line)
         if not match:
+            if line.strip():
+                unparsed += 1
             continue
         num = int(match.group(1) or match.group(2))
         if num in refs_by_num:
@@ -647,8 +679,18 @@ def audit_numeric_citations(
             "message": f"Reference [{num}] appears in References list but is never cited in the manuscript text",
         })
 
+    if not refs_by_num and unparsed > 0:
+        findings.append({
+            "code": "CIT003",
+            "severity": "error",
+            "artifact": artifact,
+            "key": "references",
+            "message": f"Found {unparsed} References entry line(s) under the heading, but none matched a supported numeric citation format",
+        })
+
     return findings, {
         "references_count": len(refs_by_num),
+        "unparsed_reference_lines": unparsed,
         "citations_extracted": citations_extracted,
     }
 
@@ -727,13 +769,13 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         all_authors.add(second_norm)
     for seg in re.split(r"(?:,|&|\band\b|、)", author_clean, flags=re.IGNORECASE):
         tok = _norm_author(seg)
-        if tok and len(tok) >= 2 and not re.fullmatch(r"(?:[a-z]\s*)+", tok):
+        if tok and len(tok) >= 2 and not re.fullmatch(r"[a-z](?:\s+[a-z])*", tok):
             all_authors.add(tok)
 
     has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", author_clean, re.IGNORECASE))
     multi_author = (
         has_et_al
-        or len(re.findall(r",\s*[A-Z]\.", author_clean)) >= 3
+        or len(re.findall(r",\s*[A-Z](?:\.|\b)", author_clean)) >= 3
         or len(re.findall(r"\s+(?:&|and)\s+|、", author_clean, re.IGNORECASE)) >= 2
     )
 
@@ -797,15 +839,15 @@ def _strip_possessive(text: str) -> str:
 def _extract_cite_lead_and_coauthor(
     raw_author: str,
     known_ref_authors: frozenset[str] = frozenset(),
-) -> tuple[str, str, list[str], bool]:
-    """Normalize an in-text author phrase into (lead, coauthor, candidate_aliases, has_et_al)."""
+) -> tuple[str, tuple[str, ...], list[str], bool]:
+    """Normalize an in-text author phrase into (lead, explicit_coauthors, candidate_aliases, has_et_al)."""
     phrase = _strip_leading_connectors(raw_author)
     if not phrase:
-        return "", "", [], False
+        return "", (), [], False
 
     # Reject text spanning multiple sentences (ignore abbreviation periods like 'U.S.' or initials 'J.')
     if re.search(r"[!?;。！？]|(?<=[a-z]{2})\.\s+[A-Z]", phrase):
-        return "", "", [], False
+        return "", (), [], False
 
     aliases: list[str] = []
     bracket_match = re.search(r"\[([A-Za-z0-9&.-]{2,24})\]", phrase)
@@ -818,8 +860,8 @@ def _extract_cite_lead_and_coauthor(
     has_et_al = bool(re.search(r"(?:\bet\s+al\.?(?:['’]s)?(?=$|\W)|等)", phrase_no_bracket, re.IGNORECASE))
     cleaned = re.sub(r"\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等)\s*$", "", phrase_no_bracket, flags=re.IGNORECASE).strip()
 
-    coauthor = ""
-    if not has_et_al:
+    coauthors_list: list[str] = []
+    if not has_et_al and _norm_author(cleaned) not in known_ref_authors:
         sep = re.search(r"(?:\s+&\s+|\s+and\s+|、|與|和|与)", cleaned, re.IGNORECASE)
         if sep:
             second = cleaned[sep.end():].strip()
@@ -827,28 +869,34 @@ def _extract_cite_lead_and_coauthor(
             if "," in second:
                 second = second.split(",", 1)[0].strip()
             elif " " in second:
-                parts = second.split()
-                if parts[0].endswith(".") or len(parts[0]) == 1:
-                    second = " ".join(parts[1:])
+                parts_s = second.split()
+                if parts_s[0].endswith(".") or len(parts_s[0]) == 1:
+                    second = " ".join(parts_s[1:])
             raw_co = _norm_author(second)
             stripped_co = _norm_author(_strip_possessive(second))
-            coauthor = raw_co if raw_co in known_ref_authors or not stripped_co else stripped_co
+            second_norm = raw_co if raw_co in known_ref_authors or not stripped_co else stripped_co
+            if second_norm:
+                coauthors_list.append(second_norm)
 
-    if "," in cleaned:
+    if "," in cleaned and _norm_author(cleaned) not in known_ref_authors:
         comma_segs = [s.strip() for s in cleaned.split(",") if s.strip()]
         _ignore_comma_tail = {"jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "inc", "inc.", "ltd", "ltd.", "llc", "corp", "co", "phd", "md"}
         if len(comma_segs) >= 2 and comma_segs[1].lower() not in _ignore_comma_tail:
             cleaned = comma_segs[0]
-            last_seg = comma_segs[-1]
-            if (
-                not has_et_al
-                and not coauthor
-                and not re.fullmatch(r"(?:[A-Za-z]\.?\s*)+", last_seg)
-                and last_seg.lower() not in _ignore_comma_tail
-            ):
-                raw_last = _norm_author(last_seg)
-                stripped_last = _norm_author(_strip_possessive(last_seg))
-                coauthor = raw_last if raw_last in known_ref_authors or not stripped_last else stripped_last
+            mid_coauthors: list[str] = []
+            for seg_item in comma_segs[1:]:
+                if (
+                    re.fullmatch(r"(?:[A-Za-z]\.(?:\s*[A-Za-z]\.)*|[A-Za-z](?:\s+[A-Za-z])*)", seg_item)
+                    or seg_item.lower() in _ignore_comma_tail
+                ):
+                    continue
+                raw_seg = _norm_author(seg_item)
+                stripped_seg = _norm_author(_strip_possessive(seg_item))
+                norm_seg = raw_seg if raw_seg in known_ref_authors or not stripped_seg else stripped_seg
+                if norm_seg:
+                    mid_coauthors.append(norm_seg)
+            if mid_coauthors and not has_et_al:
+                coauthors_list = mid_coauthors + coauthors_list
 
     parts = cleaned.split()
     while len(parts) >= 2 and (re.fullmatch(r"[A-Za-z]\.", parts[0]) or len(parts[0]) == 1):
@@ -866,26 +914,26 @@ def _extract_cite_lead_and_coauthor(
     if aliases and not lead_norm:
         lead_norm = aliases[0]
     if not lead_norm or len(lead_norm) > 80:
-        return "", "", [], False
+        return "", (), [], False
     first_tok = lead_norm.split()[0]
     in_refs = lead_norm in known_ref_authors or any(al in known_ref_authors for al in aliases)
     if not bracket_match and not in_refs:
         if first_tok.isdigit() or lead_norm in NON_AUTHOR_WORDS or first_tok in NON_AUTHOR_WORDS:
-            return "", "", [], False
+            return "", (), [], False
         if lead_norm in SURNAME_PARTICLES and len(lead_norm.split()) == 1:
-            return "", "", [], False
+            return "", (), [], False
         raw_head_tok = parts[0] if parts else ""
         if raw_head_tok and raw_head_tok[0].islower() and raw_head_tok.lower() not in SURNAME_PARTICLES:
-            return "", "", [], False
+            return "", (), [], False
     if lead_norm not in aliases:
         aliases.append(lead_norm)
-    return (aliases[0] if bracket_match else lead_norm), coauthor, aliases, has_et_al
+    return (aliases[0] if bracket_match else lead_norm), tuple(coauthors_list), aliases, has_et_al
 
 
 def _parse_parenthetical_segment(
     seg: str,
     known_ref_authors: frozenset[str] = frozenset(),
-) -> list[tuple[str, str, list[str], str, bool]]:
+) -> list[tuple[str, tuple[str, ...], list[str], str, bool]]:
     """Parse one ';' segment inside parentheses such as 'e.g., Mondino et al., 2020, 2021a'."""
     segment = seg.strip()
     if not segment:
@@ -905,18 +953,32 @@ def _parse_parenthetical_segment(
     years = _expand_year_list(m.group("years"))
     if not years:
         return []
-    lead, coauthor, aliases, has_et_al = _extract_cite_lead_and_coauthor(author_raw, known_ref_authors=known_ref_authors)
+    lead, coauthors, aliases, has_et_al = _extract_cite_lead_and_coauthor(author_raw, known_ref_authors=known_ref_authors)
     if not lead:
         return []
-    return [(lead, coauthor, aliases, y, has_et_al) for y in years]
+    return [(lead, coauthors, aliases, y, has_et_al) for y in years]
 
 
 def _resolve_narrative_author(
     raw_author: str,
     known_ref_authors: frozenset[str] = frozenset(),
-) -> tuple[str, str, list[str], bool]:
-    """Trim leading prose prefixes from greedy narrative matches without dropping unknown coauthors."""
-    first_res = _extract_cite_lead_and_coauthor(raw_author, known_ref_authors=known_ref_authors)
+) -> tuple[str, tuple[str, ...], list[str], bool]:
+    """Trim leading prose/comparison clauses from greedy narrative matches without dropping unknown coauthors."""
+    raw_clean = raw_author.strip()
+    m_clause = re.match(
+        r"^(?:unlike|like|after|before|following|compared(?:\s+(?:with|to))?|versus|vs\.?|despite|given|besides|beyond|without|except)\s+[^,]+,\s*(.+)$",
+        raw_clean,
+        re.IGNORECASE,
+    )
+    if m_clause:
+        raw_clean = m_clause.group(1).strip()
+    elif "," in raw_clean:
+        head_seg, rest_seg = raw_clean.split(",", 1)
+        head_tokens = [t.strip(",;:\"“”'’()[]{}").lower() for t in head_seg.split() if t.strip()]
+        if head_tokens and all(t in (NON_AUTHOR_WORDS | LEADING_CONNECTOR_WORDS) for t in head_tokens):
+            raw_clean = rest_seg.strip()
+
+    first_res = _extract_cite_lead_and_coauthor(raw_clean, known_ref_authors=known_ref_authors)
     if first_res[0] and (
         first_res[1]
         or not known_ref_authors
@@ -925,14 +987,14 @@ def _resolve_narrative_author(
     ):
         return first_res
 
-    if re.search(r"[\u4e00-\u9fff]", raw_author):
-        stripped_cjk_res: tuple[str, str, list[str], bool] = ("", "", [], False)
+    if re.search(r"[\u4e00-\u9fff]", raw_clean):
+        stripped_cjk_res: tuple[str, tuple[str, ...], list[str], bool] = ("", (), [], False)
         trimmed = re.sub(
             r"^(?:根據|依據|依|如|見|參見|參考|参见|参考|由|從|从|據|据|按|而|但|且|若|對|对|為|为|以|關於|关于)+",
             "",
-            raw_author.strip(),
+            raw_clean,
         )
-        if trimmed and trimmed != raw_author.strip():
+        if trimmed and trimmed != raw_clean:
             stripped_cjk_res = _extract_cite_lead_and_coauthor(trimmed, known_ref_authors=known_ref_authors)
             if stripped_cjk_res[0] and (
                 stripped_cjk_res[1]
@@ -942,21 +1004,20 @@ def _resolve_narrative_author(
             ):
                 return stripped_cjk_res
         if known_ref_authors:
-            raw_s = raw_author.strip()
-            for i in range(1, max(1, len(raw_s) - 1)):
-                if raw_s[i - 1] in {"與", "和", "与", "、"}:
+            for i in range(1, max(1, len(raw_clean) - 1)):
+                if raw_clean[i - 1] in {"與", "和", "与", "、"}:
                     break
-                cand = _extract_cite_lead_and_coauthor(raw_s[i:], known_ref_authors=known_ref_authors)
+                cand = _extract_cite_lead_and_coauthor(raw_clean[i:], known_ref_authors=known_ref_authors)
                 if cand[0] and (cand[0] in known_ref_authors or any(al in known_ref_authors for al in cand[2])):
                     return cand
         if stripped_cjk_res[0]:
             return stripped_cjk_res
         return first_res
 
-    tokens = raw_author.split()
+    tokens = raw_clean.split()
     if len(tokens) >= 2:
         prose_prefix_words = (NON_AUTHOR_WORDS | LEADING_CONNECTOR_WORDS | {"of", "by", "from", "in", "per"}) - SURNAME_PARTICLES - {"and", "&"}
-        prep_fallback: tuple[str, str, list[str], bool] | None = None
+        prep_fallback: tuple[str, tuple[str, ...], list[str], bool] | None = None
         for i in range(len(tokens) - 1):
             tok_clean = tokens[i].strip(",;:\"“”'’()[]{}").lower()
             if tok_clean not in prose_prefix_words:
@@ -976,9 +1037,9 @@ def _resolve_narrative_author(
 def _extract_in_text_author_year(
     body_paragraphs: list[str],
     known_ref_authors: frozenset[str] = frozenset(),
-) -> list[tuple[str, str, list[str], str, bool]]:
-    """Extract all (lead_norm, coauthor_norm, aliases, year_with_suffix, has_et_al) tuples from body text."""
-    extracted: list[tuple[str, str, list[str], str, bool]] = []
+) -> list[tuple[str, tuple[str, ...], list[str], str, bool]]:
+    """Extract all (lead_norm, coauthors, aliases, year_with_suffix, has_et_al) tuples from body text."""
+    extracted: list[tuple[str, tuple[str, ...], list[str], str, bool]] = []
     seen_spans_per_para: list[tuple[int, int]] = []
     year_list_pat = rf"(?:{YEAR_DIGITS}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|[a-z]|n\.d\.))*"
 
@@ -1023,7 +1084,7 @@ def _extract_in_text_author_year(
 
 def _match_reference_indices(
     aliases: list[str],
-    coauthor: str,
+    coauthors: tuple[str, ...],
     year: str,
     refs: list[dict[str, Any]],
     *,
@@ -1057,16 +1118,15 @@ def _match_reference_indices(
             bare_ambig_matches.append(idx)
 
     if exact_matches:
-        if coauthor:
+        if coauthors:
             filtered = [
                 i for i in exact_matches
-                if (not refs[i]["coauthor"] and not refs[i]["multi_author"])
-                or refs[i]["coauthor"] == coauthor
-                or coauthor in refs[i]["all_authors"]
+                if (len(coauthors) == 1 and not refs[i]["coauthor"] and not refs[i]["multi_author"])
+                or all(ca == refs[i]["coauthor"] or ca in refs[i]["all_authors"] for ca in coauthors)
             ]
             if filtered:
-                if len(filtered) > 1 and not is_et_al:
-                    exact_two = [i for i in filtered if not refs[i]["multi_author"] and refs[i]["coauthor"] == coauthor]
+                if len(filtered) > 1 and len(coauthors) == 1 and not is_et_al:
+                    exact_two = [i for i in filtered if not refs[i]["multi_author"] and refs[i]["coauthor"] == coauthors[0]]
                     if exact_two:
                         return exact_two, None
                 return filtered, None
@@ -1156,8 +1216,8 @@ def audit_author_year_citations(
     reported_missing: set[tuple[str, str]] = set()
     reported_bare_ambig: set[tuple[str, str]] = set()
 
-    for lead, coauthor, aliases, year, is_et_al in extracted:
-        matched_indices, reason = _match_reference_indices(aliases, coauthor, year, refs, is_et_al=is_et_al)
+    for lead, coauthors, aliases, year, is_et_al in extracted:
+        matched_indices, reason = _match_reference_indices(aliases, coauthors, year, refs, is_et_al=is_et_al)
         if matched_indices:
             cited_ref_indices.update(matched_indices)
             continue
@@ -1219,6 +1279,15 @@ def audit_author_year_citations(
                 "key": f"{ref['lead']} ({ref['year']})",
                 "message": f"Reference '{ref['lead']} ({ref['year']})' appears in References list but is never cited in the manuscript text",
             })
+
+    if not refs and unparsed > 0:
+        findings.append({
+            "code": "CIT003",
+            "severity": "error",
+            "artifact": artifact,
+            "key": "references",
+            "message": f"Found {unparsed} References entry line(s) under the heading, but none matched a supported author-year format",
+        })
 
     return findings, {
         "references_count": len(refs),
@@ -1296,6 +1365,7 @@ def audit_citations(
         "artifact": str(ms_path),
         "style": resolved_style,
         "references_count": counts["references_count"],
+        "unparsed_references_count": counts.get("unparsed_reference_lines", 0),
         "citations_extracted": counts["citations_extracted"],
         "blocking_count": len(blocking),
         "diagnostic_count": len(diagnostics),
