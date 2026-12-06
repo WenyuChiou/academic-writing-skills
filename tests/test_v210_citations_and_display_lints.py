@@ -224,19 +224,23 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     init_ok_md = tmp_path / "init_ok.md"
     init_ok_md.write_text(
         "# 1. Intro\n\nEvidence follows (A. Smith, 2020; B. Smith, 2020; A. Jones, 2021; "
-        "Horizon 2020 Consortium, 2024; Brown, Jones and White, 2020), Brown et al. (2020), "
-        "Jones (2021), and Taylor (2020).\n\n"
+        "Brown, Jones and White, 2020; Ghost, 1990, as cited in Miller, 2020). "
+        "Horizon 2020 Consortium (2024) and Compact and Jones (2020) agree; "
+        "Brown et al. (2020), Jones (2021), Ghost (1990, as cited in Miller, 2020), "
+        "and in 2020 Taylor (2020) note details.\n\n"
         "# References\n\n"
         "- Brown A., Jones B., & White C. (2020). Comma-less multi-author ref.\n"
+        "- Compact A.B. and Jones C. (2020). Compact adjacent dotted initials ref.\n"
         "- Horizon 2020 Consortium. (2024). Group name containing earlier year.\n"
         "- Jones A B (2021). Spaced undotted comma-less initials ref.\n"
+        "- Miller, A. (2020). Secondary-source review target.\n"
         "- Smith, A. (2020). First Smith paper.\n"
         "- Smith, B. (2020). Second Smith paper.\n"
         "- Taylor, C. 2020. A review of the earlier survey (2019). Journal.\n",
         encoding="utf-8",
     )
     init_ok_rep = audit_citations(init_ok_md)
-    assert init_ok_rep["status"] == "PASS" and init_ok_rep["references_count"] == 6, init_ok_rep
+    assert init_ok_rep["status"] == "PASS" and init_ok_rep["references_count"] == 8, init_ok_rep
 
     init_bad_md = tmp_path / "init_bad.md"
     init_bad_md.write_text(

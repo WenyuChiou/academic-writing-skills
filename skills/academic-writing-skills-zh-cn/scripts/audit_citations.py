@@ -713,16 +713,16 @@ def _extract_second_author(author_block: str) -> str:
     if "," in rest:
         cand = rest.split(",", 1)[0].strip()
     else:
-        cand = rest.split()[0].strip() if rest else ""
+        cand, _ = _split_trailing_initial(rest)
     if "et al" in rest.lower():
         return ""
     return _norm_author(cand)
 
 
 def _split_trailing_initial(chunk: str) -> tuple[str, str]:
-    """Split comma-less surname + initials (e.g. 'Smith A.', 'Smith A B', 'Smith AB') into (surname, first_initial)."""
+    """Split comma-less surname + initials (e.g. 'Smith A.', 'Smith A.B.', 'Smith A B') into (surname, first_initial)."""
     raw = chunk.strip()
-    m = re.search(r"\s+((?:[A-Z]\.?\s+)*[A-Z]\.?|[A-Z]{1,2}\.?)$", raw)
+    m = re.search(r"\s+((?:[A-Z]\.)+|(?:[A-Z]\.\s*)+[A-Z]\.?|(?:[A-Z]\s+)+[A-Z]\.?|[A-Z]{1,2}\.?)$", raw)
     if m and raw[:m.start()].strip():
         return raw[:m.start()].strip(), m.group(1).strip()[0].lower()
     return raw, ""
@@ -966,6 +966,13 @@ def _parse_parenthetical_segment(
     segment = seg.strip()
     if not segment:
         return []
+    m_sec = re.search(
+        r"(?:[,，]\s*|\s+)(?:as\s+cited\s+in|cited\s+in|quoted\s+in|reviewed\s+in|轉引自|引自)\s+(.+)$",
+        segment,
+        re.IGNORECASE,
+    )
+    if m_sec:
+        segment = m_sec.group(1).strip()
     segment = re.sub(
         r",\s*(?:pp?\.|ch\.|chap\.|sect?\.|fig(?:ure)?\.?|tab(?:le)?\.?|eq\.?)\s*.*$",
         "",
@@ -1052,7 +1059,7 @@ def _resolve_narrative_author(
         prep_fallback: tuple[str, tuple[str, ...], list[str], bool, str] | None = None
         for i in range(len(tokens) - 1):
             tok_clean = tokens[i].strip(",;:\"“”'’()[]{}").lower()
-            if tok_clean not in prose_prefix_words:
+            if tok_clean not in prose_prefix_words and not (i > 0 and tok_clean.isdigit()):
                 break
             tail = " ".join(tokens[i + 1:])
             cand = _extract_cite_lead_and_coauthor(tail, known_ref_authors=known_ref_authors)
@@ -1115,7 +1122,7 @@ def _extract_in_text_author_year(
     _particle = r"(?:al|ap|ben|bin|da|de|del|della|den|der|des|di|dos|du|el|ibn|la|le|ten|ter|van|von|zu|zum|zur)"
     narrative_re = re.compile(
         rf"(?<![A-Za-z0-9_])"
-        rf"(?P<author>(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+(?:{_particle}|and|of|the|for|[{_lat_u}][{_lat_c}]+)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
+        rf"(?P<author>(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+(?:{_particle}|and|of|the|for|[{_lat_u}0-9][0-9{_lat_c}]*)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
         rf"[\u4e00-\u9fff]{{2,5}})"
         rf"(?:(?:,\s*(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?){{0,4}}\s*,?\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等))?)"
         rf"\s*[（(](?P<years>{year_list_pat})(?:[,，]\s*(?i:pp?\.|ch\.|chap\.|sect?\.|fig(?:ure)?\.?|tab(?:le)?\.?|eq\.?)(?:[^()（）]|\([^()]*\)|（[^（）]*）)*)?[)）]"
