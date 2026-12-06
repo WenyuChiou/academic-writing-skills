@@ -335,6 +335,32 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     setext_rep = audit_citations(setext_md)
     assert setext_rep["status"] == "PASS" and setext_rep["references_count"] == 1, setext_rep
 
+    # Hard-wrapped reference title containing (YEAR) must not split into a second fake reference
+    wrapped_title_md = tmp_path / "wrapped_title_year.md"
+    wrapped_title_md.write_text(
+        "# 1. Intro\n\nEvidence follows Smith (2020).\n\n"
+        "# References\n\n"
+        "Smith, A. (2020).\n"
+        "A review of the earlier survey (2019). Journal.\n",
+        encoding="utf-8",
+    )
+    wrapped_rep = audit_citations(wrapped_title_md)
+    assert wrapped_rep["status"] == "PASS" and wrapped_rep["references_count"] == 1, wrapped_rep
+
+    # Markdown footnotes placed after References must be reconciled as live body text, not bibliography entries
+    md_footnote_file = tmp_path / "trailing_footnotes.md"
+    md_footnote_file.write_text(
+        "# 1. Intro\n\nSmith (2020) supports this.[^1]\n\n"
+        "# References\n\n"
+        "- Jones, B. (2021). Footnote reference.\n"
+        "- Smith, A. (2020). Body reference.\n\n"
+        "[^1]: Jones (2021) supports the details.\n"
+        "[^unused]: (GhostFn, 2022) unreferenced note.\n",
+        encoding="utf-8",
+    )
+    md_fn_rep = audit_citations(md_footnote_file)
+    assert md_fn_rep["status"] == "PASS" and md_fn_rep["references_count"] == 2, md_fn_rep
+
     # Multi-initial disambiguation keeps J. T. Smith distinct from J. R. Smith
     multi_init_ok = tmp_path / "multi_init_ok.md"
     multi_init_ok.write_text(
@@ -529,6 +555,18 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
     )
     split_num_rep = audit_citations(split_num_docx, check_doi=True)
     assert split_num_rep["status"] == "PASS" and split_num_rep["references_count"] == 1 and split_num_rep["unparsed_references_count"] == 0, split_num_rep
+
+    # Separate unnumbered author-led entry after numeric [1] must NOT be absorbed into [1]
+    unnum_after_num_docx = _make_docx(
+        tmp_path / "unnum_after_num.docx",
+        '<w:p><w:r><w:t>Body text cites [1].</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>[1] Alpha A. First study.</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Beta B. Second study. 2021. https://example.org/b</w:t></w:r></w:p>',
+    )
+    unnum_rep = audit_citations(unnum_after_num_docx)
+    assert unnum_rep["status"] == "FINDINGS" and unnum_rep["unparsed_references_count"] == 1, unnum_rep
+    assert any(f["code"] == "CIT003" and f["key"] == "references" for f in unnum_rep["findings"]), unnum_rep
     assert any(f["code"] == "CIT002" and f["key"] == "[1]" for f in body_list_rep["findings"]), body_list_rep
 
 

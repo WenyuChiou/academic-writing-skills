@@ -366,6 +366,160 @@ def _extract_docx_paragraphs_with_numbering(path: Path) -> list[str]:
     return [_apply_generated_label(text, lbl) for text, lbl in _extract_docx_paragraph_entries(path)]
 
 
+def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
+    """Extract Markdown [^id]: footnote definitions (including indented continuations) separately from body text."""
+    lines = raw.splitlines()
+    cleaned: list[str] = []
+    footnotes: dict[str, str] = {}
+    i = 0
+    while i < len(lines):
+        m_fn = re.match(r"^[ ]{0,3}\[\^([^\]]+)\]:[ \t]*(.*)$", lines[i])
+        if not m_fn:
+            cleaned.append(lines[i])
+            i += 1
+            continue
+        fn_id = m_fn.group(1).strip()
+        parts: list[str] = [m_fn.group(2).strip()] if m_fn.group(2).strip() else []
+        i += 1
+        while i < len(lines):
+            nxt = lines[i]
+            if re.match(r"^(?:[ ]{2,}|\t)\S", nxt):
+                parts.append(nxt.strip())
+                i += 1
+                continue
+            if not nxt.strip():
+                j = i + 1
+                while j < len(lines) and not lines[j].strip():
+                    j += 1
+                if j < len(lines) and re.match(r"^(?:[ ]{4,}|\t)\S", lines[j]):
+                    i = j
+                    continue
+            break
+        footnotes[fn_id] = " ".join(parts).strip()
+    return "\n".join(cleaned), footnotes
+
+
+def _starts_markdown_ref_entry(line: str) -> bool:
+    """Return True only when a line within References begins a new entry rather than wrapping a title/venue."""
+    if re.match(
+        r"^(?:[A-Z\u00C0-\u024F\u4e00-\u9fff][^,()]{0,48},\s*(?:[A-Z]\.|&|and\b)|[\u4e00-\u9fff]{2,5}(?:\s*[,，、等]|\s*[（(]))",
+        line,
+    ):
+        return True
+    if re.match(
+        rf"^[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F0-9.&'’ -]{{1,70}}\.\s+{YEAR_DIGITS}[a-z]?\.\s+\S",
+        line,
+    ):
+        return True
+    if re.match(
+        rf"^[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F'’.-]{{1,35}}\s+(?:[A-Z]\.?|[A-Z]{{2}}\.?)\b.*?\(\s*(?:{YEAR_DIGITS}[a-z]?|n\.d\.)\s*\)",
+        line,
+    ):
+        return True
+    m_yr = YEAR_PAREN_RE.search(line)
+    if not m_yr:
+        return False
+    prefix = line[:m_yr.start()].strip()
+    if not prefix or ":" in prefix:
+        return False
+    prefix_clean = re.sub(r"\s*\[[^\]]+\]", "", prefix).rstrip(". ").strip()
+    if not prefix_clean:
+        return False
+    if re.match(r"^(?:A|An|On|In|Toward|Towards)\s+", prefix_clean) and not ORG_NOUN_RE.search(prefix_clean):
+        return False
+    allowed_conn = {
+        "of", "for", "the", "and", "in", "on", "to", "de", "del", "della", "da", "di", "du",
+        "la", "le", "van", "von", "der", "den", "des", "ten", "ter", "al", "el", "et",
+    }
+    for tok in prefix_clean.split():
+        core = tok.strip(".,&'’()-")
+        if not core or core.isdigit() or re.fullmatch(rf"{YEAR_DIGITS}", core):
+            continue
+        if core[0].isupper() or re.search(r"[\u4e00-\u9fff]", core) or core.lower() in allowed_conn:
+            continue
+        return False
+    return True
+
+
+def _extract_text_paragraph_entries_and_footnotes(
+    path: Path,
+) -> tuple[list[tuple[str, str | None]], dict[str, str]]:
+    """Extract logical paragraphs and optional Markdown footnotes from .md/.markdown/.txt."""
+    suffix = path.suffix.lower()
+    raw = path.read_text(encoding="utf-8-sig")
+    raw = re.sub(r"\A---\s*\n.*?\n---\s*(?:\n|$)", "", raw, flags=re.DOTALL)
+    raw = re.sub(r"^[ ]{0,3}(`{3,})[^\n]*\n.*?^[ ]{0,3}\1`*[ \t]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
+    raw = re.sub(r"^[ ]{0,3}(~{3,})[^\n]*\n.*?^[ ]{0,3}\1~*[ \t]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
+    raw = re.sub(r"`[^`\n]+`", " ", raw)
+    md_footnotes: dict[str, str] = {}
+    if suffix in {".md", ".markdown"}:
+        raw = re.sub(r"<!--.*?-->", "", raw, flags=re.DOTALL)
+        raw, md_footnotes = _strip_markdown_footnotes(raw)
+
+    blocks: list[str] = []
+    current: list[str] = []
+    in_refs = False
+
+    def flush() -> None:
+        if current:
+            text = " ".join(current).strip()
+            current.clear()
+            if text:
+                blocks.append(text)
+
+    raw_lines = raw.splitlines()
+    idx = 0
+    while idx < len(raw_lines):
+        line = raw_lines[idx].strip()
+        idx += 1
+        if not line:
+            flush()
+            continue
+        if (
+            not current
+            and idx < len(raw_lines)
+            and re.fullmatch(r"(?:={2,}|-{2,})", raw_lines[idx].strip())
+            and not re.match(r"^(?:[-*•]\s+|\[\d+\]\s+|\||#{1,6}\s)", line)
+        ):
+            idx += 1
+            is_ref_head = bool(REF_HEADING_RE.match(line))
+            flush()
+            blocks.append(line)
+            in_refs = is_ref_head
+            continue
+        if suffix in {".md", ".markdown"} and re.fullmatch(r"(?:={3,}|(?:[-*_]\s*){3,})", line):
+            flush()
+            continue
+        is_ref_head = bool(REF_HEADING_RE.match(line))
+        is_heading = (
+            bool(re.match(r"^#{1,6}\s+\S", line))
+            or is_ref_head
+            or bool(SM_REF_HEADING_RE.match(line))
+            or (len(line) <= 90 and bool(POST_REF_BODY_HEADING_RE.match(line)))
+        )
+        is_new_list_item = bool(re.match(r"^(?:[-*•]\s+|\[\d+\]\s+|\d+[.)]\s+\S)", line))
+        is_table_row = line.startswith("|")
+        if is_heading:
+            flush()
+            blocks.append(line)
+            in_refs = is_ref_head
+        elif is_new_list_item or is_table_row:
+            flush()
+            current.append(line)
+        elif (
+            in_refs
+            and current
+            and _starts_markdown_ref_entry(line)
+            and (YEAR_PAREN_RE.search(" ".join(current)) or YEAR_FALLBACK_RE.search(" ".join(current)))
+        ):
+            flush()
+            current.append(line)
+        else:
+            current.append(line)
+    flush()
+    return [(blk, None) for blk in blocks], md_footnotes
+
+
 def extract_document_paragraph_entries(path: Path) -> list[tuple[str, str | None]]:
     """Extract (raw_text, generated_num_label) pairs for citation auditing from .docx, .md, or .txt."""
     suffix = path.suffix.lower()
@@ -373,86 +527,8 @@ def extract_document_paragraph_entries(path: Path) -> list[tuple[str, str | None
         return _extract_docx_paragraph_entries(path)
 
     if suffix in {".md", ".markdown", ".txt"}:
-        raw = path.read_text(encoding="utf-8-sig")
-        raw = re.sub(r"\A---\s*\n.*?\n---\s*(?:\n|$)", "", raw, flags=re.DOTALL)
-        raw = re.sub(r"^[ ]{0,3}(`{3,})[^\n]*\n.*?^[ ]{0,3}\1`*[ \t]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
-        raw = re.sub(r"^[ ]{0,3}(~{3,})[^\n]*\n.*?^[ ]{0,3}\1~*[ \t]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
-        raw = re.sub(r"`[^`\n]+`", " ", raw)
-        if suffix in {".md", ".markdown"}:
-            raw = re.sub(r"<!--.*?-->", "", raw, flags=re.DOTALL)
-
-        blocks: list[str] = []
-        current: list[str] = []
-        in_refs = False
-
-        def flush() -> None:
-            if current:
-                text = " ".join(current).strip()
-                current.clear()
-                if text:
-                    blocks.append(text)
-
-        raw_lines = raw.splitlines()
-        idx = 0
-        while idx < len(raw_lines):
-            line = raw_lines[idx].strip()
-            idx += 1
-            if not line:
-                flush()
-                continue
-            if (
-                not current
-                and idx < len(raw_lines)
-                and re.fullmatch(r"(?:={2,}|-{2,})", raw_lines[idx].strip())
-                and not re.match(r"^(?:[-*•]\s+|\[\d+\]\s+|\||#{1,6}\s)", line)
-            ):
-                idx += 1
-                is_ref_head = bool(REF_HEADING_RE.match(line))
-                flush()
-                blocks.append(line)
-                in_refs = is_ref_head
-                continue
-            if suffix in {".md", ".markdown"} and re.fullmatch(r"(?:={3,}|(?:[-*_]\s*){3,})", line):
-                flush()
-                continue
-            is_ref_head = bool(REF_HEADING_RE.match(line))
-            is_heading = (
-                bool(re.match(r"^#{1,6}\s+\S", line))
-                or is_ref_head
-                or bool(SM_REF_HEADING_RE.match(line))
-                or (len(line) <= 90 and bool(POST_REF_BODY_HEADING_RE.match(line)))
-            )
-            is_new_list_item = bool(re.match(r"^(?:[-*•]\s+|\[\d+\]\s+|\d+[.)]\s+\S)", line))
-            is_table_row = line.startswith("|")
-            if is_heading:
-                flush()
-                blocks.append(line)
-                in_refs = is_ref_head
-            elif is_new_list_item or is_table_row:
-                flush()
-                current.append(line)
-            elif (
-                in_refs
-                and current
-                and (
-                    YEAR_PAREN_RE.search(line)
-                    or re.match(
-                        r"^(?:[A-Z\u00C0-\u024F\u4e00-\u9fff][^,()]{0,48},\s*(?:[A-Z]\.|&|and\b)|[\u4e00-\u9fff]{2,5}(?:\s*[,，、等]|\s*[（(]))",
-                        line,
-                    )
-                    or re.match(
-                        rf"^[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F0-9.&'’ -]{{1,70}}\.\s+{YEAR_DIGITS}[a-z]?\.\s+\S",
-                        line,
-                    )
-                )
-                and (YEAR_PAREN_RE.search(" ".join(current)) or YEAR_FALLBACK_RE.search(" ".join(current)))
-            ):
-                flush()
-                current.append(line)
-            else:
-                current.append(line)
-        flush()
-        return [(blk, None) for blk in blocks]
+        entries, _ = _extract_text_paragraph_entries_and_footnotes(path)
+        return entries
 
     raise ValueError(f"Unsupported file format for audit_citations.py: {path.suffix}")
 
@@ -667,13 +743,20 @@ def _merge_split_reference_continuations(ref_lines: list[str], *, numeric: bool)
                 re.IGNORECASE,
             )
             or re.match(r"^(?:[a-z]|pp?\.\s*\d|vol\.\s*\d|no\.\s*\d|\d+\s*(?:\(\d+\))?\s*[,:]\s*\d|in:\s)", st)
-            or re.search(r"(?:https?://|doi\.org/|10\.\d{4,9}/|\bpp?\.\s*\d+|\b\d+\s*\(\d+\)\s*[,:]\s*\d+)", st, re.IGNORECASE)
+            or (
+                len(st) <= 140
+                and not re.search(r"\b(?:18|19|20)\d{2}[a-z]?\b", st)
+                and bool(re.search(r"(?:doi\.org/|10\.\d{4,9}/|\bpp?\.\s*\d+|\b\d+\s*\(\d+\)\s*[,:]\s*\d+)", st, re.IGNORECASE))
+            )
         )
         starts_new_entry = bool(
             NUMERIC_REF_PREFIX_RE.match(st)
             or re.search(r"\((?:in\s+press|forthcoming|submitted|under\s+review|to\s+appear|n\.d\.)\)", st, re.IGNORECASE)
-            or re.match(r"^[A-Z\u00C0-\u024F][^,()]{0,40},\s*[A-Z]\.", st)
-            or (not numeric and (YEAR_PAREN_RE.search(st) or YEAR_PUB_FALLBACK_RE.search(st)))
+            or re.match(r"^[A-Z\u00C0-\u024F][^,()]{0,40},\s*[A-Z](?:\.|\b)", st)
+            or re.match(r"^[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F'’.-]{1,35}\s+(?:[A-Z]\.|[A-Z]{1,2}\.(?:\s|$))", st)
+            or re.match(r"^[\u4e00-\u9fff]{2,5}(?:\s*[,，、等]|\s*[（(])", st)
+            or YEAR_PAREN_RE.search(st)
+            or YEAR_PUB_FALLBACK_RE.search(st)
         )
         if merged and is_cont_cue and not starts_new_entry:
             merged[-1] = f"{merged[-1]} {st}"
@@ -1637,8 +1720,12 @@ def audit_citations(
             "findings": [],
         }
 
+    md_footnotes: dict[str, str] = {}
     try:
-        entries = extract_document_paragraph_entries(ms_path)
+        if ms_path.suffix.lower() in {".md", ".markdown", ".txt"}:
+            entries, md_footnotes = _extract_text_paragraph_entries_and_footnotes(ms_path)
+        else:
+            entries = extract_document_paragraph_entries(ms_path)
     except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError, UnicodeDecodeError) as exc:
         return {
             "status": "ERROR",
@@ -1657,6 +1744,27 @@ def audit_citations(
         note_paras = _extract_docx_note_paragraphs(ms_path)
         if note_paras:
             body_paragraphs.extend(note_paras)
+            part_info["body_paragraphs"] = len(body_paragraphs)
+    elif md_footnotes:
+        live_fn_ids: set[str] = set()
+        queue: list[str] = []
+        fn_ref_re = re.compile(r"\[\^([^\]]+)\](?!:)")
+        for bp in body_paragraphs:
+            for fn_m in fn_ref_re.finditer(bp):
+                fid = fn_m.group(1).strip()
+                if fid in md_footnotes and fid not in live_fn_ids:
+                    live_fn_ids.add(fid)
+                    queue.append(fid)
+        while queue:
+            cur_id = queue.pop(0)
+            for fn_m in fn_ref_re.finditer(md_footnotes[cur_id]):
+                fid = fn_m.group(1).strip()
+                if fid in md_footnotes and fid not in live_fn_ids:
+                    live_fn_ids.add(fid)
+                    queue.append(fid)
+        live_fn_texts = [text for fid, text in md_footnotes.items() if fid in live_fn_ids and text]
+        if live_fn_texts:
+            body_paragraphs.extend(live_fn_texts)
             part_info["body_paragraphs"] = len(body_paragraphs)
     if not part_info["found_references"]:
         return {
