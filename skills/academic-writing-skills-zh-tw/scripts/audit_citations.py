@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import bisect
 import html
 import json
 import re
@@ -819,10 +820,55 @@ def _is_md_block_boundary_line(rest: str, *, in_list: bool = False) -> bool:
     )
 
 
+def _md_lines_in_list_context(text: str) -> tuple[list[int], list[bool]]:
+    """Return per-line start offsets and whether each line resides inside an active Markdown list."""
+    starts: list[int] = []
+    in_list_flags: list[bool] = []
+    list_cols: list[tuple[int, int]] = []
+    prev_blank = True
+    offset = 0
+    for raw_ln in text.splitlines(keepends=True):
+        starts.append(offset)
+        offset += len(raw_ln)
+        ln = raw_ln.rstrip("\r\n")
+        exp = ln.expandtabs(4)
+        bq_depth, rest = _strip_bq_markers(exp)
+        if not rest.strip():
+            in_list_flags.append(bool(list_cols and list_cols[-1][0] == bq_depth))
+            prev_blank = True
+            continue
+        indent = len(rest) - len(rest.lstrip(" "))
+        stripped = rest.lstrip(" ")
+        m_li = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", rest)
+        if (
+            m_li
+            or prev_blank
+            or stripped.startswith(("|", ">"))
+            or bq_depth < (list_cols[-1][0] if list_cols else 0)
+        ):
+            while list_cols and (
+                bq_depth < list_cols[-1][0] or (bq_depth == list_cols[-1][0] and indent < list_cols[-1][1])
+            ):
+                list_cols.pop()
+        if m_li:
+            c_col = len(m_li.group(0))
+            if not list_cols or bq_depth > list_cols[-1][0] or c_col > list_cols[-1][1]:
+                list_cols.append((bq_depth, c_col))
+            else:
+                list_cols[-1] = (bq_depth, c_col)
+        in_list_flags.append(bool(list_cols and list_cols[-1][0] == bq_depth))
+        prev_blank = False
+    return starts, in_list_flags
+
+
 def _strip_markdown_code_spans(text: str, *, strip_html_comments: bool = False, is_md: bool = True) -> str:
     """Strip CommonMark inline code spans (and optionally HTML comments) without crossing block boundaries."""
     out: list[str] = []
     n_len = len(text)
+    line_starts: list[int] | None = None
+    in_list_flags: list[bool] | None = None
+    if is_md and "`" in text:
+        line_starts, in_list_flags = _md_lines_in_list_context(text)
     i = 0
     while i < n_len:
         tick = text.find("`", i)
@@ -870,7 +916,11 @@ def _strip_markdown_code_spans(text: str, *, strip_html_comments: bool = False, 
             line_start = text.rfind("\n", 0, tick) + 1
             if is_md:
                 start_bq, start_rest = _strip_bq_markers(text[line_start:nl].expandtabs(4))
-                open_in_list = bool(re.match(r"^[ ]*(?:[-*•+]\s+|\d{1,9}[.)]\s+)", start_rest))
+                ctx_in_list = False
+                if line_starts and in_list_flags:
+                    li_idx = max(0, bisect.bisect_right(line_starts, line_start) - 1)
+                    ctx_in_list = in_list_flags[li_idx]
+                open_in_list = ctx_in_list or bool(re.match(r"^[ ]*(?:[-*•+]\s+|\d{1,9}[.)]\s+)", start_rest))
             else:
                 start_bq, open_in_list = 0, False
             para_end = n_len
@@ -1247,24 +1297,43 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 out.append("")
                 continue
 
-        if indent <= base_col + 3:
-            m_open = re.match(r"^(`{3,}|~{3,})(.*)$", stripped)
+        m_li: re.Match[str] | None = None
+        content_base_col = base_col
+        content_indent = indent
+        content_stripped = stripped
+        if is_md and not in_refs and indent <= base_col + 3:
+            m_li = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", rest)
+            if m_li:
+                c_col = len(m_li.group(0))
+                if not list_cols or bq_depth > list_cols[-1][0] or c_col > list_cols[-1][1]:
+                    list_cols.append((bq_depth, c_col))
+                else:
+                    list_cols[-1] = (bq_depth, c_col)
+                content_base_col = c_col
+                after_li = rest[c_col:]
+                content_indent = c_col + (len(after_li) - len(after_li.lstrip(" ")))
+                content_stripped = after_li.lstrip(" ")
+
+        if content_indent <= content_base_col + 3:
+            m_open = re.match(r"^(`{3,}|~{3,})(.*)$", content_stripped)
             if m_open and not (m_open.group(1)[0] == "`" and "`" in m_open.group(2)):
                 in_fence = True
                 fence_bq = bq_depth
-                fence_min_col = base_col
+                fence_min_col = content_base_col
                 fence_ch = m_open.group(1)[0]
                 fence_len = len(m_open.group(1))
                 out.append("")
                 continue
 
-        if is_md and indent <= base_col + 3 and re.match(r"^<(script|style)(?=[\s>/]|$)", stripped, re.IGNORECASE):
+        if is_md and content_indent <= content_base_col + 3 and re.match(
+            r"^<(script|style)(?=[\s>/]|$)", content_stripped, re.IGNORECASE
+        ):
             line = _HTML_CODE_TAG_RE.sub(" ", line)
             m_rem = re.search(r"<(script|style)(?=[\s>/]|$)", line, re.IGNORECASE)
             if m_rem:
                 in_raw_html_tag = m_rem.group(1).lower()
                 html_bq = bq_depth
-                html_min_col = base_col
+                html_min_col = content_base_col
                 before_raw = line[:m_rem.start()]
                 if not before_raw.strip():
                     out.append("")
@@ -1275,16 +1344,6 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 prev_blank = True
                 continue
 
-        m_li: re.Match[str] | None = None
-        if is_md and not in_refs and indent <= base_col + 3:
-            m_li = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", rest)
-            if m_li:
-                c_col = len(m_li.group(0))
-                if not list_cols or bq_depth > list_cols[-1][0] or c_col > list_cols[-1][1]:
-                    list_cols.append((bq_depth, c_col))
-                else:
-                    list_cols[-1] = (bq_depth, c_col)
-
         if is_md:
             cleaned_line, opened, code_span_end = _strip_inline_html_comments_on_line(
                 line, lines=lines, line_idx=idx, is_md=is_md, in_list=bool(list_cols)
@@ -1292,9 +1351,8 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
             if opened:
                 in_html_comment = True
                 comment_bq = bq_depth
-                comment_min_col = base_col
-                content_after_list = rest[len(m_li.group(0)):].lstrip() if m_li else stripped
-                comment_is_block = content_after_list.startswith("<!--")
+                comment_min_col = content_base_col
+                comment_is_block = content_stripped.startswith("<!--")
         else:
             cleaned_line = line
 

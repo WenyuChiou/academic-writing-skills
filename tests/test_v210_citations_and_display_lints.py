@@ -1921,3 +1921,43 @@ def test_audit_citations_markdown_inline_link_all_title_delimiters(tmp_path: Pat
     rep = audit_citations(md_path, check_doi=True)
     assert rep["status"] == "PASS" and rep["references_count"] == 3 and not rep["findings"], rep
     assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_list_continuation_backtick_does_not_swallow_next_item(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_list_cont_backtick.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) notes:\n\n"
+        "1. First item\n"
+        "   A literal backtick: `\n"
+        "2. (Ghost, 2021)\n"
+        "3. Another literal backtick: `\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "FINDINGS" and any(
+        f["code"] == "CIT001" and f["key"] == "ghost (2021)" for f in rep["findings"]
+    ), rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "FINDINGS"
+
+
+def test_audit_citations_markdown_first_line_list_item_fenced_code_excluded(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_first_line_list_fence.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) agrees.\n\n"
+        "- ~~~python\n"
+        '  print("(Ghost, 2021)")\n'
+        "  ~~~\n\n"
+        "1. ```python\n"
+        '   print("(Phantom, 2022)")\n'
+        "   ```\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
