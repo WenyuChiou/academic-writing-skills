@@ -289,6 +289,32 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     assert any(f["code"] == "CIT001" for f in solo_coauth_rep["findings"]), solo_coauth_rep
     assert any(f["code"] == "CIT002" for f in solo_coauth_rep["findings"]), solo_coauth_rep
 
+    # Organization/agency names containing 'and'/'&' or [ACRONYM] must stay single authors
+    org_and_md = tmp_path / "org_and_acronym.md"
+    org_and_md.write_text(
+        "# 1. Intro\n\nFederal guidance (Centers for Disease Control and Prevention [CDC], 2020) "
+        "and global reports (Food and Agriculture Organization, 2020) agree.\n\n"
+        "# References\n\n"
+        "- CDC. (2020). Report.\n"
+        "- Food and Agriculture Organization. (2020). Report.\n",
+        encoding="utf-8",
+    )
+    org_and_rep = audit_citations(org_and_md)
+    assert org_and_rep["status"] == "PASS" and org_and_rep["references_count"] == 2, org_and_rep
+
+    # 'et al.' citation must NOT match a solo reference even when only one reference shares author/year
+    et_al_solo_md = tmp_path / "et_al_solo_mismatch.md"
+    et_al_solo_md.write_text(
+        "# 1. Intro\n\nSmith et al. (2020) agree.\n\n"
+        "# References\n\n"
+        "- Smith, A. (2020). One.\n",
+        encoding="utf-8",
+    )
+    et_al_solo_rep = audit_citations(et_al_solo_md)
+    assert et_al_solo_rep["status"] == "FINDINGS"
+    assert any(f["code"] == "CIT001" for f in et_al_solo_rep["findings"]), et_al_solo_rep
+    assert any(f["code"] == "CIT002" for f in et_al_solo_rep["findings"]), et_al_solo_rep
+
     wrong_mid_md = tmp_path / "wrong_mid_author.md"
     wrong_mid_md.write_text(
         "# 1. Intro\n\nCited team (Smith, Wrong and Brown, 2020).\n\n"

@@ -761,6 +761,26 @@ def _split_trailing_initial(chunk: str) -> tuple[str, str]:
     return chunk.strip(), ""
 
 
+ORG_NOUN_RE = re.compile(
+    r"\b(?:agency|administration|association|authority|board|bureau|center|centers|centre|centres|"
+    r"commission|committee|consortium|council|department|federation|foundation|institute|ministry|"
+    r"office|organization|organisation|panel|program|programme|service|society|survey|union|university)\b",
+    re.IGNORECASE,
+)
+
+
+def _looks_like_org_phrase(text: str) -> bool:
+    """Return True when a comma-less multi-word phrase looks like a single institutional/group author."""
+    tokens = text.strip().split()
+    if len(tokens) < 3:
+        return False
+    if re.search(r"\b(?:of|for)\b", text):
+        return True
+    if len(tokens) >= 4 and ORG_NOUN_RE.search(text):
+        return True
+    return False
+
+
 def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
     """Parse an author-year reference entry into normalized lead surname(s), aliases, year, and suffix."""
     text = line.strip()
@@ -796,6 +816,7 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         aliases.add(_norm_author(br.group(1)))
     author_clean = re.sub(r"\s*\[[^\]]+\]", "", author_block).strip()
 
+    is_org_ref = "," not in author_clean and "、" not in author_clean and _looks_like_org_phrase(author_clean)
     lead_initial = ""
     if "," in author_clean:
         first_seg, after_comma = (s.strip() for s in author_clean.split(",", 1))
@@ -806,6 +827,8 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
                 lead_initial = m_init.group(1).lower()
     elif "、" in author_clean:
         lead_raw = author_clean.split("、", 1)[0].strip()
+    elif is_org_ref:
+        lead_raw, lead_initial = author_clean, ""
     else:
         and_m = re.search(r"\s+(?:&|and)\s+", author_clean, re.IGNORECASE)
         raw_first = (author_clean[:and_m.start()] if and_m else author_clean).strip()
@@ -816,23 +839,29 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         return None
     aliases.add(lead_norm)
 
-    second_norm = _extract_second_author(author_clean)
-    all_authors: set[str] = {lead_norm}
-    if second_norm:
-        all_authors.add(second_norm)
-    for seg in re.split(r"(?:,|&|\band\b|、)", author_clean, flags=re.IGNORECASE):
-        seg_base, _ = _split_trailing_initial(seg)
-        tok = _norm_author(seg_base)
-        if tok and len(tok) >= 2 and not re.fullmatch(r"[a-z](?:\s+[a-z])*", tok):
-            all_authors.add(tok)
+    if is_org_ref:
+        second_norm = ""
+        all_authors = {lead_norm}
+        has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", author_clean, re.IGNORECASE))
+        multi_author = False
+    else:
+        second_norm = _extract_second_author(author_clean)
+        all_authors = {lead_norm}
+        if second_norm:
+            all_authors.add(second_norm)
+        for seg in re.split(r"(?:,|&|\band\b|、)", author_clean, flags=re.IGNORECASE):
+            seg_base, _ = _split_trailing_initial(seg)
+            tok = _norm_author(seg_base)
+            if tok and len(tok) >= 2 and not re.fullmatch(r"[a-z](?:\s+[a-z])*", tok):
+                all_authors.add(tok)
 
-    has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", author_clean, re.IGNORECASE))
-    multi_author = (
-        has_et_al
-        or len(all_authors) >= 3
-        or len(re.findall(r",\s*[A-Z](?:\.|\b)", author_clean)) >= 3
-        or len(re.findall(r"\s+(?:&|and)\s+|、", author_clean, re.IGNORECASE)) >= 2
-    )
+        has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", author_clean, re.IGNORECASE))
+        multi_author = (
+            has_et_al
+            or len(all_authors) >= 3
+            or len(re.findall(r",\s*[A-Z](?:\.|\b)", author_clean)) >= 3
+            or len(re.findall(r"\s+(?:&|and)\s+|、", author_clean, re.IGNORECASE)) >= 2
+        )
 
     return {
         "raw": text,
@@ -934,7 +963,13 @@ def _extract_cite_lead_and_coauthor(
 
     coauthors_list: list[str] = []
     lead_initial = ""
-    if not has_et_al and _norm_author(cleaned) not in known_ref_authors:
+    is_known_or_org = (
+        bool(bracket_match)
+        or _norm_author(cleaned) in known_ref_authors
+        or any(al in known_ref_authors for al in aliases)
+        or _looks_like_org_phrase(cleaned)
+    )
+    if not has_et_al and not is_known_or_org:
         seps = list(re.finditer(r"(?:\s+&\s+|\s+and\s+|、|與|和|与)", cleaned, re.IGNORECASE))
         if seps:
             sep = seps[-1]
@@ -952,7 +987,7 @@ def _extract_cite_lead_and_coauthor(
             if second_norm:
                 coauthors_list.append(second_norm)
 
-    if "," in cleaned and _norm_author(cleaned) not in known_ref_authors:
+    if not is_known_or_org and "," in cleaned:
         comma_segs = [s.strip() for s in cleaned.split(",") if s.strip()]
         _ignore_comma_tail = {"jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "inc", "inc.", "ltd", "ltd.", "llc", "corp", "co", "phd", "md"}
         if len(comma_segs) >= 2 and comma_segs[1].lower() not in _ignore_comma_tail:
@@ -973,7 +1008,7 @@ def _extract_cite_lead_and_coauthor(
                     mid_coauthors.append(norm_seg)
             if mid_coauthors and not has_et_al:
                 coauthors_list = mid_coauthors + coauthors_list
-    elif "、" in cleaned and _norm_author(cleaned) not in known_ref_authors:
+    elif not is_known_or_org and "、" in cleaned:
         cjk_segs = [s.strip() for s in cleaned.split("、") if s.strip()]
         if len(cjk_segs) >= 2:
             cleaned = cjk_segs[0]
@@ -1287,14 +1322,16 @@ def _match_reference_indices(
                     return [], "AMBIGUOUS_AUTHOR_YEAR"
                 return filtered, None
             return [], "COAUTHOR_MISMATCH"
+        if is_et_al:
+            multi = [i for i in exact_matches if refs[i]["multi_author"]]
+            if not multi:
+                return [], "ET_AL_MISMATCH"
+            multi_sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in multi}
+            if len(multi_sigs) > 1:
+                return [], "AMBIGUOUS_AUTHOR_YEAR"
+            return multi, None
         sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in exact_matches}
         if len(sigs) > 1:
-            if is_et_al:
-                multi = [i for i in exact_matches if refs[i]["multi_author"]]
-                multi_sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in multi}
-                if multi and len(multi_sigs) == 1:
-                    return multi, None
-                return [], "AMBIGUOUS_AUTHOR_YEAR"
             solo = [i for i in exact_matches if not refs[i]["coauthor"] and not refs[i]["multi_author"]]
             if len(solo) == 1:
                 return solo, None
