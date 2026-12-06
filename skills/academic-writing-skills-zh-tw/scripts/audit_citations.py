@@ -762,20 +762,51 @@ def _split_trailing_initial(chunk: str) -> tuple[str, str]:
 
 
 ORG_NOUN_RE = re.compile(
-    r"\b(?:agency|administration|association|authority|board|bureau|center|centers|centre|centres|"
-    r"commission|committee|consortium|council|department|federation|foundation|institute|ministry|"
-    r"office|organization|organisation|panel|program|programme|service|society|survey|union|university)\b",
+    r"\b(?:academ(?:y|ies)|agency|administration|association|authority|board|bureau|center|centers|"
+    r"centre|centres|commission|committee|consortium|council|department|federation|foundation|"
+    r"institute|ministry|office|organization|organisation|panel|program|programme|service|services|"
+    r"society|survey|union|university)\b",
     re.IGNORECASE,
 )
 
+_NON_INITIAL_ABBRS = frozenset({"US", "UK", "EU", "UN", "CA", "AU", "NZ", "JP", "CN", "TW", "DE", "FR", "NY", "NJ", "DC"})
+
+
+def _has_personal_initials(text: str) -> bool:
+    """Return True when any author-list segment contains personal author initials (e.g. 'Smith A.', ', A.', 'A. Smith')."""
+    for raw_seg in re.split(r"(?:,|&|\band\b)", text, flags=re.IGNORECASE):
+        seg = raw_seg.strip()
+        if not seg:
+            continue
+        # Bare initial segment after a comma: 'A.', 'A. B.', 'A.B.', 'K. E.', 'A'
+        if re.fullmatch(r"(?:[A-Z]\.(?:\s*[A-Z]\.)*|[A-Z](?:\s+[A-Z])*)", seg):
+            return True
+        # Leading personal initial(s) before a surname: 'A. Smith', 'J. R. Smith' (excluding 'U.S.' / 'U.K.' / 'U.N.')
+        if not re.match(r"^(?:U\.S\.|U\.K\.|U\.N\.)\b", seg) and re.match(
+            r"^(?:[A-Z]\.(?:\s*[A-Z]\.)*|[A-Z])\s+[A-Za-z\u00C0-\u024F]", seg
+        ):
+            return True
+        # Trailing comma-less initials: 'Smith A.', 'Service B.', 'Compact A.B.', 'Jones A B'
+        _, init = _split_trailing_initial(seg)
+        if init:
+            last_tok = seg.split()[-1]
+            if last_tok not in _NON_INITIAL_ABBRS:
+                return True
+    return False
+
 
 def _looks_like_org_phrase(text: str) -> bool:
-    """Return True when a comma-less multi-word phrase looks like a single institutional/group author."""
+    """Return True when a multi-word phrase looks like a single institutional/group author (never a personal-initial list)."""
+    if _has_personal_initials(text):
+        return False
     tokens = text.strip().split()
     if len(tokens) < 3:
         return False
     if re.search(r"\b(?:of|for)\b", text):
         return True
+    if "," in text:
+        first_seg = text.split(",", 1)[0].strip()
+        return len(first_seg.split()) >= 2 and bool(ORG_NOUN_RE.search(first_seg))
     if len(tokens) >= 4 and ORG_NOUN_RE.search(text):
         return True
     return False
@@ -816,9 +847,11 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         aliases.add(_norm_author(br.group(1)))
     author_clean = re.sub(r"\s*\[[^\]]+\]", "", author_block).strip()
 
-    is_org_ref = "," not in author_clean and "、" not in author_clean and _looks_like_org_phrase(author_clean)
+    is_org_ref = "、" not in author_clean and _looks_like_org_phrase(author_clean)
     lead_initial = ""
-    if "," in author_clean:
+    if is_org_ref:
+        lead_raw, lead_initial = author_clean, ""
+    elif "," in author_clean:
         first_seg, after_comma = (s.strip() for s in author_clean.split(",", 1))
         lead_raw, lead_initial = _split_trailing_initial(first_seg)
         if not lead_initial:
@@ -827,8 +860,6 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
                 lead_initial = m_init.group(1).lower()
     elif "、" in author_clean:
         lead_raw = author_clean.split("、", 1)[0].strip()
-    elif is_org_ref:
-        lead_raw, lead_initial = author_clean, ""
     else:
         and_m = re.search(r"\s+(?:&|and)\s+", author_clean, re.IGNORECASE)
         raw_first = (author_clean[:and_m.start()] if and_m else author_clean).strip()

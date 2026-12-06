@@ -289,18 +289,23 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     assert any(f["code"] == "CIT001" for f in solo_coauth_rep["findings"]), solo_coauth_rep
     assert any(f["code"] == "CIT002" for f in solo_coauth_rep["findings"]), solo_coauth_rep
 
-    # Organization/agency names containing 'and'/'&' or [ACRONYM] must stay single authors
+    # Organization/agency names containing 'and'/'&', commas, or [ACRONYM] stay single authors,
+    # while personal authors whose surnames match org nouns ('Service') still parse as people
     org_and_md = tmp_path / "org_and_acronym.md"
     org_and_md.write_text(
-        "# 1. Intro\n\nFederal guidance (Centers for Disease Control and Prevention [CDC], 2020) "
+        "# 1. Intro\n\nFederal guidance (Centers for Disease Control and Prevention [CDC], 2020), "
+        "national reports (National Academies of Sciences, Engineering, and Medicine, 2020), "
+        "academic pairs (Smith and Service, 2020), "
         "and global reports (Food and Agriculture Organization, 2020) agree.\n\n"
         "# References\n\n"
         "- CDC. (2020). Report.\n"
-        "- Food and Agriculture Organization. (2020). Report.\n",
+        "- Food and Agriculture Organization. (2020). Report.\n"
+        "- National Academies of Sciences, Engineering, and Medicine. (2020). A report.\n"
+        "- Smith A. and Service B. (2020). Study.\n",
         encoding="utf-8",
     )
     org_and_rep = audit_citations(org_and_md)
-    assert org_and_rep["status"] == "PASS" and org_and_rep["references_count"] == 2, org_and_rep
+    assert org_and_rep["status"] == "PASS" and org_and_rep["references_count"] == 4, org_and_rep
 
     # 'et al.' citation must NOT match a solo reference even when only one reference shares author/year
     et_al_solo_md = tmp_path / "et_al_solo_mismatch.md"
