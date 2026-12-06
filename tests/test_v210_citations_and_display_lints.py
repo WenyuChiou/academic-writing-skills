@@ -2240,3 +2240,63 @@ def test_comp010_table_note_leading_dot_decimals_masked(tmp_path: Path) -> None:
     findings = check_table_notes(md_path)
     assert not any(f.get("code") == "COMP010" for f in findings), findings
     assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_locator_mentioning_personal_communication_preserved(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_locator_personal_comm.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        'Earlier findings (Smith, 2020, section "Personal communication") support this point, '
+        "whereas (Jones, personal communication, June 1, 2020) is unpublished.\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Published study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=False)
+    assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_contrastive_but_see_prefix_reconciled(tmp_path: Path) -> None:
+    md_fail = tmp_path / "md_but_see_fail.md"
+    md_fail.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) agrees (but see Ghost, 2021).\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep_fail = audit_citations(md_fail, check_doi=False)
+    assert rep_fail["status"] == "FINDINGS", rep_fail
+    assert any(f.get("code") == "CIT001" and "ghost" in str(f).lower() for f in rep_fail["findings"]), rep_fail
+    assert run_manuscript_check(md_fail, stage="submission")["status"] == "FINDINGS"
+
+    md_pass = tmp_path / "md_but_see_pass.md"
+    md_pass.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) agrees (but see Ghost, 2021).\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). First study.\n"
+        "- Ghost, B. (2021). Second study.\n",
+        encoding="utf-8",
+    )
+    rep_pass = audit_citations(md_pass, check_doi=False)
+    assert rep_pass["status"] == "PASS" and rep_pass["references_count"] == 2 and not rep_pass["findings"], rep_pass
+    assert run_manuscript_check(md_pass, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_huge_malformed_numeric_range_bounded_memory(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_huge_malformed_range.md"
+    md_path.write_text(
+        "# 1. Survey\n\n"
+        "See [1-1000000000].\n\n"
+        "## References\n\n"
+        "[1] Author One. Study One. 2020.\n"
+        "[1000000000] Author Two. Study Two. 2021.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=False)
+    assert rep["status"] == "FINDINGS", rep
+    assert any(f.get("code") == "CIT001" and f.get("key") == "[2]" for f in rep["findings"]), rep
+    assert any(f.get("code") == "CIT003" for f in rep["findings"]), rep
+    assert not any(f.get("code") == "CIT002" for f in rep["findings"]), rep

@@ -164,13 +164,13 @@ _SURNAME_HOMONYM_NON_AUTHORS = frozenset({
 
 LEADING_CONNECTOR_WORDS = frozenset({
     "according", "after", "against", "also", "although", "among", "and", "as",
-    "at", "based", "because", "before", "between", "both", "by", "cf", "cf.",
-    "compared", "conversely", "during", "e.g.", "eg", "especially", "for",
+    "at", "based", "because", "before", "between", "both", "but", "by", "cf", "cf.",
+    "compare", "compared", "contra", "conversely", "during", "e.g.", "eg", "especially", "for",
     "following", "from", "furthermore", "however", "i.e.", "ie", "if", "in",
-    "including", "instead", "like", "moreover", "neither", "not", "per",
-    "see", "similarly", "since", "specifically", "than", "the", "though",
-    "through", "to", "under", "unlike", "until", "using", "versus", "via",
-    "vs", "when", "whereas", "while", "with", "within", "without",
+    "including", "instead", "like", "moreover", "neither", "nor", "not", "notably", "or",
+    "particularly", "per", "see", "similarly", "since", "specifically", "than", "the",
+    "though", "through", "to", "under", "unlike", "until", "using", "versus", "via",
+    "vs", "when", "whereas", "while", "with", "within", "without", "yet",
     "見", "见", "如", "參見", "参见", "依", "依據", "依据", "參考", "参考",
 })
 
@@ -1812,8 +1812,15 @@ def detect_citation_style(ref_lines: list[str], style: str = "auto") -> str:
     return "numeric" if (num_hits / len(non_empty)) >= 0.6 else "author-year"
 
 
-def _expand_numeric_spec(spec: str, *, allow_years: bool, max_ref: int = 0) -> list[int]:
-    """Expand a validated bracket expression like '1, 3-5' into sorted integer keys."""
+def _expand_numeric_spec(
+    spec: str,
+    *,
+    allow_years: bool,
+    max_ref: int = 0,
+    ref_nums: set[int] | frozenset[int] | None = None,
+    sorted_refs: list[int] | None = None,
+) -> list[int]:
+    """Expand a validated bracket expression like '1, 3-5' into bounded integer keys."""
     nums: list[int] = []
     for part in spec.split(","):
         token = part.strip()
@@ -1826,18 +1833,42 @@ def _expand_numeric_spec(spec: str, *, allow_years: bool, max_ref: int = 0) -> l
                 continue
             if hi < lo or lo <= 0:
                 continue
-            if hi > max_ref and (hi - max(lo, max_ref)) > 50:
-                if max_ref > 0 and lo <= max_ref:
-                    nums.extend(range(lo, max_ref + 1))
+            if (hi - lo) <= 50:
+                nums.extend(range(lo, hi + 1))
+                continue
+            if ref_nums is not None:
+                if sorted_refs is not None:
+                    present = [r for r in sorted_refs if lo <= r <= hi]
+                else:
+                    present = sorted(r for r in ref_nums if lo <= r <= hi)
+                nums.extend(present)
+                probe = lo
+                while probe <= hi and probe in ref_nums:
+                    probe += 1
+                samples: list[int] = []
+                if probe <= hi:
+                    samples.append(probe)
+                if lo not in ref_nums and lo not in samples:
+                    samples.append(lo)
+                if max_ref > 0 and lo <= max_ref < hi and (max_ref + 1) not in ref_nums and (max_ref + 1) not in samples:
+                    samples.append(max_ref + 1)
+                if hi not in ref_nums and hi not in samples:
+                    samples.append(hi)
+                nums.extend(samples)
+                continue
+            if max_ref > 0 and lo <= max_ref and (min(hi, max_ref) - lo) <= 50:
+                bound_hi = min(hi, max_ref)
+                nums.extend(range(lo, bound_hi + 1))
+                if hi > max_ref:
                     nums.append(max_ref + 1)
                     if hi != max_ref + 1:
                         nums.append(hi)
-                else:
-                    nums.append(lo)
-                    if hi != lo:
-                        nums.append(hi)
-                continue
-            nums.extend(range(lo, hi + 1))
+            else:
+                nums.append(lo)
+                if max_ref > 0 and lo <= max_ref < hi and (max_ref + 1) != lo:
+                    nums.append(max_ref + 1)
+                if hi != lo and hi != (max_ref + 1):
+                    nums.append(hi)
         elif token.isdigit():
             val = int(token)
             if not allow_years and 1900 <= val <= 2100:
@@ -1976,11 +2007,18 @@ def audit_numeric_citations(
             })
 
     allow_years = max_ref >= 1900
+    ref_num_set = set(refs_by_num)
     cited_nums: set[int] = set()
     citations_extracted = 0
     for para in body_paragraphs:
         for match in NUMERIC_BRACKET_RE.finditer(para):
-            expanded = _expand_numeric_spec(match.group(1), allow_years=allow_years, max_ref=max_ref)
+            expanded = _expand_numeric_spec(
+                match.group(1),
+                allow_years=allow_years,
+                max_ref=max_ref,
+                ref_nums=ref_num_set,
+                sorted_refs=positive_nums,
+            )
             if expanded:
                 citations_extracted += len(expanded)
                 cited_nums.update(expanded)
@@ -2690,8 +2728,6 @@ def _parse_parenthetical_segment(
     )
     if m_sec:
         segment = m_sec.group(1).strip()
-    if _PERSONAL_COMM_RE.search(segment):
-        return []
     year_seq = (
         rf"(?:{YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT})"
         rf"(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT}|[-–—]?[a-z](?![A-Za-z.]|\s+\d)))*"
@@ -2714,6 +2750,8 @@ def _parse_parenthetical_segment(
         segment,
         flags=re.IGNORECASE,
     ).strip()
+    if _PERSONAL_COMM_RE.search(segment):
+        return []
 
     m = re.search(rf"^(?P<author>.+?)(?P<sep>,\s*|，\s*|\s+)(?P<years>{year_seq})\s*$", segment, re.IGNORECASE)
     if not m:
