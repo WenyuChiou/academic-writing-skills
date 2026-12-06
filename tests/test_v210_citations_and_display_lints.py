@@ -2163,3 +2163,30 @@ def test_audit_citations_markdown_pre_block_with_fence_opener_preserves_referenc
     rep_pass = audit_citations(md_pass, check_doi=False)
     assert rep_pass["status"] == "PASS" and rep_pass["references_count"] == 1 and not rep_pass["findings"], rep_pass
     assert run_manuscript_check(md_pass, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_raw_html_attributes_excluded(tmp_path: Path) -> None:
+    md_fail = tmp_path / "md_html_attr_fail.md"
+    md_fail.write_text(
+        '<div data-source="Smith (2020)">Ordinary text.</div>\n\n'
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep_fail = audit_citations(md_fail, check_doi=False)
+    assert rep_fail["status"] == "PASS_WITH_DIAGNOSTICS" and rep_fail["citations_extracted"] == 0, rep_fail
+    assert any(f.get("code") == "CIT002" and "smith" in str(f).lower() for f in rep_fail["findings"]), rep_fail
+    assert run_manuscript_check(md_fail, stage="submission")["status"] == "FINDINGS"
+
+    md_pass = tmp_path / "md_html_attr_pass.md"
+    md_pass.write_text(
+        '<div title="a > b (Ghost, 2021)">Smith (2020) and Jones (2021) report p < 0.05 results.</div>\n'
+        '<img alt="Phantom (2022)" src="f.png" />\n\n'
+        "## References\n\n"
+        '- Smith, A. (2020). Study. <a href="https://doi.org/10.1000/smith" title="a > b">DOI</a>\n'
+        "- Jones, B. (2021). Second. <https://doi.org/10.1000/jones>\n",
+        encoding="utf-8",
+    )
+    rep_pass = audit_citations(md_pass, check_doi=True)
+    assert rep_pass["status"] == "PASS" and rep_pass["references_count"] == 2 and not rep_pass["findings"], rep_pass
+    assert run_manuscript_check(md_pass, stage="submission")["status"] == "PASS"

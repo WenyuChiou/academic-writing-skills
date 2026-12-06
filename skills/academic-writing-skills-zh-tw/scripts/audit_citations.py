@@ -544,20 +544,30 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
     return "\n".join(cleaned), footnotes
 
 
-_HTML_CODE_TAG_RE = re.compile(r"(?<!\\)<(pre|code|script|style)\b[^>]*>.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
+_HTML_ATTRS_PAT = r"""(?:[ \t\r\n]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*[ \t\r\n]*"""
+_HTML_CODE_TAG_RE = re.compile(
+    rf"(?<!\\)<(pre|code|script|style)\b{_HTML_ATTRS_PAT}>.*?</\1\s*>",
+    re.IGNORECASE | re.DOTALL,
+)
 _HTML_INLINE_TAG_RE = re.compile(
-    r"(?<!\\)<(em|i|strong|b|u|span|cite|small|mark|ins|sub|sup|abbr|q)\b(?:\s[^<>]*)?>"
+    rf"(?<!\\)<(em|i|strong|b|u|span|cite|small|mark|ins|sub|sup|abbr|q)\b{_HTML_ATTRS_PAT}>"
     r"((?:(?!</?\1\b).)*?)</\1\s*>",
     re.IGNORECASE | re.DOTALL,
 )
+_HTML_GENERIC_TAG_RE = re.compile(
+    rf"(?<!\\)(?:<[A-Za-z][A-Za-z0-9-]*{_HTML_ATTRS_PAT}/?>|</[A-Za-z][A-Za-z0-9-]*[ \t\r\n]*>)"
+)
 
 
-def _strip_markdown_inline_formatting(text: str) -> str:
+def _strip_markdown_inline_formatting(text: str, *, strip_html_tags: bool = False) -> str:
     """Unwrap Markdown emphasis (**x**, *x*, __x__, _x_) and inline HTML formatting while dropping <code>/<pre>."""
     out = _HTML_CODE_TAG_RE.sub(lambda m: "\n" * m.group(0).count("\n") or " ", text)
     out = re.sub(r"(?<!\\)<br\s*/?>", " ", out, flags=re.IGNORECASE)
     for _ in range(3):
         out = _HTML_INLINE_TAG_RE.sub(r"\2", out)
+    if strip_html_tags:
+        out = _HTML_GENERIC_TAG_RE.sub(" ", out)
+    for _ in range(3):
         out = re.sub(r"(?<!\\)\*\*(\S(?:[^*\n]*?\S)?)(?<!\\)\*\*", r"\1", out)
         out = re.sub(r"(?<!\\)(?<!\w)__(\S(?:[^_\n]*?\S)?)(?<!\\)__(?!\w)", r"\1", out)
         out = re.sub(r"(?<!\\)(?<!\*)\*(\S(?:[^*\n]*?\S)?)(?<!\\)\*(?!\*)", r"\1", out)
@@ -695,7 +705,7 @@ def _unwrap_markdown_links(
                 preserved.append(href)
         return inner
 
-    out = re.sub(r"(?<!\\)<a\b([^<>]*)>(.*?)</a>", _repl_html_link, out, flags=re.IGNORECASE | re.DOTALL)
+    out = re.sub(rf"(?<!\\)<a\b({_HTML_ATTRS_PAT})>(.*?)</a>", _repl_html_link, out, flags=re.IGNORECASE | re.DOTALL)
     if preserved:
         out = f"{out.rstrip()} {' '.join(preserved)}".strip()
     return out
@@ -1415,7 +1425,11 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
         if is_setext_here:
             setext_underline_idx = idx + 1
         if bq_depth == 0 and not list_cols and c_strip:
-            h_cand = _unescape_markdown_text(_strip_markdown_inline_formatting(c_strip)) if is_md else c_strip
+            h_cand = (
+                _unescape_markdown_text(_strip_markdown_inline_formatting(c_strip, strip_html_tags=True).strip())
+                if is_md
+                else c_strip
+            )
             if is_md and re.match(r"^#{1,6}\s+\S", h_cand):
                 h_cand = re.sub(r"\s+#+$", "", h_cand).strip()
             escaped_md_h = is_md and c_strip.startswith("\\#")
@@ -1461,8 +1475,9 @@ def _extract_text_paragraph_entries_and_footnotes(
                             _strip_markdown_code_spans(v, strip_html_comments=True),
                             link_defs=md_link_defs,
                             preserve_urls_at_end=False,
-                        )
-                    )
+                        ),
+                        strip_html_tags=True,
+                    ).strip()
                 )
                 for k, v in md_footnotes.items()
             }
@@ -1481,7 +1496,7 @@ def _extract_text_paragraph_entries_and_footnotes(
             current.clear()
             if is_md and text:
                 text = _unwrap_markdown_links(text, link_defs=md_link_defs, preserve_urls_at_end=in_refs)
-                text = _strip_markdown_inline_formatting(text)
+                text = _strip_markdown_inline_formatting(text, strip_html_tags=True).strip()
                 text = _unescape_markdown_text(text)
             if text:
                 blocks.append(text)
@@ -1502,7 +1517,10 @@ def _extract_text_paragraph_entries_and_footnotes(
             continue
         line_view = (
             _unescape_markdown_text(
-                _unwrap_markdown_links(line, link_defs=md_link_defs, preserve_urls_at_end=in_refs)
+                _strip_markdown_inline_formatting(
+                    _unwrap_markdown_links(line, link_defs=md_link_defs, preserve_urls_at_end=in_refs),
+                    strip_html_tags=True,
+                ).strip()
             )
             if is_md
             else line
