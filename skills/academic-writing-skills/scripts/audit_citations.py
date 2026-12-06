@@ -575,9 +575,13 @@ def _extract_text_paragraph_entries_and_footnotes(
                 for k, v in md_footnotes.items()
             }
 
+    is_md = suffix in {".md", ".markdown"}
     blocks: list[str] = []
     current: list[str] = []
     in_refs = False
+    in_indented_code = False
+    prev_ended_block = True
+    list_cols: list[int] = []
 
     def flush() -> None:
         if current:
@@ -590,13 +594,35 @@ def _extract_text_paragraph_entries_and_footnotes(
     idx = 0
     while idx < len(raw_lines):
         raw_cur = raw_lines[idx]
+        expanded = raw_cur.expandtabs(4)
+        indent = len(expanded) - len(expanded.lstrip(" "))
         line = raw_cur.strip()
-        if suffix in {".md", ".markdown"} and re.match(r"^#{1,6}\s+\S", line):
+        if is_md and re.match(r"^#{1,6}\s+\S", line):
             line = re.sub(r"\s+#+$", "", line).strip()
         idx += 1
         if not line:
             flush()
+            prev_ended_block = True
             continue
+        if is_md and not in_refs:
+            code_indent = (list_cols[-1] + 4) if list_cols else 4
+            if in_indented_code:
+                if indent >= code_indent:
+                    continue
+                in_indented_code = False
+            if prev_ended_block and indent >= code_indent:
+                flush()
+                in_indented_code = True
+                continue
+            while list_cols and indent < list_cols[-1]:
+                list_cols.pop()
+            m_md_list = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", expanded)
+            if m_md_list:
+                content_col = len(m_md_list.group(0))
+                if not list_cols or content_col > list_cols[-1]:
+                    list_cols.append(content_col)
+                else:
+                    list_cols[-1] = content_col
         if (
             not current
             and idx < len(raw_lines)
@@ -608,11 +634,17 @@ def _extract_text_paragraph_entries_and_footnotes(
             flush()
             blocks.append(line)
             in_refs = is_ref_head
+            list_cols.clear()
+            in_indented_code = False
+            prev_ended_block = True
             continue
-        if suffix in {".md", ".markdown"} and re.fullmatch(r"(?:={3,}|(?:[-*_]\s*){3,})", line):
+        if is_md and re.fullmatch(r"(?:={3,}|(?:[-*_]\s*){3,})", line):
             flush()
+            list_cols.clear()
+            in_indented_code = False
+            prev_ended_block = True
             continue
-        if suffix in {".md", ".markdown"}:
+        if is_md:
             line = _unwrap_markdown_links(line, link_defs=md_link_defs, preserve_urls_at_end=in_refs)
             if not line:
                 continue
@@ -629,9 +661,13 @@ def _extract_text_paragraph_entries_and_footnotes(
             flush()
             blocks.append(line)
             in_refs = is_ref_head
+            list_cols.clear()
+            in_indented_code = False
+            prev_ended_block = True
         elif is_new_list_item or is_table_row:
             flush()
             current.append(line)
+            prev_ended_block = False
         elif (
             in_refs
             and current
@@ -640,8 +676,10 @@ def _extract_text_paragraph_entries_and_footnotes(
         ):
             flush()
             current.append(line)
+            prev_ended_block = False
         else:
             current.append(line)
+            prev_ended_block = False
     flush()
     return [(blk, None) for blk in blocks], md_footnotes
 
@@ -1018,11 +1056,30 @@ def _extract_second_author(author_block: str) -> str:
     return _norm_author(cand)
 
 
+_COUNTRY_ABBR_RE = re.compile(r"^(?:U\.S\.|U\.K\.|U\.N\.|U\.A\.E\.)$", re.IGNORECASE)
+_INITIAL_TOKEN_UPPER_RE = re.compile(r"^(?:[A-Z]\.(?:[-–]?[A-Z]\.?)*|[A-Z](?:[-–][A-Z])+\.?|[A-Z]\.?|[A-Z]{2}\.?)$")
+_INITIAL_SEG_UPPER_RE = re.compile(
+    r"^(?:(?:[A-Z]\.(?:[-–]?[A-Z]\.?)*|[A-Z](?:[-–][A-Z])+\.?)"
+    r"(?:\s+(?:[A-Z]\.(?:[-–]?[A-Z]\.?)*|[A-Z](?:[-–][A-Z])+\.?|[A-Z]))*"
+    r"|[A-Z](?:\s+[A-Z]\.?)*)$"
+)
+_INITIAL_TOKEN_CITE_RE = re.compile(r"^(?:[A-Za-z]\.(?:[-–]?[A-Za-z]\.?)*|[A-Z](?:[-–][A-Z])+\.?|[A-Za-z])$")
+_INITIAL_SEG_CITE_RE = re.compile(
+    r"^(?:(?:[A-Za-z]\.(?:[-–]?[A-Za-z]\.?)*|[A-Z](?:[-–][A-Z])+\.?)"
+    r"(?:\s+(?:[A-Za-z]\.(?:[-–]?[A-Za-z]\.?)*|[A-Z](?:[-–][A-Z])+\.?|[A-Za-z]))*"
+    r"|[A-Za-z](?:\s+[A-Za-z]\.?)*)$"
+)
+
+
 def _split_trailing_initial(chunk: str) -> tuple[str, str]:
-    """Split comma-less surname + initials (e.g. 'Smith A.', 'Smith A.B.', 'Smith A. B C') into (surname, first_initial)."""
+    """Split comma-less surname + initials (e.g. 'Smith A.', 'Smith A.B.', 'Smith A. B C', 'Jones J.-P.') into (surname, first_initial)."""
     tokens = chunk.strip().split()
     popped: list[str] = []
-    while len(tokens) >= 2 and re.fullmatch(r"(?:[A-Z]\.)+[A-Z]?|[A-Z]\.?|[A-Z]{2}\.?", tokens[-1]):
+    while (
+        len(tokens) >= 2
+        and not _COUNTRY_ABBR_RE.fullmatch(tokens[-1])
+        and _INITIAL_TOKEN_UPPER_RE.fullmatch(tokens[-1])
+    ):
         if re.fullmatch(r"[A-Z]{2}\.?", tokens[-1]) and popped:
             break
         popped.insert(0, tokens.pop())
@@ -1048,19 +1105,19 @@ def _has_personal_initials(text: str) -> bool:
         seg = raw_seg.strip()
         if not seg:
             continue
-        # Bare initial segment after a comma: 'A.', 'A. B.', 'A.B.', 'K. E.', 'A'
-        if re.fullmatch(r"(?:[A-Z]\.(?:\s*[A-Z]\.)*|[A-Z](?:\s+[A-Z])*)", seg):
+        # Bare initial segment after a comma: 'A.', 'A. B.', 'A.B.', 'K. E.', 'J.-P.', 'A'
+        if not _COUNTRY_ABBR_RE.fullmatch(seg) and _INITIAL_SEG_UPPER_RE.fullmatch(seg):
             return True
-        # Leading personal initial(s) before a surname: 'A. Smith', 'J. R. Smith' (excluding 'U.S.' / 'U.K.' / 'U.N.')
+        # Leading personal initial(s) before a surname: 'A. Smith', 'J. R. Smith', 'J.-P. Jones' (excluding country abbreviations)
         if not re.match(r"^(?:U\.S\.|U\.K\.|U\.N\.|U\.A\.E\.)(?=\s|$)", seg) and re.match(
-            r"^(?:[A-Z]\.(?:\s*[A-Z]\.)*|[A-Z])\s+[A-Za-z\u00C0-\u024F]", seg
+            r"^(?:[A-Z]\.(?:[-–\s]*[A-Z]\.?)*|[A-Z](?:[-–][A-Z])+\.?|[A-Z])\s+[A-Za-z\u00C0-\u024F]", seg
         ):
             return True
-        # Trailing comma-less initials: 'Smith A.', 'Service B.', 'Compact A.B.', 'Jones A B'
+        # Trailing comma-less initials: 'Smith A.', 'Service B.', 'Compact A.B.', 'Jones J.-P.', 'Jones A B'
         _, init = _split_trailing_initial(seg)
         if init:
             last_tok = seg.split()[-1]
-            if last_tok not in _NON_INITIAL_ABBRS:
+            if last_tok not in _NON_INITIAL_ABBRS and not _COUNTRY_ABBR_RE.fullmatch(last_tok):
                 return True
     return False
 
@@ -1087,8 +1144,8 @@ def _extract_given_initials(text: str) -> str:
     first_after = re.split(r"\s*(?:,|&|\band\b)\s*", text, maxsplit=1, flags=re.IGNORECASE)[0]
     stop_suffixes = {"and", "et", "al", "jr", "sr", "ii", "iii", "iv", "inc", "ltd", "llc", "corp", "ed", "eds"}
     inits: list[str] = []
-    for tok in re.split(r"[\s.]+", first_after):
-        clean_tok = re.sub(r"[^A-Za-z-]", "", tok)
+    for tok in re.split(r"[\s.\-–]+", first_after):
+        clean_tok = re.sub(r"[^A-Za-z]", "", tok)
         if not clean_tok:
             continue
         if clean_tok.lower() in stop_suffixes:
@@ -1174,7 +1231,7 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
             seg = raw_seg.strip()
             if not seg or seg.lower() in _ref_suffixes:
                 continue
-            if re.fullmatch(r"(?:[A-Z]\.(?:\s*[A-Z]\.?)*|[A-Z](?:\s+[A-Z]\.?)*)", seg):
+            if not _COUNTRY_ABBR_RE.fullmatch(seg) and _INITIAL_SEG_UPPER_RE.fullmatch(seg):
                 if parsed_people and not parsed_people[-1][1]:
                     parsed_people[-1] = (parsed_people[-1][0], "".join(re.findall(r"[A-Za-z]", seg)).lower())
                 continue
@@ -1292,8 +1349,8 @@ def _parse_cite_coauthor_chunk(chunk: str, known_ref_authors: frozenset[str]) ->
         init_toks: list[str] = []
         while (
             len(parts_s) >= 2
-            and not re.fullmatch(r"(?:U\.S\.|U\.K\.|U\.N\.|U\.A\.E\.)", parts_s[0], re.IGNORECASE)
-            and re.fullmatch(r"(?:[A-Za-z]\.)+[A-Za-z]?|[A-Za-z]", parts_s[0])
+            and not _COUNTRY_ABBR_RE.fullmatch(parts_s[0])
+            and _INITIAL_TOKEN_CITE_RE.fullmatch(parts_s[0])
         ):
             init_toks.extend(re.findall(r"[A-Za-z]", parts_s.pop(0)))
         if init_toks:
@@ -1354,13 +1411,13 @@ def _extract_cite_lead_and_coauthor(
         _ignore_comma_tail = {"jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "inc", "inc.", "ltd", "ltd.", "llc", "corp", "co", "phd", "md"}
         if len(comma_segs) >= 2 and comma_segs[1].lower() not in _ignore_comma_tail:
             cleaned = comma_segs[0]
-            if not lead_initial and re.fullmatch(r"(?:[A-Za-z]\.(?:\s*[A-Za-z]\.)*|[A-Za-z](?:\s+[A-Za-z])*)", comma_segs[1]):
+            if not lead_initial and not _COUNTRY_ABBR_RE.fullmatch(comma_segs[1]) and _INITIAL_SEG_CITE_RE.fullmatch(comma_segs[1]):
                 lead_initial = "".join(re.findall(r"[A-Za-z]", comma_segs[1])).lower()
             mid_coauthors: list[tuple[str, str]] = []
             for seg_item in comma_segs[1:]:
                 if seg_item.lower() in _ignore_comma_tail:
                     continue
-                if re.fullmatch(r"(?:[A-Za-z]\.(?:\s*[A-Za-z]\.)*|[A-Za-z](?:\s+[A-Za-z])*)", seg_item):
+                if not _COUNTRY_ABBR_RE.fullmatch(seg_item) and _INITIAL_SEG_CITE_RE.fullmatch(seg_item):
                     if mid_coauthors and not mid_coauthors[-1][1]:
                         mid_coauthors[-1] = (mid_coauthors[-1][0], "".join(re.findall(r"[A-Za-z]", seg_item)).lower())
                     continue
@@ -1388,8 +1445,8 @@ def _extract_cite_lead_and_coauthor(
     if not is_known_or_org:
         while (
             len(parts) >= 2
-            and not re.fullmatch(r"(?:U\.S\.|U\.K\.|U\.N\.|U\.A\.E\.)", parts[0], re.IGNORECASE)
-            and re.fullmatch(r"(?:[A-Za-z]\.)+[A-Za-z]?|[A-Za-z]", parts[0])
+            and not _COUNTRY_ABBR_RE.fullmatch(parts[0])
+            and _INITIAL_TOKEN_CITE_RE.fullmatch(parts[0])
         ):
             lead_inits.extend(re.findall(r"[A-Za-z]", parts.pop(0)))
     if not lead_initial and lead_inits:
@@ -1653,13 +1710,19 @@ def _initials_compatible(cite_init: str, ref_init: str) -> bool:
     )
 
 
+def _ref_non_lead_list(ref: dict[str, Any]) -> list[tuple[str, str]]:
+    """Return ordered non-lead (surname, initials) entries for a parsed author-year reference."""
+    entries = list(ref.get("non_lead_details") or [])
+    if not entries and ref.get("non_lead_authors"):
+        entries = [(str(name), "") for name in ref["non_lead_authors"]]
+    elif not entries and ref.get("coauthor"):
+        entries = [(str(ref["coauthor"]), "")]
+    return entries
+
+
 def _coauthors_match_ref(coauthors: tuple[tuple[str, str], ...], ref: dict[str, Any]) -> bool:
     """Require every explicitly named coauthor (and any initials) to match a distinct non-lead author in ref."""
-    remaining = list(ref.get("non_lead_details") or [])
-    if not remaining and ref.get("non_lead_authors"):
-        remaining = [(str(name), "") for name in ref["non_lead_authors"]]
-    elif not remaining and ref.get("coauthor"):
-        remaining = [(str(ref["coauthor"]), "")]
+    remaining = _ref_non_lead_list(ref)
     for ca_name, ca_init in coauthors:
         matched_idx = -1
         for r_idx, (ref_name, ref_init) in enumerate(remaining):
@@ -1671,6 +1734,17 @@ def _coauthors_match_ref(coauthors: tuple[tuple[str, str], ...], ref: dict[str, 
         else:
             return False
     return True
+
+
+def _coauthors_match_ref_ordered(coauthors: tuple[tuple[str, str], ...], ref: dict[str, Any]) -> bool:
+    """Return True when cited coauthors match the reference's non-lead author sequence in order."""
+    ref_list = _ref_non_lead_list(ref)
+    if len(coauthors) > len(ref_list):
+        return False
+    return all(
+        ref_name == ca_name and _initials_compatible(ca_init, ref_init)
+        for (ca_name, ca_init), (ref_name, ref_init) in zip(coauthors, ref_list)
+    )
 
 
 def _match_reference_indices(
@@ -1727,6 +1801,18 @@ def _match_reference_indices(
                     exact_two = [i for i in filtered if not refs[i]["multi_author"] and refs[i]["coauthor"] == coauthors[0][0]]
                     if exact_two:
                         filtered = exact_two
+                if len(filtered) > 1:
+                    ordered_exact = [
+                        i for i in filtered
+                        if _coauthors_match_ref_ordered(coauthors, refs[i])
+                        and (is_et_al or len(coauthors) == len(_ref_non_lead_list(refs[i])))
+                    ]
+                    if ordered_exact:
+                        filtered = ordered_exact
+                    else:
+                        ordered_prefix = [i for i in filtered if _coauthors_match_ref_ordered(coauthors, refs[i])]
+                        if ordered_prefix:
+                            filtered = ordered_prefix
                 filtered_sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in filtered}
                 if len(filtered_sigs) > 1:
                     return [], "AMBIGUOUS_AUTHOR_YEAR"
@@ -1757,11 +1843,13 @@ def _match_reference_indices(
 
 
 def _ref_team_sig(ref: dict[str, Any]) -> tuple[str, ...]:
-    """Return canonical author-team signature including lead and coauthor initials so distinct teams stay distinct."""
+    """Return canonical ordered author-team signature including initials so distinct teams/orders stay distinct."""
     init = str(ref.get("lead_initial", ""))
     details = [f"{name}:{ci}" for name, ci in (ref.get("non_lead_details") or [])]
     if details:
-        return (init, *sorted(details))
+        return (init, *details)
+    if ref.get("non_lead_authors"):
+        return (init, *[str(a) for a in ref["non_lead_authors"]])
     if ref["multi_author"]:
         return (init, *sorted(ref["all_authors"]))
     return (init, str(ref["coauthor"]))

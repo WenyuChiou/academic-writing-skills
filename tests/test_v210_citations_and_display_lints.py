@@ -906,3 +906,74 @@ def test_manuscript_check_integrates_citations_and_comp010_by_stage(tmp_path: Pa
         capture_output=True, text=True, check=False,
     )
     assert cli_sub.returncode == 1
+
+
+def test_audit_citations_hyphenated_initials_ordered_coauthors_and_indented_md_code(tmp_path: Path):
+    # 1. Hyphenated initials (J.-P.) in coauthor & lead positions, plus mismatch detection
+    hyphen_ok = tmp_path / "hyphen_ok.md"
+    hyphen_ok.write_text(
+        "# 1. Intro\n\n"
+        "Evidence appears in (Smith & J.-P. Jones, 2020) and (J.-P. Smith, 2020), "
+        "and Smith and J.-P. Jones (2020) agree.\n\n"
+        "## References\n\n"
+        "- Smith, A., & Jones, J.-P. (2020). Study one.\n"
+        "- Smith, J.-P. (2020). Solo study.\n",
+        encoding="utf-8",
+    )
+    rep_hyphen_ok = audit_citations(hyphen_ok)
+    assert rep_hyphen_ok["status"] == "PASS" and rep_hyphen_ok["references_count"] == 2 and not rep_hyphen_ok["findings"], rep_hyphen_ok
+
+    hyphen_bad = tmp_path / "hyphen_bad.md"
+    hyphen_bad.write_text(
+        "# 1. Intro\n\nMismatched initials (Smith & J.-R. Jones, 2020).\n\n"
+        "## References\n\n- Smith, A., & Jones, J.-P. (2020). Study one.\n",
+        encoding="utf-8",
+    )
+    rep_hyphen_bad = audit_citations(hyphen_bad)
+    assert rep_hyphen_bad["status"] == "FINDINGS" and any(f["code"] == "CIT001" for f in rep_hyphen_bad["findings"]), rep_hyphen_bad
+
+    # 2. Preserve coauthor order in team identities & disambiguation (while flagging exact duplicates)
+    ordered_md = tmp_path / "ordered_coauthors.md"
+    ordered_md.write_text(
+        "# 1. Results\n\n"
+        "Compare teams (Smith, Jones and Brown, 2020; Smith, Brown and Jones, 2020).\n\n"
+        "## References\n\n"
+        "- Smith, A., Jones, B., & Brown, C. (2020). One.\n"
+        "- Smith, A., Brown, C., & Jones, B. (2020). Two.\n",
+        encoding="utf-8",
+    )
+    rep_ordered = audit_citations(ordered_md)
+    assert rep_ordered["status"] == "PASS" and rep_ordered["references_count"] == 2 and not rep_ordered["findings"], rep_ordered
+
+    dup_team_md = tmp_path / "dup_team.md"
+    dup_team_md.write_text(
+        "# 1. Results\n\n(Smith et al., 2020).\n\n"
+        "## References\n\n"
+        "- Smith, A., Jones, B., & Brown, C. (2020). One.\n"
+        "- Smith, A., Jones, B., & Brown, C. (2020). Duplicate order.\n",
+        encoding="utf-8",
+    )
+    rep_dup_team = audit_citations(dup_team_md)
+    assert rep_dup_team["status"] == "FINDINGS" and any(f["code"] == "CIT003" for f in rep_dup_team["findings"]), rep_dup_team
+
+    # 3. Indented CommonMark code blocks ignored while list continuations & hanging-indented References stay intact
+    indented_md = tmp_path / "indented_code.md"
+    indented_md.write_text(
+        "# 1. Methods\n\n"
+        "Validated claim (Smith, 2020).\n\n"
+        "    print(\"(Ghost, 2021)\")\n\n"
+        "    print(\"(Ghost2, 2022)\")\n\n"
+        "- Bullet item\n"
+        "    citing Jones (2021).\n"
+        "- Loose item\n\n"
+        "    citing Brown (2022).\n\n"
+        "## References\n\n"
+        "Smith, A. (2020). Real paper.\n"
+        "    Journal of Testing, 1(1), 1-10.\n\n"
+        "Jones, B. (2021). Second paper.\n\n"
+        "Brown, C. (2022). Third paper.\n",
+        encoding="utf-8",
+    )
+    rep_indented = audit_citations(indented_md)
+    assert rep_indented["status"] == "PASS" and rep_indented["references_count"] == 3 and not rep_indented["findings"], rep_indented
+
