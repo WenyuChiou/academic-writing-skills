@@ -1347,10 +1347,10 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 continue
 
         if is_md and content_indent <= content_base_col + 3 and re.match(
-            r"^<(script|style)(?=[\s>/]|$)", content_stripped, re.IGNORECASE
+            r"^<(script|style|pre)(?=[\s>/]|$)", content_stripped, re.IGNORECASE
         ):
             line = _HTML_CODE_TAG_RE.sub(" ", line)
-            m_rem = re.search(r"<(script|style)(?=[\s>/]|$)", line, re.IGNORECASE)
+            m_rem = re.search(r"<(script|style|pre)(?=[\s>/]|$)", line, re.IGNORECASE)
             if m_rem:
                 in_raw_html_tag = m_rem.group(1).lower()
                 html_bq = bq_depth
@@ -1378,24 +1378,39 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
             cleaned_line = line
 
         c_strip = cleaned_line.strip()
+        c_after_container = (
+            (_strip_bq_markers(cleaned_line.expandtabs(4))[1] if is_md else cleaned_line)[content_base_col:].strip()
+        )
         is_setext_underline = is_md and idx == setext_underline_idx
         is_atx_here = (
             is_md
-            and indent <= base_col + 3
-            and bool(re.match(r"^#{1,6}(?:\s|$)", stripped))
-            and not stripped.startswith("\\#")
+            and content_indent <= content_base_col + 3
+            and bool(re.match(r"^#{1,6}(?:\s|$)", content_stripped))
+            and not content_stripped.startswith("\\#")
         )
+        if not is_thematic_break and is_md and content_indent <= content_base_col + 3:
+            is_thematic_break = bool(
+                re.fullmatch(r"(?:-(?:[ \t]*-){2,}|\*(?:[ \t]*\*){2,}|_(?:[ \t]*_){2,})", content_stripped.rstrip())
+            )
+        next_is_setext_ul = False
+        if is_md and idx + 1 < len(lines):
+            next_exp = lines[idx + 1].expandtabs(4)
+            next_bq, next_rest = _strip_bq_markers(next_exp)
+            next_indent = len(next_rest) - len(next_rest.lstrip(" "))
+            if (
+                next_bq == bq_depth
+                and content_base_col <= next_indent <= content_base_col + 3
+                and bool(re.fullmatch(r"(?:={2,}|-{2,})", next_rest.strip()))
+            ):
+                next_is_setext_ul = True
         is_setext_here = (
             is_md
-            and bq_depth == 0
-            and not list_cols
-            and bool(c_strip)
+            and bool(c_after_container)
             and not is_setext_underline
             and not is_atx_here
             and not is_thematic_break
-            and idx + 1 < len(lines)
-            and bool(re.fullmatch(r"[ ]{0,3}(?:={2,}|-{2,})[ \t]*", lines[idx + 1].expandtabs(4)))
-            and not re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\||#{1,6}(?:\s|$))", c_strip)
+            and next_is_setext_ul
+            and not re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\||#{1,6}(?:\s|$))", content_stripped)
         )
         if is_setext_here:
             setext_underline_idx = idx + 1

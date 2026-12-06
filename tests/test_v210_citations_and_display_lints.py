@@ -2105,3 +2105,61 @@ def test_audit_citations_markdown_standalone_dashes_and_equals_not_breaks(tmp_pa
     rep = audit_citations(md_path, check_doi=False)
     assert rep["status"] == "PASS" and rep["references_count"] == 2 and not rep["findings"], rep
     assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_setext_heading_inside_list_and_blockquote(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_setext_in_container.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "- Example\n"
+        "  ===\n"
+        "      (Ghost1, 2021)\n\n"
+        "> Example\n"
+        "> ===\n"
+        ">     (Ghost2, 2022)\n\n"
+        "- Intro\n\n"
+        "  --\n"
+        "      Smith (2020) agrees.\n\n"
+        "- Lazy\n"
+        "===\n"
+        "    Jones (2021) concurs.\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). First study.\n"
+        "- Jones, B. (2021). Second study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=False)
+    assert rep["status"] == "PASS" and rep["references_count"] == 2 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_pre_block_with_fence_opener_preserves_references(tmp_path: Path) -> None:
+    md_fail = tmp_path / "md_pre_fence_fail.md"
+    md_fail.write_text(
+        "Smith (2020) agrees with (Ghost, 2021).\n\n"
+        "<pre>\n"
+        "~~~python\n"
+        "</pre>\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep_fail = audit_citations(md_fail, check_doi=False)
+    assert rep_fail["status"] == "FINDINGS" and rep_fail["references_count"] == 1, rep_fail
+    assert any(f.get("code") == "CIT001" and "ghost" in str(f).lower() for f in rep_fail["findings"]), rep_fail
+    assert run_manuscript_check(md_fail, stage="submission")["status"] == "FINDINGS"
+
+    md_pass = tmp_path / "md_pre_fence_pass.md"
+    md_pass.write_text(
+        "Smith (2020) reports clean results.\n\n"
+        "<pre>\n"
+        "~~~python\n"
+        "(Phantom, 2022)\n"
+        "</pre>\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep_pass = audit_citations(md_pass, check_doi=False)
+    assert rep_pass["status"] == "PASS" and rep_pass["references_count"] == 1 and not rep_pass["findings"], rep_pass
+    assert run_manuscript_check(md_pass, stage="submission")["status"] == "PASS"
