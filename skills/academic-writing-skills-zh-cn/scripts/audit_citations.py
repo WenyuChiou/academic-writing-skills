@@ -392,9 +392,27 @@ def extract_document_paragraph_entries(path: Path) -> list[tuple[str, str | None
                 if text:
                     blocks.append(text)
 
-        for raw_line in raw.splitlines():
-            line = raw_line.strip()
+        raw_lines = raw.splitlines()
+        idx = 0
+        while idx < len(raw_lines):
+            line = raw_lines[idx].strip()
+            idx += 1
             if not line:
+                flush()
+                continue
+            if (
+                not current
+                and idx < len(raw_lines)
+                and re.fullmatch(r"(?:={2,}|-{2,})", raw_lines[idx].strip())
+                and not re.match(r"^(?:[-*•]\s+|\[\d+\]\s+|\||#{1,6}\s)", line)
+            ):
+                idx += 1
+                is_ref_head = bool(REF_HEADING_RE.match(line))
+                flush()
+                blocks.append(line)
+                in_refs = is_ref_head
+                continue
+            if suffix in {".md", ".markdown"} and re.fullmatch(r"(?:={3,}|(?:[-*_]\s*){3,})", line):
                 flush()
                 continue
             is_ref_head = bool(REF_HEADING_RE.match(line))
@@ -634,6 +652,36 @@ def _expand_numeric_spec(spec: str, *, allow_years: bool, max_ref: int = 0) -> l
     return nums
 
 
+def _merge_split_reference_continuations(ref_lines: list[str], *, numeric: bool) -> list[str]:
+    """Merge split DOI/URL or wrapped bibliographic continuation paragraphs onto their preceding reference entry."""
+    merged: list[str] = []
+    for raw in ref_lines:
+        st = raw.strip()
+        if not st:
+            continue
+        is_cont_cue = bool(
+            re.match(
+                r"^(?:https?://|www\.|doi\s*:|urn:|isbn\b|issn\b|arxiv\s*:|pmid\b|pmcid\b|"
+                r"available\s+(?:at|from)\b|retrieved\s+(?:from|on)\b|accessed\b)",
+                st,
+                re.IGNORECASE,
+            )
+            or re.match(r"^(?:[a-z]|pp?\.\s*\d|vol\.\s*\d|no\.\s*\d|\d+\s*(?:\(\d+\))?\s*[,:]\s*\d|in:\s)", st)
+            or re.search(r"(?:https?://|doi\.org/|10\.\d{4,9}/|\bpp?\.\s*\d+|\b\d+\s*\(\d+\)\s*[,:]\s*\d+)", st, re.IGNORECASE)
+        )
+        starts_new_entry = bool(
+            NUMERIC_REF_PREFIX_RE.match(st)
+            or re.search(r"\((?:in\s+press|forthcoming|submitted|under\s+review|to\s+appear|n\.d\.)\)", st, re.IGNORECASE)
+            or re.match(r"^[A-Z\u00C0-\u024F][^,()]{0,40},\s*[A-Z]\.", st)
+            or (not numeric and (YEAR_PAREN_RE.search(st) or YEAR_PUB_FALLBACK_RE.search(st)))
+        )
+        if merged and is_cont_cue and not starts_new_entry:
+            merged[-1] = f"{merged[-1]} {st}"
+        else:
+            merged.append(st)
+    return merged
+
+
 def audit_numeric_citations(
     body_paragraphs: list[str],
     ref_lines: list[str],
@@ -642,6 +690,7 @@ def audit_numeric_citations(
     check_doi: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Reconcile bracketed numeric citations ([1], [2-4]) against numbered References entries."""
+    ref_lines = _merge_split_reference_continuations(ref_lines, numeric=True)
     findings: list[dict[str, Any]] = []
     refs_by_num: dict[int, str] = {}
     duplicate_nums: list[int] = []
@@ -763,7 +812,7 @@ def _split_trailing_initial(chunk: str) -> tuple[str, str]:
             break
         popped.insert(0, tokens.pop())
     if popped:
-        return " ".join(tokens), popped[0][0].lower()
+        return " ".join(tokens), "".join(re.findall(r"[A-Za-z]", "".join(popped))).lower()
     return chunk.strip(), ""
 
 
@@ -861,9 +910,21 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         first_seg, after_comma = (s.strip() for s in author_clean.split(",", 1))
         lead_raw, lead_initial = _split_trailing_initial(first_seg)
         if not lead_initial:
-            m_init = re.match(r"^([A-Za-z])(?:[A-Za-z]*\.?)\b", after_comma)
-            if m_init and after_comma.split()[0].strip(".,").lower() not in {"and", "et", "jr", "sr", "ii", "iii", "iv", "inc", "ltd", "llc", "corp"}:
-                lead_initial = m_init.group(1).lower()
+            first_after = re.split(r"\s*(?:,|&|\band\b)\s*", after_comma, maxsplit=1, flags=re.IGNORECASE)[0]
+            stop_suffixes = {"and", "et", "al", "jr", "sr", "ii", "iii", "iv", "inc", "ltd", "llc", "corp", "ed", "eds"}
+            inits: list[str] = []
+            for tok in re.split(r"[\s.]+", first_after):
+                clean_tok = re.sub(r"[^A-Za-z-]", "", tok)
+                if not clean_tok:
+                    continue
+                if clean_tok.lower() in stop_suffixes:
+                    break
+                if clean_tok.isupper() and clean_tok.isalpha() and len(clean_tok) <= 3:
+                    inits.append(clean_tok.lower())
+                else:
+                    inits.append(clean_tok[0].lower())
+            if inits:
+                lead_initial = "".join(inits)
     elif "、" in author_clean:
         lead_raw = author_clean.split("、", 1)[0].strip()
     else:
@@ -1030,7 +1091,7 @@ def _extract_cite_lead_and_coauthor(
         if len(comma_segs) >= 2 and comma_segs[1].lower() not in _ignore_comma_tail:
             cleaned = comma_segs[0]
             if not lead_initial and re.fullmatch(r"(?:[A-Za-z]\.(?:\s*[A-Za-z]\.)*|[A-Za-z](?:\s+[A-Za-z])*)", comma_segs[1]):
-                lead_initial = comma_segs[1][0].lower()
+                lead_initial = "".join(re.findall(r"[A-Za-z]", comma_segs[1])).lower()
             mid_coauthors: list[str] = []
             for seg_item in comma_segs[1:]:
                 if (
@@ -1060,10 +1121,16 @@ def _extract_cite_lead_and_coauthor(
                 coauthors_list = mid_cjk + coauthors_list
 
     parts = cleaned.split()
-    while len(parts) >= 2 and (re.fullmatch(r"[A-Za-z]\.", parts[0]) or len(parts[0]) == 1):
-        tok0 = parts.pop(0).strip(".")
-        if not lead_initial and tok0:
-            lead_initial = tok0[0].lower()
+    lead_inits: list[str] = []
+    if not is_known_or_org:
+        while (
+            len(parts) >= 2
+            and not re.fullmatch(r"(?:U\.S\.|U\.K\.|U\.N\.|U\.A\.E\.)", parts[0], re.IGNORECASE)
+            and re.fullmatch(r"(?:[A-Za-z]\.)+[A-Za-z]?|[A-Za-z]", parts[0])
+        ):
+            lead_inits.extend(re.findall(r"[A-Za-z]", parts.pop(0)))
+    if not lead_initial and lead_inits:
+        lead_initial = "".join(lead_inits).lower()
     raw_lead = _norm_author(" ".join(parts))
     stripped_parts = list(parts[:-1]) + [_strip_possessive(parts[-1])] if parts else []
     stripped_lead = _norm_author(" ".join(stripped_parts)) if stripped_parts else ""
@@ -1300,6 +1367,17 @@ def _extract_in_text_author_year(
     return extracted
 
 
+def _initials_compatible(cite_init: str, ref_init: str) -> bool:
+    """Compare full author-initial sequences while letting single-letter cites match multi-initial refs unless distinct."""
+    return (
+        not cite_init
+        or not ref_init
+        or cite_init == ref_init
+        or (len(cite_init) == 1 and ref_init.startswith(cite_init))
+        or (len(ref_init) == 1 and cite_init.startswith(ref_init))
+    )
+
+
 def _match_reference_indices(
     aliases: list[str],
     coauthors: tuple[str, ...],
@@ -1340,7 +1418,7 @@ def _match_reference_indices(
         if lead_initial:
             exact_matches = [
                 i for i in exact_matches
-                if not refs[i].get("lead_initial") or refs[i].get("lead_initial", "") == lead_initial
+                if _initials_compatible(lead_initial, refs[i].get("lead_initial", ""))
             ]
             if not exact_matches:
                 return [], "INITIAL_MISMATCH"
@@ -1399,6 +1477,7 @@ def audit_author_year_citations(
     check_doi: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Reconcile APA/Harvard/CJK author-year citations against References entries."""
+    ref_lines = _merge_split_reference_continuations(ref_lines, numeric=False)
     findings: list[dict[str, Any]] = []
     refs: list[dict[str, Any]] = []
     unparsed = 0
@@ -1592,7 +1671,11 @@ def audit_citations(
             "verification_scope": "No standalone References/Bibliography heading found; bidirectional citation check skipped.",
         }
 
-    resolved_style = detect_citation_style(ref_lines, style=style)
+    style_ref_lines = _merge_split_reference_continuations(
+        ref_lines,
+        numeric=any(NUMERIC_REF_PREFIX_RE.match(ln) for ln in ref_lines),
+    )
+    resolved_style = detect_citation_style(style_ref_lines, style=style)
     if resolved_style == "numeric":
         findings, counts = audit_numeric_citations(
             body_paragraphs, ref_lines, str(ms_path), check_doi=check_doi

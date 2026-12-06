@@ -324,6 +324,41 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     assert partial_rep["status"] == "FINDINGS" and partial_rep["unparsed_references_count"] == 1, partial_rep
     assert any(f["code"] == "CIT003" and f["key"] == "references" for f in partial_rep["findings"]), partial_rep
 
+    # Setext heading underlines (--- / ===) under References must be consumed without CIT003
+    setext_md = tmp_path / "setext_refs.md"
+    setext_md.write_text(
+        "Intro\n=====\n\nEvidence follows Smith (2020).\n\n"
+        "References\n----------\n\n"
+        "- Smith, A. (2020). One.\n",
+        encoding="utf-8",
+    )
+    setext_rep = audit_citations(setext_md)
+    assert setext_rep["status"] == "PASS" and setext_rep["references_count"] == 1, setext_rep
+
+    # Multi-initial disambiguation keeps J. T. Smith distinct from J. R. Smith
+    multi_init_ok = tmp_path / "multi_init_ok.md"
+    multi_init_ok.write_text(
+        "# 1. Intro\n\nDistinct authors agree (J. T. Smith, 2020; J. R. Smith, 2020).\n\n"
+        "# References\n\n"
+        "- Smith, J. R. (2020). First.\n"
+        "- Smith, J. T. (2020). Second.\n",
+        encoding="utf-8",
+    )
+    multi_ok_rep = audit_citations(multi_init_ok)
+    assert multi_ok_rep["status"] == "PASS" and multi_ok_rep["references_count"] == 2, multi_ok_rep
+
+    multi_init_bad = tmp_path / "multi_init_bad.md"
+    multi_init_bad.write_text(
+        "# 1. Intro\n\nCited (J. T. Smith, 2020).\n\n"
+        "# References\n\n"
+        "- Smith, J. R. (2020). A different author.\n",
+        encoding="utf-8",
+    )
+    multi_bad_rep = audit_citations(multi_init_bad)
+    assert multi_bad_rep["status"] == "FINDINGS"
+    assert any(f["code"] == "CIT001" for f in multi_bad_rep["findings"]), multi_bad_rep
+    assert any(f["code"] == "CIT002" for f in multi_bad_rep["findings"]), multi_bad_rep
+
     # 'et al.' citation must NOT match a solo reference even when only one reference shares author/year
     et_al_solo_md = tmp_path / "et_al_solo_mismatch.md"
     et_al_solo_md.write_text(
@@ -473,6 +508,27 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
         zf.writestr("word/numbering.xml", numbering_xml)
     body_list_rep = audit_citations(body_list_docx)
     assert body_list_rep["status"] == "PASS_WITH_DIAGNOSTICS" and body_list_rep["citations_extracted"] == 0 and body_list_rep["diagnostic_count"] == 1, body_list_rep
+
+    # Split Word reference continuation paragraphs (e.g. DOI on next paragraph) merge cleanly for both styles
+    split_ay_docx = _make_docx(
+        tmp_path / "split_ref_ay.docx",
+        '<w:p><w:r><w:t>Body text cites Smith (2020).</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Smith, A. (2020). Study.</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>https://doi.org/10.1000/split</w:t></w:r></w:p>',
+    )
+    split_ay_rep = audit_citations(split_ay_docx, check_doi=True)
+    assert split_ay_rep["status"] == "PASS" and split_ay_rep["references_count"] == 1 and split_ay_rep["unparsed_references_count"] == 0, split_ay_rep
+
+    split_num_docx = _make_docx(
+        tmp_path / "split_ref_num.docx",
+        '<w:p><w:r><w:t>Body text cites [1].</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>[1] Alpha A. Study.</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>https://doi.org/10.1000/numsplit</w:t></w:r></w:p>',
+    )
+    split_num_rep = audit_citations(split_num_docx, check_doi=True)
+    assert split_num_rep["status"] == "PASS" and split_num_rep["references_count"] == 1 and split_num_rep["unparsed_references_count"] == 0, split_num_rep
     assert any(f["code"] == "CIT002" and f["key"] == "[1]" for f in body_list_rep["findings"]), body_list_rep
 
 
