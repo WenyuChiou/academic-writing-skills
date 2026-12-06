@@ -223,16 +223,20 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     # and unparenthesized Harvard pub years beat parenthesized title years ('(2019)')
     init_ok_md = tmp_path / "init_ok.md"
     init_ok_md.write_text(
-        "# 1. Intro\n\nEvidence follows (A. Smith, 2020; B. Smith, 2020; A. Jones, 2021) and Taylor (2020).\n\n"
+        "# 1. Intro\n\nEvidence follows (A. Smith, 2020; B. Smith, 2020; A. Jones, 2021; "
+        "Horizon 2020 Consortium, 2024; Brown, Jones and White, 2020), Brown et al. (2020), "
+        "Jones (2021), and Taylor (2020).\n\n"
         "# References\n\n"
-        "- Jones A. (2021). Comma-less initial ref.\n"
+        "- Brown A., Jones B., & White C. (2020). Comma-less multi-author ref.\n"
+        "- Horizon 2020 Consortium. (2024). Group name containing earlier year.\n"
+        "- Jones A B (2021). Spaced undotted comma-less initials ref.\n"
         "- Smith, A. (2020). First Smith paper.\n"
         "- Smith, B. (2020). Second Smith paper.\n"
         "- Taylor, C. 2020. A review of the earlier survey (2019). Journal.\n",
         encoding="utf-8",
     )
     init_ok_rep = audit_citations(init_ok_md)
-    assert init_ok_rep["status"] == "PASS" and init_ok_rep["references_count"] == 4, init_ok_rep
+    assert init_ok_rep["status"] == "PASS" and init_ok_rep["references_count"] == 6, init_ok_rep
 
     init_bad_md = tmp_path / "init_bad.md"
     init_bad_md.write_text(

@@ -82,6 +82,7 @@ YEAR_PAREN_RE = re.compile(
     re.IGNORECASE,
 )
 YEAR_FALLBACK_RE = re.compile(rf"[.,;\s]\s*({YEAR_DIGITS}[a-z]?)\b")
+YEAR_PUB_FALLBACK_RE = re.compile(rf"(?:^|[.,;\s])\s*({YEAR_DIGITS}[a-z]?)(?=\s*(?:[.;:,]|$))")
 YEAR_TOKEN_RE = re.compile(rf"^({YEAR_DIGITS})([a-z]?)$", re.IGNORECASE)
 DOI_OR_URL_RE = re.compile(r"(?:https?://|doi\.org/|doi\s*:)", re.IGNORECASE)
 
@@ -718,10 +719,13 @@ def _extract_second_author(author_block: str) -> str:
     return _norm_author(cand)
 
 
-def _strip_trailing_initials(chunk: str) -> str:
-    """Drop APA author initials from a comma-less segment if needed."""
-    cleaned = re.sub(r"\s+(?:[A-Z]\.?\s*)+$", "", chunk).strip()
-    return cleaned or chunk.strip()
+def _split_trailing_initial(chunk: str) -> tuple[str, str]:
+    """Split comma-less surname + initials (e.g. 'Smith A.', 'Smith A B', 'Smith AB') into (surname, first_initial)."""
+    raw = chunk.strip()
+    m = re.search(r"\s+((?:[A-Z]\.?\s+)*[A-Z]\.?|[A-Z]{1,2}\.?)$", raw)
+    if m and raw[:m.start()].strip():
+        return raw[:m.start()].strip(), m.group(1).strip()[0].lower()
+    return raw, ""
 
 
 def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
@@ -732,11 +736,14 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
     text = re.sub(r"^(?:[-*•]|\d+[.)])\s+", "", text).strip()
 
     m_paren = YEAR_PAREN_RE.search(text)
-    m_fall = YEAR_FALLBACK_RE.search(text)
-    year_cands = [m for m in (m_paren, m_fall) if m is not None]
-    if not year_cands:
+    m_pub_fall = YEAR_PUB_FALLBACK_RE.search(text)
+    year_cands = [m for m in (m_paren, m_pub_fall) if m is not None]
+    if year_cands:
+        year_match = min(year_cands, key=lambda m: m.start(1))
+    else:
+        year_match = YEAR_FALLBACK_RE.search(text)
+    if not year_match:
         return None
-    year_match = min(year_cands, key=lambda m: m.start(1))
 
     raw_year = year_match.group(1).lower()
     if raw_year == "n.d.":
@@ -758,22 +765,18 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
 
     lead_initial = ""
     if "," in author_clean:
-        lead_raw = author_clean.split(",", 1)[0].strip()
-        after_comma = author_clean.split(",", 1)[1].strip()
-        m_init = re.match(r"^([A-Za-z])(?:[A-Za-z]*\.?)\b", after_comma)
-        if m_init and after_comma.split()[0].strip(".,").lower() not in {"and", "et", "jr", "sr", "ii", "iii", "iv", "inc", "ltd", "llc", "corp"}:
-            lead_initial = m_init.group(1).lower()
+        first_seg, after_comma = (s.strip() for s in author_clean.split(",", 1))
+        lead_raw, lead_initial = _split_trailing_initial(first_seg)
+        if not lead_initial:
+            m_init = re.match(r"^([A-Za-z])(?:[A-Za-z]*\.?)\b", after_comma)
+            if m_init and after_comma.split()[0].strip(".,").lower() not in {"and", "et", "jr", "sr", "ii", "iii", "iv", "inc", "ltd", "llc", "corp"}:
+                lead_initial = m_init.group(1).lower()
     elif "、" in author_clean:
         lead_raw = author_clean.split("、", 1)[0].strip()
     else:
         and_m = re.search(r"\s+(?:&|and)\s+", author_clean, re.IGNORECASE)
         raw_first = (author_clean[:and_m.start()] if and_m else author_clean).strip()
-        m_trail = re.search(r"\s+((?:[A-Z]\.\s*)+|[A-Z]{1,2}\.?)$", raw_first)
-        if m_trail and raw_first[:m_trail.start()].strip():
-            lead_raw = raw_first[:m_trail.start()].strip()
-            lead_initial = m_trail.group(1).strip()[0].lower()
-        else:
-            lead_raw = raw_first
+        lead_raw, lead_initial = _split_trailing_initial(raw_first)
 
     lead_norm = _norm_author(lead_raw)
     if not lead_norm:
@@ -785,13 +788,15 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
     if second_norm:
         all_authors.add(second_norm)
     for seg in re.split(r"(?:,|&|\band\b|、)", author_clean, flags=re.IGNORECASE):
-        tok = _norm_author(seg)
+        seg_base, _ = _split_trailing_initial(seg)
+        tok = _norm_author(seg_base)
         if tok and len(tok) >= 2 and not re.fullmatch(r"[a-z](?:\s+[a-z])*", tok):
             all_authors.add(tok)
 
     has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", author_clean, re.IGNORECASE))
     multi_author = (
         has_et_al
+        or len(all_authors) >= 3
         or len(re.findall(r",\s*[A-Z](?:\.|\b)", author_clean)) >= 3
         or len(re.findall(r"\s+(?:&|and)\s+|、", author_clean, re.IGNORECASE)) >= 2
     )
