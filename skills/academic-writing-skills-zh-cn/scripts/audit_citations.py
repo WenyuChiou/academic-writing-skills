@@ -405,7 +405,40 @@ def _strip_markdown_inline_formatting(text: str) -> str:
     return out
 
 
-def _starts_markdown_ref_entry(line: str, prev_text: str = "") -> bool:
+def _unwrap_markdown_links(line: str, *, preserve_urls_at_end: bool = False) -> str:
+    """Convert Markdown links/images to visible text while optionally keeping DOI/URL destinations in References."""
+    out = re.sub(
+        r"!\[[^\]\n]*\]\((?:\([^()\n]*\)|[^()\s\n])+(?:\s+\"[^\"\n]*\")?\)",
+        "",
+        line,
+    )
+    preserved: list[str] = []
+
+    def _repl_inline(match: re.Match[str]) -> str:
+        label = match.group(1)
+        dest = match.group(2)
+        if preserve_urls_at_end and DOI_OR_URL_RE.search(dest) and not DOI_OR_URL_RE.search(label):
+            if dest not in preserved:
+                preserved.append(dest)
+        return label
+
+    out = re.sub(
+        r"(?<!\!)\[(?!\^)([^\]\n]+)\]\(((?:\([^()\n]*\)|[^()\s\n])+)(?:\s+\"[^\"\n]*\")?\)",
+        _repl_inline,
+        out,
+    )
+    out = re.sub(r"(?<!\!)\[(?!\^)([^\]\n]+)\]\[[^\]\n]*\]", r"\1", out)
+    if preserved:
+        out = f"{out.rstrip()} {' '.join(preserved)}".strip()
+    return out
+
+
+def _starts_markdown_ref_entry(
+    line: str,
+    prev_text: str = "",
+    *,
+    require_entry_cue: bool = False,
+) -> bool:
     """Return True only when a line within References begins a new entry rather than wrapping a title/venue."""
     _particle_pfx = (
         r"(?:(?:al|ap|ben|bin|da|de|del|della|den|der|des|di|dos|du|el|ibn|la|le|ten|ter|van|von|zu|zum|zur)\s+){0,2}"
@@ -454,7 +487,7 @@ def _starts_markdown_ref_entry(line: str, prev_text: str = "") -> bool:
         )
     )
     prev_incomplete = prev_is_year_stub or bool(prev_text and not re.search(r"[.!?。！？\])”\"']$", prev_text))
-    if prev_incomplete and not has_entry_cue:
+    if (require_entry_cue or prev_incomplete) and not has_entry_cue:
         return False
     allowed_conn = {"of", "for", "the", "and", "in", "on", "to", "et"} | SURNAME_PARTICLES
     for tok in prefix_clean.split():
@@ -482,6 +515,11 @@ def _extract_text_paragraph_entries_and_footnotes(
         raw = re.sub(r"<!--.*?-->", "", raw, flags=re.DOTALL)
         raw = _strip_markdown_inline_formatting(raw)
         raw, md_footnotes = _strip_markdown_footnotes(raw)
+        if md_footnotes:
+            md_footnotes = {
+                k: _unwrap_markdown_links(v, preserve_urls_at_end=False).strip()
+                for k, v in md_footnotes.items()
+            }
 
     blocks: list[str] = []
     current: list[str] = []
@@ -497,7 +535,16 @@ def _extract_text_paragraph_entries_and_footnotes(
     raw_lines = raw.splitlines()
     idx = 0
     while idx < len(raw_lines):
-        line = raw_lines[idx].strip()
+        raw_cur = raw_lines[idx]
+        if suffix in {".md", ".markdown"} and re.match(
+            r"^[ ]{0,3}\[(?!\^)([^\]\n]+)\]:[ \t]*(?:https?://|www\.|mailto:|/|#|<https?://)",
+            raw_cur,
+            re.IGNORECASE,
+        ):
+            idx += 1
+            flush()
+            continue
+        line = raw_cur.strip()
         if suffix in {".md", ".markdown"} and re.match(r"^#{1,6}\s+\S", line):
             line = re.sub(r"\s+#+$", "", line).strip()
         idx += 1
@@ -519,6 +566,10 @@ def _extract_text_paragraph_entries_and_footnotes(
         if suffix in {".md", ".markdown"} and re.fullmatch(r"(?:={3,}|(?:[-*_]\s*){3,})", line):
             flush()
             continue
+        if suffix in {".md", ".markdown"}:
+            line = _unwrap_markdown_links(line, preserve_urls_at_end=in_refs)
+            if not line:
+                continue
         is_ref_head = bool(REF_HEADING_RE.match(line))
         is_heading = (
             bool(re.match(r"^#{1,6}\s+\S", line))
@@ -791,7 +842,7 @@ def _merge_split_reference_continuations(ref_lines: list[str], *, numeric: bool)
                 st,
             )
             or re.match(r"^[\u4e00-\u9fff]{2,5}(?:\s*[,，、等]|\s*[（(])", st)
-            or (not numeric and _starts_markdown_ref_entry(st))
+            or (not numeric and _starts_markdown_ref_entry(st, require_entry_cue=True))
         )
         if merged and is_cont_cue and not starts_new_entry:
             merged[-1] = f"{merged[-1]} {st}"
@@ -1310,6 +1361,18 @@ def _parse_parenthetical_segment(
         segment,
         flags=re.IGNORECASE,
     ).strip()
+    segment = re.sub(
+        rf"(\b(?:{YEAR_DIGITS}[a-z]?|n\.d\.))\s*[:：]\s*(?:pp?\.?\s*)?\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*\s*$",
+        r"\1",
+        segment,
+        flags=re.IGNORECASE,
+    ).strip()
+    segment = re.sub(
+        rf"(\b(?:{YEAR_DIGITS}[a-z]?|n\.d\.))\s*[,，]\s*(?!{YEAR_DIGITS}[a-z]?\b)\d+(?:\s*[-–—]\s*\d+)?\s*$",
+        r"\1",
+        segment,
+        flags=re.IGNORECASE,
+    ).strip()
 
     year_seq = rf"(?:{YEAR_DIGITS}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|[a-z]|n\.d\.))*"
     m = re.search(rf"^(?P<author>.+?)(?:,\s*|\s+|，\s*)(?P<years>{year_seq})\s*$", segment, re.IGNORECASE)
@@ -1456,7 +1519,7 @@ def _extract_in_text_author_year(
         rf"(?P<author>(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+(?:{_particle}|and|of|the|for|[{_lat_u}0-9][0-9{_lat_c}]*)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
         rf"[\u4e00-\u9fff]{{2,5}})"
         rf"(?:(?:,\s*(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|、\s*[\u4e00-\u9fff]{{2,5}}){{0,4}}\s*,?\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等))?)"
-        rf"\s*[（(](?P<years>{year_list_pat})(?:[,，]\s*(?i:pp?\.|ch\.|chap\.|sect?\.|fig(?:ure)?\.?|tab(?:le)?\.?|eq\.?)(?:[^()（）]|\([^()]*\)|（[^（）]*）)*)?[)）]"
+        rf"\s*[（(](?P<years>{year_list_pat})(?:[,，]\s*(?i:pp?\.|ch\.|chap\.|sect?\.|fig(?:ure)?\.?|tab(?:le)?\.?|eq\.?)(?:[^()（）]|\([^()]*\)|（[^（）]*）)*|[:：]\s*(?:pp?\.?\s*)?\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*|[,，]\s*(?!{YEAR_DIGITS}[a-z]?\b)\d+(?:\s*[-–—]\s*\d+)?)?[)）]"
     )
 
     def _collect_paren_spans(sub: str, base_offset: int) -> None:

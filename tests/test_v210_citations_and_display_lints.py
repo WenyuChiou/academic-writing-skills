@@ -413,6 +413,21 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     same_pair_rep = audit_citations(same_surname_pair)
     assert same_pair_rep["status"] == "PASS" and same_pair_rep["references_count"] == 1, same_pair_rep
 
+    # Markdown links normalize to visible text, and colon/bare numeric page locators are stripped after years
+    links_and_locators_md = tmp_path / "md_links_and_locators.md"
+    links_and_locators_md.write_text(
+        "# 1. Intro\n\n"
+        "[Smith](https://example.org/paper) (2020), [Smith][s1] (2020: 12), "
+        "(Smith, 2020: 12), and (Smith, 2020, 12) agree; "
+        "see [note](https://example.org/(GhostUrl,2021)).\n\n"
+        "[s1]: https://example.org/(GhostDef,2022)\n\n"
+        "# References\n\n"
+        "- Smith, A. (2020). [One](https://doi.org/10.1000/one).\n",
+        encoding="utf-8",
+    )
+    links_loc_rep = audit_citations(links_and_locators_md, check_doi=True)
+    assert links_loc_rep["status"] == "PASS" and links_loc_rep["references_count"] == 1, links_loc_rep
+
     # Multi-initial disambiguation keeps J. T. Smith distinct from J. R. Smith
     multi_init_ok = tmp_path / "multi_init_ok.md"
     multi_init_ok.write_text(
@@ -597,6 +612,17 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
     )
     split_ay_rep = audit_citations(split_ay_docx, check_doi=True)
     assert split_ay_rep["status"] == "PASS" and split_ay_rep["references_count"] == 1 and split_ay_rep["unparsed_references_count"] == 0, split_ay_rep
+
+    # Author-year Word split reference with journal name + (YEAR) + DOI on continuation paragraph merges cleanly
+    split_ay_journal_docx = _make_docx(
+        tmp_path / "split_ref_ay_journal.docx",
+        '<w:p><w:r><w:t>Body text cites Smith (2020).</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Smith, A. (2020). Study.</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Climatic Change (2019). https://doi.org/10.1000/test</w:t></w:r></w:p>',
+    )
+    split_ay_journal_rep = audit_citations(split_ay_journal_docx, check_doi=True)
+    assert split_ay_journal_rep["status"] == "PASS" and split_ay_journal_rep["references_count"] == 1 and split_ay_journal_rep["unparsed_references_count"] == 0, split_ay_journal_rep
 
     split_num_docx = _make_docx(
         tmp_path / "split_ref_num.docx",
