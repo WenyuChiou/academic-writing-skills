@@ -780,8 +780,40 @@ def _unescape_markdown_text(text: str) -> str:
     return _MD_ESCAPE_OR_ENTITY_RE.sub(_repl, text).replace("\u00a0", " ").strip()
 
 
-def _strip_markdown_code_spans(text: str, *, strip_html_comments: bool = False) -> str:
-    """Strip CommonMark inline code spans (and optionally HTML comments) without crossing span boundaries."""
+def _strip_bq_markers(exp: str, max_depth: int | None = None) -> tuple[int, str]:
+    """Strip leading CommonMark '>' blockquote prefixes (optionally capped) and return (depth, rest)."""
+    depth = 0
+    rest = exp
+    while max_depth is None or depth < max_depth:
+        m = re.match(r"^[ ]{0,3}>[ ]?", rest)
+        if not m:
+            break
+        depth += 1
+        rest = rest[m.end():]
+    return depth, rest
+
+
+def _is_md_block_boundary_line(rest: str) -> bool:
+    """Return True when rest (after '>' blockquote prefixes) is blank or begins a Markdown block."""
+    if not rest.strip():
+        return True
+    return bool(
+        re.match(
+            r"^(?:"
+            r"[ ]{0,3}#{1,6}(?:\s|$)"
+            r"|[ ]{0,3}(?:={2,}|-{2,}|(?:[-*_][ \t]*){3,})[ \t]*$"
+            r"|[ ]{0,3}(?:`{3,}|~{3,})"
+            r"|[ ]*(?:[-*•+]\s+|\d{1,9}[.)]\s+)"
+            r"|[ ]{0,3}\[\^[^\]]+\]:"
+            r"|[ ]*\|"
+            r")",
+            rest,
+        )
+    )
+
+
+def _strip_markdown_code_spans(text: str, *, strip_html_comments: bool = False, is_md: bool = True) -> str:
+    """Strip CommonMark inline code spans (and optionally HTML comments) without crossing block boundaries."""
     out: list[str] = []
     n_len = len(text)
     i = 0
@@ -824,8 +856,29 @@ def _strip_markdown_code_spans(text: str, *, strip_html_comments: bool = False) 
         while run_end < n_len and text[run_end] == "`":
             run_end += 1
         tick_len = run_end - tick
-        blank_m = _BLANK_LINE_RE.search(text, run_end)
-        para_end = blank_m.start() if blank_m else n_len
+        nl = text.find("\n", run_end)
+        if nl == -1:
+            para_end = n_len
+        else:
+            line_start = text.rfind("\n", 0, tick) + 1
+            start_bq = _strip_bq_markers(text[line_start:nl].expandtabs(4))[0] if is_md else 0
+            para_end = n_len
+            pos = nl + 1
+            while pos < n_len:
+                nxt_nl = text.find("\n", pos)
+                line_end = n_len if nxt_nl == -1 else nxt_nl
+                cur_line = text[pos:line_end]
+                if is_md:
+                    bq_k, rest_k = _strip_bq_markers(cur_line.expandtabs(4))
+                    if bq_k != start_bq or _is_md_block_boundary_line(rest_k):
+                        para_end = pos - 1
+                        break
+                elif not cur_line.strip():
+                    para_end = pos - 1
+                    break
+                if nxt_nl == -1:
+                    break
+                pos = nxt_nl + 1
         j = run_end
         close_end = -1
         while j < para_end:
@@ -857,11 +910,15 @@ def _find_matching_tick_in_paragraph(
     *,
     is_md: bool = True,
 ) -> tuple[int, int] | None:
-    """Find closing backtick run of exact tick_len on a later line within the same paragraph."""
+    """Find closing backtick run of exact tick_len on a later line before a block boundary."""
+    start_bq = _strip_bq_markers(lines[start_idx].expandtabs(4))[0] if is_md else 0
     for k in range(start_idx + 1, len(lines)):
         raw_k = lines[k]
-        rest_k = _strip_bq_markers(raw_k.expandtabs(4))[1] if is_md else raw_k
-        if not rest_k.strip():
+        if is_md:
+            bq_k, rest_k = _strip_bq_markers(raw_k.expandtabs(4))
+            if bq_k != start_bq or _is_md_block_boundary_line(rest_k):
+                return None
+        elif not raw_k.strip():
             return None
         j = 0
         n_k = len(raw_k)
@@ -953,25 +1010,16 @@ def _strip_inline_html_comments_on_line(
     return "".join(out), False, None
 
 
-def _strip_bq_markers(exp: str, max_depth: int | None = None) -> tuple[int, str]:
-    """Strip leading CommonMark '>' blockquote prefixes (optionally capped) and return (depth, rest)."""
-    depth = 0
-    rest = exp
-    while max_depth is None or depth < max_depth:
-        m = re.match(r"^[ ]{0,3}>[ ]?", rest)
-        if not m:
-            break
-        depth += 1
-        rest = rest[m.end():]
-    return depth, rest
-
-
 def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
     """Strip HTML comments, script/style blocks, indented code, and container/top-level fences cleanly."""
     lines = raw.splitlines()
     out: list[str] = []
     in_html_comment = False
+    comment_bq = 0
+    comment_min_col = 0
     in_raw_html_tag = ""
+    html_bq = 0
+    html_min_col = 0
     code_span_end: tuple[int, int] | None = None
     in_fence = False
     fence_bq = 0
@@ -1031,50 +1079,80 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 is_md=is_md,
             )
             in_html_comment = opened
+            if opened:
+                bq_tmp, _ = _strip_bq_markers(line.expandtabs(4)) if is_md else (0, line)
+                comment_bq = bq_tmp
+                comment_min_col = 0
             out.append(cleaned_line)
             prev_blank = not bool(cleaned_line.strip())
             continue
 
-        if in_html_comment:
-            end_c = line.find("-->")
-            if end_c == -1:
-                out.append("")
-                continue
-            in_html_comment = False
-            after = line[end_c + 3:]
-            if not after.strip():
-                out.append("")
-                prev_blank = True
-                continue
-            cleaned_after, opened, code_span_end = _strip_inline_html_comments_on_line(
-                after, lines=lines, line_idx=idx, is_md=is_md
-            )
-            in_html_comment = opened
-            out.append(cleaned_after)
-            prev_blank = not bool(cleaned_after.strip())
-            continue
-
-        if in_raw_html_tag:
-            m_end = re.search(rf"</{in_raw_html_tag}\s*>", line, re.IGNORECASE)
-            if not m_end:
-                out.append("")
-                continue
-            in_raw_html_tag = ""
-            after = line[m_end.end():]
-            if not after.strip():
-                out.append("")
-                prev_blank = True
-                continue
-            cleaned_after, opened, code_span_end = _strip_inline_html_comments_on_line(
-                after, lines=lines, line_idx=idx, is_md=is_md
-            )
-            in_html_comment = opened
-            out.append(cleaned_after)
-            prev_blank = not bool(cleaned_after.strip())
-            continue
-
         exp = line.expandtabs(4)
         bq_depth, rest = _strip_bq_markers(exp) if is_md else (0, exp)
+        rest_indent = len(rest) - len(rest.lstrip(" "))
+
+        if in_html_comment:
+            if (comment_bq > 0 and bq_depth < comment_bq) or (
+                rest.strip() and comment_min_col > 0 and rest_indent < comment_min_col
+            ):
+                in_html_comment = False
+                comment_bq = 0
+                comment_min_col = 0
+            else:
+                end_c = rest.find("-->")
+                if end_c == -1:
+                    out.append("")
+                    continue
+                in_html_comment = False
+                comment_bq = 0
+                comment_min_col = 0
+                after = rest[end_c + 3:]
+                if not after.strip():
+                    out.append("")
+                    prev_blank = True
+                    continue
+                cleaned_after, opened, code_span_end = _strip_inline_html_comments_on_line(
+                    after, lines=lines, line_idx=idx, is_md=is_md
+                )
+                in_html_comment = opened
+                if opened:
+                    comment_bq = bq_depth
+                    comment_min_col = 0
+                out.append(cleaned_after)
+                prev_blank = not bool(cleaned_after.strip())
+                continue
+
+        if in_raw_html_tag:
+            if (html_bq > 0 and bq_depth < html_bq) or (
+                rest.strip() and html_min_col > 0 and rest_indent < html_min_col
+            ):
+                in_raw_html_tag = ""
+                html_bq = 0
+                html_min_col = 0
+            else:
+                m_end = re.search(rf"</{in_raw_html_tag}\s*>", rest, re.IGNORECASE)
+                if not m_end:
+                    out.append("")
+                    continue
+                in_raw_html_tag = ""
+                html_bq = 0
+                html_min_col = 0
+                after = rest[m_end.end():]
+                if not after.strip():
+                    out.append("")
+                    prev_blank = True
+                    continue
+                cleaned_after, opened, code_span_end = _strip_inline_html_comments_on_line(
+                    after, lines=lines, line_idx=idx, is_md=is_md
+                )
+                in_html_comment = opened
+                if opened:
+                    comment_bq = bq_depth
+                    comment_min_col = 0
+                out.append(cleaned_after)
+                prev_blank = not bool(cleaned_after.strip())
+                continue
+
         if not rest.strip():
             if in_fence and fence_bq > 0 and bq_depth < fence_bq:
                 in_fence = False
@@ -1145,6 +1223,8 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
             m_rem = re.search(r"<(script|style)(?=[\s>/]|$)", line, re.IGNORECASE)
             if m_rem:
                 in_raw_html_tag = m_rem.group(1).lower()
+                html_bq = bq_depth
+                html_min_col = base_col
                 before_raw = line[:m_rem.start()]
                 if not before_raw.strip():
                     out.append("")
@@ -1170,6 +1250,8 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
             )
             if opened:
                 in_html_comment = True
+                comment_bq = bq_depth
+                comment_min_col = base_col
         else:
             cleaned_line = line
 
@@ -1205,7 +1287,7 @@ def _extract_text_paragraph_entries_and_footnotes(
     raw = path.read_text(encoding="utf-8-sig")
     raw = re.sub(r"\A---\s*\n.*?\n---\s*(?:\n|$)", "", raw, flags=re.DOTALL)
     raw = _strip_markdown_blocks(raw, is_md=is_md)
-    raw = _strip_markdown_code_spans(raw, strip_html_comments=False)
+    raw = _strip_markdown_code_spans(raw, strip_html_comments=False, is_md=is_md)
     md_footnotes: dict[str, str] = {}
     md_link_defs: dict[str, str] = {}
     if is_md:
@@ -2841,13 +2923,19 @@ def _match_reference_indices(
             if len(multi_sigs) > 1:
                 return [], "AMBIGUOUS_AUTHOR_YEAR"
             return multi, None
+        solo = [
+            i for i in exact_matches
+            if not refs[i]["coauthor"] and not refs[i]["multi_author"] and not refs[i].get("has_et_al", False)
+        ]
+        if solo:
+            solo_sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in solo}
+            if len(solo_sigs) > 1:
+                return [], "AMBIGUOUS_AUTHOR_YEAR"
+            return solo, None
         sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in exact_matches}
         if len(sigs) > 1:
-            solo = [i for i in exact_matches if not refs[i]["coauthor"] and not refs[i]["multi_author"]]
-            if len(solo) == 1:
-                return solo, None
             return [], "AMBIGUOUS_AUTHOR_YEAR"
-        return exact_matches, None
+        return [], "COAUTHOR_MISMATCH"
 
     if bare_ambig_matches:
         return [], "BARE_YEAR_SUFFIX_OMITTED"

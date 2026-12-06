@@ -54,7 +54,7 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
         "Household adaptation builds on foundational dynamics (Di Baldassarre et al., 2013; Mondino et al., 2020) "
         "as well as recent federal reviews (U.S. Government Accountability Office, 2026) and agency manuals "
         "(Intergovernmental Panel on Climate Change [IPCC], 2022; Federal Emergency Management Agency [FEMA], 2026a, b). "
-        "Avila and Cangialosi (2011) and Darwin (1859) document the Hurricane Irene (2011) baseline, while Nikolic (2021) extends it; "
+        "Avila and Cangialosi (2011) and Darwin (1859) document the Hurricane Irene (2011) baseline, while Nikolic and Dam (2021) extend it; "
         "Avila and Cangialosi's (2011) chronology, Di Baldassarre et al.'s (2013) framework, O'Connor's (2020) note, and Jones’ (2022) appendix align as well; "
         "Results of García (2020), van Dijk (2020), May (2020), and Müller and Schäfer (2021) corroborate those slopes while Rogers (n.d.) provides theory "
         "(cf. Lin & Mitchell, 2020; Lin & Adams, 2020; Smith, n.d.); "
@@ -1811,4 +1811,59 @@ def test_audit_citations_markdown_script_and_style_blocks_excluded(tmp_path: Pat
     assert rep["status"] == "PASS_WITH_DIAGNOSTICS" and rep["citations_extracted"] == 0, rep
     cit002 = {f["key"] for f in rep["findings"] if f["code"] == "CIT002"}
     assert {"smith (2020)", "jones (2021)"} <= cit002, rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "FINDINGS"
+
+
+def test_audit_citations_markdown_blockquoted_script_and_comment_end_with_quote(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_blockquoted_html_end.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "> <script>\n"
+        '> const x = "Ignored (2021)";\n\n'
+        "> <!--\n"
+        "> unclosed quote comment\n\n"
+        "Smith (2020) disagrees with (Ghost, 2021).\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "FINDINGS" and rep["references_count"] == 1 and any(
+        f["code"] == "CIT001" and f["key"] == "ghost (2021)" for f in rep["findings"]
+    ), rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "FINDINGS"
+
+
+def test_audit_citations_markdown_code_span_stops_at_list_item_boundary(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_list_literal_backticks.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) notes:\n\n"
+        "- A literal backtick: `\n"
+        "- (Ghost, 2021)\n"
+        "- Another literal backtick: `\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "FINDINGS" and any(
+        f["code"] == "CIT001" and f["key"] == "ghost (2021)" for f in rep["findings"]
+    ), rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "FINDINGS"
+
+
+def test_audit_citations_solo_citation_does_not_match_coauthored_reference(tmp_path: Path) -> None:
+    md_path = tmp_path / "solo_on_coauthored_ref.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) reported the finding.\n\n"
+        "## References\n\n"
+        "- Smith, A., & Jones, B. (2020). A coauthored paper. *Journal*, 1(1), 1-5.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "FINDINGS", rep
+    assert any(f["code"] == "CIT001" and f["key"] == "smith (2020)" for f in rep["findings"]), rep
+    assert any(f["code"] == "CIT002" and f["key"] == "smith (2020)" for f in rep["findings"]), rep
     assert run_manuscript_check(md_path, stage="submission")["status"] == "FINDINGS"
