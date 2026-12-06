@@ -126,8 +126,9 @@ description: "为学术论文建立研究定位与大纲、规划并修订相互
 - `scripts/init_writing_ledger.py` 与 `scripts/audit_handoff.py`：选用之 `.writing/<stem>.ledger.json`／`<stem>.outline.md` 与范围杂凑记录（`COVERAGE_COMPLETE` ≠ 编辑认证）
 - `scripts/audit_revision_triad.py`：核对 Clean Revision、Track-Change Final 与 Response Document 一致性（`working-draft` 或 `final`）
 - `scripts/audit_docx_structure.py`：依精确 OOXML 标签检查修订追踪、修订者、批注、父项回复连结、功能变数与预留位置
-- `scripts/audit_companion_limits.py`：检查 Highlights（`<= 85` 字符）、Abstract 字数、图注同步、`-$40K` 符号、CSV `available`/`NA`、子量表步长与 `COMP007`–`COMP009`
-- `scripts/audit_figure_style.py`：检查 Matplotlib 绘图码与 PNG 宽度，侦测图内标题／图例、字形陷阱、刻度碰撞与轴尺度漂移
+- `scripts/audit_citations.py`：针对 `.docx` 与 `.md` 稿件执行正文引文与参考文献双向对账（支持作者年份制与编号制）
+- `scripts/audit_companion_limits.py`：检查 Highlights（`<= 85` 字符）、Abstract 字数、图注同步、`-$40K` 符号、CSV `available`/`NA`、子量表步长与 `COMP007`–`COMP010`
+- `scripts/audit_figure_style.py`：检查 Matplotlib 绘图码与 PNG 宽度，侦测图内标题／图例、字形陷阱、刻度碰撞、轴尺度漂移，以及图内 `Note:` 与 `Panel A/B` 标签（`FIG007`）
 - `scripts/run_regression_tests.py`：以随附失败案例验证各审查指令码
 
 <a id="gate-the-exact-candidate-and-run-four-passes"></a>

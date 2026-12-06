@@ -19,6 +19,7 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+from audit_citations import audit_citations  # noqa: E402
 from audit_companion_limits import (  # noqa: E402
     check_abstract,
     check_caption_duplicates_and_order,
@@ -28,6 +29,7 @@ from audit_companion_limits import (  # noqa: E402
     check_highlights,
     check_latex_citations,
     check_latex_tables,
+    check_table_notes,
     check_text_formatting,
     extract_caption_occurrences,
     extract_docx_accepted_report,
@@ -71,6 +73,7 @@ def run_manuscript_check(
     response_path: Path | None = None,
     tracked_path: Path | None = None,
     bib_path: Path | None = None,
+    citation_style: str = "auto",
     highlights_path: Path | None = None,
     abstract_path: Path | None = None,
 ) -> dict[str, Any]:
@@ -239,6 +242,7 @@ def run_manuscript_check(
 
         _append_findings(table_findings, blocking, diagnostics)
         _append_findings(caption_findings, blocking, diagnostics)
+        _append_findings(check_table_notes(ms_path), blocking, diagnostics)
         prose_text = "\n\n".join(accepted_report["paragraphs"])
 
     elif suffix == ".tex":
@@ -258,6 +262,7 @@ def run_manuscript_check(
         prose_text = clean_latex_prose(raw_tex)
         _append_findings(check_text_formatting(ms_path), blocking, diagnostics)
         _append_findings(check_latex_tables(ms_path), blocking, diagnostics)
+        _append_findings(check_table_notes(ms_path), blocking, diagnostics)
         _append_findings(check_caption_duplicates_and_order(extract_caption_occurrences(ms_path)), blocking, diagnostics)
         if bib_path is not None:
             checks_run.append("latex_citations")
@@ -278,7 +283,31 @@ def run_manuscript_check(
             }
         checks_run.extend(["prose", "text_formatting", "caption_order"])
         _append_findings(check_text_formatting(ms_path), blocking, diagnostics)
+        _append_findings(check_table_notes(ms_path), blocking, diagnostics)
         _append_findings(check_caption_duplicates_and_order(extract_caption_occurrences(ms_path)), blocking, diagnostics)
+
+    if suffix in {".docx", ".md", ".markdown", ".txt"}:
+        cit_report = audit_citations(ms_path, style=citation_style)
+        if cit_report["status"] == "ERROR":
+            blocking.append({
+                "code": "CIT000",
+                "artifact": artifact_label,
+                "message": cit_report.get("error", "Citation audit error"),
+            })
+        elif cit_report["status"] != "SKIPPED_NO_REFERENCES":
+            checks_run.append("citations")
+            metadata["citations"] = {
+                "style": cit_report["style"],
+                "references_count": cit_report["references_count"],
+                "citations_extracted": cit_report["citations_extracted"],
+            }
+            cit_findings: list[dict[str, Any]] = []
+            for item in cit_report["findings"]:
+                entry = dict(item)
+                if stage == "submission" and entry.get("code") == "CIT002":
+                    entry["severity"] = "error"
+                cit_findings.append(entry)
+            _append_findings(cit_findings, blocking, diagnostics)
 
     if prose_text.strip():
         _append_findings(audit_prose_text(prose_text, artifact_label, state_obj), blocking, diagnostics)
@@ -404,6 +433,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--response", type=Path, default=None, help="Optional response-to-reviewers .docx/.md")
     parser.add_argument("--tracked", type=Path, default=None, help="Optional track-changes .docx for triad checks")
     parser.add_argument("--bib", type=Path, default=None, help="Optional .bib file for .tex citation reconciliation")
+    parser.add_argument(
+        "--citation-style",
+        choices=("auto", "author-year", "numeric"),
+        default="auto",
+        help="In-text citation reconciliation style for .docx/.md/.txt (default: auto)",
+    )
     parser.add_argument("--highlights", type=Path, default=None, help="Optional Highlights file")
     parser.add_argument("--abstract", type=Path, default=None, help="Optional standalone Abstract file")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit structured JSON report")
@@ -418,6 +453,7 @@ def main(argv: list[str] | None = None) -> int:
         response_path=args.response,
         tracked_path=args.tracked,
         bib_path=args.bib,
+        citation_style=args.citation_style,
         highlights_path=args.highlights,
         abstract_path=args.abstract,
     )

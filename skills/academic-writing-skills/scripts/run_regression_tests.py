@@ -5440,6 +5440,66 @@ def main() -> int:
 
         tests.append("Round-4..6 strict-mode polarity, destination-verified omissions, state/OMML/numPr/LaTeX-ref, and empirical-year regressions")
 
+        # v2.1.0: bidirectional .docx/.md citation audit, FIG007 Note/Panel lint, and COMP010 table-note diagnostic
+        from audit_citations import audit_citations as _audit_citations  # noqa: PLC0415
+        from audit_companion_limits import check_table_notes as _check_table_notes  # noqa: PLC0415
+        from audit_figure_style import lint_python_script as _lint_fig_py  # noqa: PLC0415
+
+        ay_md = root / "ay_cit.md"
+        ay_md.write_text(
+            "# 1. Results\n\n"
+            "Observed adoption follows prior findings (Di Baldassarre et al., 2013; FEMA, 2026a; Ghost, 2099).\n\n"
+            "# References\n\n"
+            "- Di Baldassarre, G., Kooy, M., Kemerink, J. S., & Brandimarte, L. (2013). Towards understanding the dynamic behaviour of floodplains. Water Resour. Res.\n"
+            "- FEMA. (2026a). NFIP claims summary. https://example.org/a\n"
+            "- Uncited, A. (2024). Unused entry. https://example.org/u\n",
+            encoding="utf-8",
+        )
+        ay_rep = _audit_citations(ay_md)
+        ay_codes = {f["code"] for f in ay_rep["findings"]}
+        require(
+            ay_rep["status"] == "FINDINGS" and ay_codes == {"CIT001", "CIT002"},
+            f"v2.1.0 author-year citation regression failed: {ay_rep}",
+        )
+
+        num_docx = root / "num_cit.docx"
+        make_docx(
+            num_docx,
+            '<w:p><w:r><w:t>Model setup follows [1, 2] with CI [0.061, 0.075].</w:t></w:r>'
+            '<w:del><w:r><w:delText>Removed [9].</w:delText></w:r></w:del></w:p>'
+            '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+            '<w:p><w:r><w:t>[1] Alpha A. One. 2020.</w:t></w:r></w:p>'
+            '<w:p><w:r><w:t>[2] Beta B. Two. 2021.</w:t></w:r></w:p>',
+        )
+        num_rep = _audit_citations(num_docx)
+        require(
+            num_rep["status"] == "PASS" and num_rep["style"] == "numeric" and num_rep["citations_extracted"] == 2,
+            f"v2.1.0 numeric docx citation regression failed: {num_rep}",
+        )
+
+        bad_fig = root / "bad_fig_v210.py"
+        bad_fig.write_text(
+            "import matplotlib.pyplot as plt\n"
+            "plt.rcParams['axes.unicode_minus'] = False\n"
+            "fig, ax = plt.subplots()\n"
+            "ax.text(0.1, 1.05, 'Panel A')\n"
+            "fig.text(0.1, 0.01, 'Note: Synthetic values')\n",
+            encoding="utf-8",
+        )
+        fig7_hits = [f for f in _lint_fig_py(bad_fig) if f["code"] == "FIG007"]
+        require(len(fig7_hits) == 2, f"v2.1.0 FIG007 regression failed: {fig7_hits}")
+
+        verbose_tbl_md = root / "verbose_table.md"
+        verbose_tbl_md.write_text(
+            "| Model | RMSEA |\n|---|---|\n| A | 0.068 |\n\n"
+            "Note. Synthetic illustration (N = 1,200). RMSEA measures misfit across runs. Row 1 uses the primary 4-item construct. Additional discussion appears below.\n",
+            encoding="utf-8",
+        )
+        comp10_hits = _check_table_notes(verbose_tbl_md)
+        require(len(comp10_hits) == 1 and comp10_hits[0]["code"] == "COMP010", f"v2.1.0 COMP010 regression failed: {comp10_hits}")
+
+        tests.append("v2.1.0 bidirectional .docx/.md citation audit, FIG007 Note/Panel lint, and COMP010 verbose table-note diagnostic")
+
     print(json.dumps({"status": "PASS", "tests": tests}, indent=2))
     return 0
 

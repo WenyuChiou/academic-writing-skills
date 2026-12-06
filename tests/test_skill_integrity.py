@@ -37,6 +37,7 @@ CORE_REFERENCES = {
 CORE_SCRIPTS = {
     "apply_verified_pass.py",
     "audit_candidate_text.py",
+    "audit_citations.py",
     "audit_companion_limits.py",
     "audit_docx_structure.py",
     "audit_figure_style.py",
@@ -86,7 +87,7 @@ def frontmatter(path: Path) -> dict[str, str]:
 def test_plugin_manifest_marks_major_architecture_release():
     manifest = json.loads(read(ROOT / ".claude-plugin" / "plugin.json"))
     assert manifest["name"] == "academic-writing-skills"
-    assert manifest["version"] == "2.0.3"
+    assert manifest["version"] == "2.1.0"
     guide_version = re.search(
         r"plugin skill version `([^`]+)`", read(ROOT / "docs" / "workspace-adapter.md")
     )
@@ -481,7 +482,7 @@ def test_python_sources_parse_and_regressions_pass():
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads(result.stdout)
     assert report["status"] == "PASS"
-    assert len(report["tests"]) == 40
+    assert len(report["tests"]) == 41
 
 
 def test_v15_pre_draft_blueprint_figures_and_anti_miss_guards():

@@ -715,6 +715,61 @@ def _lint_ticks_in_scope(
     return findings
 
 
+INFIGURE_NOTE_RE = re.compile(r"^\s*(?:notes?\s*[.:：]|註\s*[：:]|注\s*[：:])", re.IGNORECASE)
+GENERIC_PANEL_LABEL_RE = re.compile(
+    r"^\s*panel\s+(?:[a-z]|\d{1,2}|i{1,3}|iv|v|vi{0,3})(?=$|[\s:.\-)–—])",
+    re.IGNORECASE,
+)
+FIG007_TEXT_METHODS = frozenset({"text", "figtext", "annotate", "set_title", "suptitle", "title"})
+
+
+def _lint_infigure_notes_and_panel_labels(tree: ast.AST, lines: list[str], artifact: str) -> list[dict[str, Any]]:
+    """Detect FIG007 in-figure Note: text and generic 'Panel A/B' labels across all scopes."""
+    findings: list[dict[str, Any]] = []
+    seen: set[tuple[int, str]] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        call_name, _receiver = _call_name(node)
+        if call_name not in FIG007_TEXT_METHODS:
+            continue
+        str_nodes: list[ast.Constant] = []
+        for arg in node.args:
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                str_nodes.append(arg)
+        for kw in node.keywords:
+            if kw.arg in {"s", "text", "t", "label"} and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                str_nodes.append(kw.value)
+        start_ln = max(1, node.lineno)
+        end_ln = min(len(lines), getattr(node, "end_lineno", node.lineno))
+        call_text = "\n".join(lines[start_ln - 1:end_ln]) if lines else ""
+        for sn in str_nodes:
+            val = sn.value.strip()
+            if not val:
+                continue
+            if INFIGURE_NOTE_RE.match(val) and "# intentional-note" not in call_text:
+                sig = (node.lineno, "note")
+                if sig not in seen:
+                    seen.add(sig)
+                    findings.append({
+                        "code": "FIG007",
+                        "artifact": artifact,
+                        "line": node.lineno,
+                        "message": f"in-figure Note text via .{call_name}() ({val[:48]!r}); move notes to manuscript caption or main text",
+                    })
+            if GENERIC_PANEL_LABEL_RE.match(val) and "# intentional-panel-label" not in call_text:
+                sig = (node.lineno, "panel")
+                if sig not in seen:
+                    seen.add(sig)
+                    findings.append({
+                        "code": "FIG007",
+                        "artifact": artifact,
+                        "line": node.lineno,
+                        "message": f"generic 'Panel A/B' header via .{call_name}() ({val[:48]!r}); use bold 'A'/'B' tag paired with group/facet label",
+                    })
+    return findings
+
+
 def lint_python_script(path: Path) -> list[dict[str, Any]]:
     """Inspect a Python plotting script AST for baked-in titles, inside legends, glyph traps, and paired y-axis drift."""
     source = path.read_text(encoding="utf-8")
@@ -754,6 +809,7 @@ def lint_python_script(path: Path) -> list[dict[str, Any]]:
                 })
 
     findings.extend(_lint_titles_in_scope(tree.body, lines, str(path)))
+    findings.extend(_lint_infigure_notes_and_panel_labels(tree, lines, str(path)))
     findings.extend(_lint_ticks_in_scope(tree.body, lines, str(path)))
     findings.extend(_lint_legends_in_scope(tree.body, lines, str(path)))
     findings.extend(_check_paired_ylim_in_scope(tree.body, lines, str(path)))
