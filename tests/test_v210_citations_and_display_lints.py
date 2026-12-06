@@ -1464,6 +1464,25 @@ def test_audit_citations_long_numeric_range_reports_missing_endpoints(tmp_path: 
     assert {"[6]", "[50000]"} <= cit001, rep_huge
 
 
+def test_audit_citations_markdown_multitick_code_spans_and_backslash_escapes(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_ticks_escapes.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "We ignore ``Example with `backtick and (Ghost, 2021)`` in prose while citing Smith \\& Jones (2020) "
+        "and O\\'Connor (2021).\n\n"
+        "## References\n\n"
+        "- Smith, A., \\& Jones, B. (2020). Paper. *Journal*, 1(2), 3-4.\n"
+        "- O\\'Connor, P. (2021). Second. *Review*, 5(1), 10-20.\n",
+        encoding="utf-8",
+    )
+
+    rep = audit_citations(md_path)
+    assert rep["status"] == "PASS" and rep["references_count"] == 2 and not rep["findings"], rep
+
+    chk = run_manuscript_check(md_path, stage="submission")
+    assert chk["status"] == "PASS", chk
+
+
 
 
 

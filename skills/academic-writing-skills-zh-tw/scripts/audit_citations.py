@@ -646,6 +646,72 @@ def _starts_markdown_ref_entry(
     return True
 
 
+_BLANK_LINE_RE = re.compile(r"\n[ \t]*\n")
+_MD_ESCAPE_OR_ENTITY_RE = re.compile(
+    r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])"
+    r"|(&(?:#\d+|#x[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]+);)"
+)
+
+
+def _unescape_markdown_text(text: str) -> str:
+    """Decode Markdown ASCII-punctuation escapes and HTML character references without double-unescaping."""
+    def _repl(match: re.Match[str]) -> str:
+        if match.group(1) is not None:
+            return match.group(1)
+        return html.unescape(match.group(2))
+
+    return _MD_ESCAPE_OR_ENTITY_RE.sub(_repl, text).replace("\u00a0", " ").strip()
+
+
+def _strip_markdown_code_spans(text: str) -> str:
+    """Strip CommonMark single- and multi-backtick inline code spans within paragraph boundaries."""
+    out: list[str] = []
+    n_len = len(text)
+    i = 0
+    while i < n_len:
+        tick = text.find("`", i)
+        if tick == -1:
+            out.append(text[i:])
+            break
+        bs = 0
+        k = tick - 1
+        while k >= 0 and text[k] == "\\":
+            bs += 1
+            k -= 1
+        if bs % 2 == 1:
+            out.append(text[i:tick + 1])
+            i = tick + 1
+            continue
+        run_end = tick + 1
+        while run_end < n_len and text[run_end] == "`":
+            run_end += 1
+        tick_len = run_end - tick
+        blank_m = _BLANK_LINE_RE.search(text, run_end)
+        para_end = blank_m.start() if blank_m else n_len
+        j = run_end
+        close_end = -1
+        while j < para_end:
+            nxt = text.find("`", j, para_end)
+            if nxt == -1:
+                break
+            c_end = nxt + 1
+            while c_end < para_end and text[c_end] == "`":
+                c_end += 1
+            if (c_end - nxt) == tick_len:
+                close_end = c_end
+                break
+            j = c_end
+        if close_end == -1:
+            out.append(text[i:run_end])
+            i = run_end
+            continue
+        out.append(text[i:tick])
+        nl_count = text.count("\n", run_end, close_end - tick_len)
+        out.append((" " + ("\n" * nl_count) + " ") if nl_count else " ")
+        i = close_end
+    return "".join(out)
+
+
 def _extract_text_paragraph_entries_and_footnotes(
     path: Path,
 ) -> tuple[list[tuple[str, str | None]], dict[str, str]]:
@@ -655,7 +721,7 @@ def _extract_text_paragraph_entries_and_footnotes(
     raw = re.sub(r"\A---\s*\n.*?\n---\s*(?:\n|$)", "", raw, flags=re.DOTALL)
     raw = re.sub(r"^[ ]{0,3}(`{3,})[^\n]*\n.*?^[ ]{0,3}\1`*[ \t]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
     raw = re.sub(r"^[ ]{0,3}(~{3,})[^\n]*\n.*?^[ ]{0,3}\1~*[ \t]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
-    raw = re.sub(r"`[^`\n]+`", " ", raw)
+    raw = _strip_markdown_code_spans(raw)
     md_footnotes: dict[str, str] = {}
     md_link_defs: dict[str, str] = {}
     if suffix in {".md", ".markdown"}:
@@ -665,9 +731,9 @@ def _extract_text_paragraph_entries_and_footnotes(
         raw, md_link_defs = _strip_markdown_link_defs(raw)
         if md_footnotes:
             md_footnotes = {
-                k: html.unescape(
+                k: _unescape_markdown_text(
                     _unwrap_markdown_links(v, link_defs=md_link_defs, preserve_urls_at_end=False)
-                ).replace("\u00a0", " ").strip()
+                )
                 for k, v in md_footnotes.items()
             }
 
@@ -749,17 +815,19 @@ def _extract_text_paragraph_entries_and_footnotes(
             continue
         if is_md:
             line = _unwrap_markdown_links(line, link_defs=md_link_defs, preserve_urls_at_end=in_refs)
-            line = html.unescape(line).replace("\u00a0", " ").strip()
+            line = _unescape_markdown_text(line)
             if not line:
                 continue
+        raw_stripped = raw_cur.strip()
         is_ref_head = bool(REF_HEADING_RE.match(line))
+        escaped_md_heading = is_md and raw_stripped.startswith("\\#")
         is_heading = (
-            bool(re.match(r"^#{1,6}\s+\S", line))
+            (bool(re.match(r"^#{1,6}\s+\S", line)) and not escaped_md_heading)
             or is_ref_head
             or bool(SM_REF_HEADING_RE.match(line))
             or (len(line) <= 90 and bool(POST_REF_BODY_HEADING_RE.match(line)))
         )
-        if is_md and in_refs and not is_heading and indent < 4:
+        if is_md and in_refs and not is_heading and indent < 4 and not re.match(r"^\d+\\[.)]", raw_stripped):
             m_ol = re.match(r"^(\d{1,9})([.)])(\s+\S.*)$", line)
             if m_ol and (prev_ended_block or ref_ol_next is not None or int(m_ol.group(1)) == 1):
                 num_val = int(m_ol.group(1))
@@ -775,7 +843,8 @@ def _extract_text_paragraph_entries_and_footnotes(
             elif re.match(r"^[-*•+]\s+", line) or prev_ended_block:
                 ref_ol_next = None
                 ref_ol_delim = None
-        is_new_list_item = bool(re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\d+[.)]\s+\S)", line))
+        escaped_md_list = is_md and bool(re.match(r"^(?:\\[-*+\[]|\d+\\[.)])", raw_stripped))
+        is_new_list_item = (not escaped_md_list) and bool(re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\d+[.)]\s+\S)", line))
         is_table_row = line.startswith("|")
         if is_heading:
             flush()
