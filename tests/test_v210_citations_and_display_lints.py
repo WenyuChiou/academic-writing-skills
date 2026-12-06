@@ -2190,3 +2190,18 @@ def test_audit_citations_markdown_raw_html_attributes_excluded(tmp_path: Path) -
     rep_pass = audit_citations(md_pass, check_doi=True)
     assert rep_pass["status"] == "PASS" and rep_pass["references_count"] == 2 and not rep_pass["findings"], rep_pass
     assert run_manuscript_check(md_pass, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_self_closing_slash_on_code_tag_excluded(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_code_self_closing_slash.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Use <code />(Ghost, 2021)</code> or <pre/>(Phantom, 2022)</pre> as examples; "
+        "<em />Smith</em> (2020) reports clean results.\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=False)
+    assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"

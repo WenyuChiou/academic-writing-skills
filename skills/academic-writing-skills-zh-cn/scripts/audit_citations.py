@@ -546,11 +546,11 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
 
 _HTML_ATTRS_PAT = r"""(?:[ \t\r\n]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*[ \t\r\n]*"""
 _HTML_CODE_TAG_RE = re.compile(
-    rf"(?<!\\)<(pre|code|script|style)\b{_HTML_ATTRS_PAT}>.*?</\1\s*>",
+    rf"(?<!\\)<(pre|code|script|style)\b{_HTML_ATTRS_PAT}/?>.*?</\1\s*>",
     re.IGNORECASE | re.DOTALL,
 )
 _HTML_INLINE_TAG_RE = re.compile(
-    rf"(?<!\\)<(em|i|strong|b|u|span|cite|small|mark|ins|sub|sup|abbr|q)\b{_HTML_ATTRS_PAT}>"
+    rf"(?<!\\)<(em|i|strong|b|u|span|cite|small|mark|ins|sub|sup|abbr|q)\b{_HTML_ATTRS_PAT}/?>"
     r"((?:(?!</?\1\b).)*?)</\1\s*>",
     re.IGNORECASE | re.DOTALL,
 )
@@ -705,7 +705,7 @@ def _unwrap_markdown_links(
                 preserved.append(href)
         return inner
 
-    out = re.sub(rf"(?<!\\)<a\b({_HTML_ATTRS_PAT})>(.*?)</a>", _repl_html_link, out, flags=re.IGNORECASE | re.DOTALL)
+    out = re.sub(rf"(?<!\\)<a\b({_HTML_ATTRS_PAT})/?>(.*?)</a>", _repl_html_link, out, flags=re.IGNORECASE | re.DOTALL)
     if preserved:
         out = f"{out.rstrip()} {' '.join(preserved)}".strip()
     return out
