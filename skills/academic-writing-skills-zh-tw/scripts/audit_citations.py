@@ -533,6 +533,31 @@ def _unwrap_markdown_links(
             _repl_ref_link,
             out,
         )
+
+        def _repl_shortcut_img(match: re.Match[str]) -> str:
+            ref_key = _norm_md_link_key(match.group(1))
+            return "" if ref_key in link_defs else match.group(0)
+
+        out = re.sub(r"!\[([^\]\n]+)\](?!\[|\()", _repl_shortcut_img, out)
+
+        def _repl_shortcut_link(match: re.Match[str]) -> str:
+            label = match.group(1)
+            ref_key = _norm_md_link_key(label)
+            dest = link_defs.get(ref_key)
+            if dest is None:
+                return match.group(0)
+            if preserve_urls_at_end and DOI_OR_URL_RE.search(dest) and not DOI_OR_URL_RE.search(label):
+                if dest not in preserved:
+                    preserved.append(dest)
+            if NUMERIC_BRACKET_RE.fullmatch(match.group(0)):
+                return match.group(0)
+            return label
+
+        out = re.sub(
+            r"(?<![!\]])\[(?!\^)([^\]\n]+)\](?!\[|\()",
+            _repl_shortcut_link,
+            out,
+        )
     if preserved:
         out = f"{out.rstrip()} {' '.join(preserved)}".strip()
     return out

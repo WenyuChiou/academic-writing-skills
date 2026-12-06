@@ -1255,6 +1255,39 @@ def test_audit_citations_non_etal_requires_complete_team_and_cjk_prefix_with_coa
     assert rep_cjk_bad["status"] == "FINDINGS" and any(f["code"] == "CIT001" for f in rep_cjk_bad["findings"]), rep_cjk_bad
 
 
+def test_audit_citations_markdown_shortcut_reference_links(tmp_path: Path):
+    shortcut_md = tmp_path / "shortcut_links.md"
+    shortcut_md.write_text(
+        "# 1. Intro\n\n"
+        "[Smith] (2020) agrees with ([Jones], 2021) while ([IPCC], 2022) keeps its bracket alias.\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). [Paper].\n"
+        "- Jones, B. (2021). Second. https://doi.org/10.1000/j\n"
+        "- Intergovernmental Panel on Climate Change [IPCC]. (2022). Report. https://doi.org/10.1000/ipcc\n\n"
+        "[Smith]: https://example.org/paper\n"
+        "[Jones]: https://example.org/j\n"
+        "[Paper]: https://doi.org/10.1000/s\n",
+        encoding="utf-8",
+    )
+    rep_short = audit_citations(shortcut_md, check_doi=True)
+    assert rep_short["status"] == "PASS" and rep_short["references_count"] == 3 and not rep_short["findings"], rep_short
+    sub_short = run_manuscript_check(shortcut_md, stage="submission")
+    assert sub_short["status"] == "PASS" and not sub_short["blocking_findings"], sub_short
+
+    num_shortcut_md = tmp_path / "num_shortcut_links.md"
+    num_shortcut_md.write_text(
+        "# 1. Methods\n\n"
+        "See prior model [1].\n\n"
+        "## References\n\n"
+        "[1] Alpha A. Study. 2020.\n\n"
+        "[1]: https://example.org/one\n",
+        encoding="utf-8",
+    )
+    rep_num = audit_citations(num_shortcut_md)
+    assert rep_num["status"] == "PASS" and rep_num["style"] == "numeric" and rep_num["references_count"] == 1 and not rep_num["findings"], rep_num
+
+
+
 
 
 
