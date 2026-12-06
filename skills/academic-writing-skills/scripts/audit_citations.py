@@ -163,20 +163,10 @@ def _extract_docx_note_paragraphs(path: Path) -> list[str]:
         if not note_parts:
             return paragraphs
 
-        all_fn_ids: set[str] = set()
-        all_en_ids: set[str] = set()
         active_fn_ids: set[str] = set()
         active_en_ids: set[str] = set()
         if "word/document.xml" in names:
             doc_root = ET.fromstring(archive.read("word/document.xml"))
-            for el in doc_root.iter(f"{W_PREFIX}footnoteReference"):
-                nid = (el.attrib.get(f"{W_PREFIX}id") or "").strip()
-                if nid:
-                    all_fn_ids.add(nid)
-            for el in doc_root.iter(f"{W_PREFIX}endnoteReference"):
-                nid = (el.attrib.get(f"{W_PREFIX}id") or "").strip()
-                if nid:
-                    all_en_ids.add(nid)
 
             def walk_active_refs(node: ET.Element) -> None:
                 if node.tag in HIDDEN_TAGS or _is_deleted_table_row(node):
@@ -218,7 +208,6 @@ def _extract_docx_note_paragraphs(path: Path) -> list[str]:
         for part_name in note_parts:
             is_fn = part_name.endswith("footnotes.xml")
             note_tag = f"{W_PREFIX}footnote" if is_fn else f"{W_PREFIX}endnote"
-            all_ids = all_fn_ids if is_fn else all_en_ids
             active_ids = active_fn_ids if is_fn else active_en_ids
             root = ET.fromstring(archive.read(part_name))
             for note_el in root.findall(f"./{note_tag}"):
@@ -226,7 +215,7 @@ def _extract_docx_note_paragraphs(path: Path) -> list[str]:
                 if note_type in {"separator", "continuationseparator"}:
                     continue
                 nid = (note_el.attrib.get(f"{W_PREFIX}id") or "").strip()
-                if all_ids and nid not in active_ids:
+                if nid not in active_ids:
                     continue
                 walk_note_paras(note_el, [], paragraphs)
     return paragraphs
@@ -416,7 +405,7 @@ def _strip_markdown_inline_formatting(text: str) -> str:
     return out
 
 
-def _starts_markdown_ref_entry(line: str) -> bool:
+def _starts_markdown_ref_entry(line: str, prev_text: str = "") -> bool:
     """Return True only when a line within References begins a new entry rather than wrapping a title/venue."""
     _particle_pfx = (
         r"(?:(?:al|ap|ben|bin|da|de|del|della|den|der|des|di|dos|du|el|ibn|la|le|ten|ter|van|von|zu|zum|zur)\s+){0,2}"
@@ -457,7 +446,15 @@ def _starts_markdown_ref_entry(line: str) -> bool:
         or bool(ORG_NOUN_RE.search(prefix_clean))
         or (prefix_clean.isupper() and len(prefix_clean) >= 2)
     )
-    if not has_entry_cue:
+    prev_is_year_stub = bool(
+        prev_text
+        and re.search(
+            rf"(?:[（(]\s*(?:{YEAR_DIGITS}[a-z]?|n\.d\.)\s*[)）]|[.,]\s*{YEAR_DIGITS}[a-z]?)\.?\s*$",
+            prev_text,
+        )
+    )
+    prev_incomplete = prev_is_year_stub or bool(prev_text and not re.search(r"[.!?。！？\])”\"']$", prev_text))
+    if prev_incomplete and not has_entry_cue:
         return False
     allowed_conn = {"of", "for", "the", "and", "in", "on", "to", "et"} | SURNAME_PARTICLES
     for tok in prefix_clean.split():
@@ -541,7 +538,7 @@ def _extract_text_paragraph_entries_and_footnotes(
         elif (
             in_refs
             and current
-            and _starts_markdown_ref_entry(line)
+            and _starts_markdown_ref_entry(line, prev_text=" ".join(current).strip())
             and (YEAR_PAREN_RE.search(" ".join(current)) or YEAR_FALLBACK_RE.search(" ".join(current)))
         ):
             flush()
@@ -1061,23 +1058,33 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
     if is_org_ref:
         second_norm = ""
         all_authors = {lead_norm}
+        non_lead_authors: list[str] = []
         has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", author_clean, re.IGNORECASE))
         multi_author = False
     else:
         second_norm = _extract_second_author(author_clean)
         all_authors = {lead_norm}
+        non_lead_authors = []
         if second_norm:
             all_authors.add(second_norm)
+        skipped_lead = False
         for seg in re.split(r"(?:,|&|\band\b|、)", author_clean, flags=re.IGNORECASE):
             seg_base, _ = _split_trailing_initial(seg)
             tok = _norm_author(seg_base)
             if tok and len(tok) >= 2 and not re.fullmatch(r"[a-z](?:\s+[a-z])*", tok):
                 all_authors.add(tok)
+                if not skipped_lead and tok == lead_norm:
+                    skipped_lead = True
+                else:
+                    non_lead_authors.append(tok)
+        if second_norm and second_norm not in non_lead_authors:
+            non_lead_authors.insert(0, second_norm)
 
         has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", author_clean, re.IGNORECASE))
         multi_author = (
             has_et_al
             or len(all_authors) >= 3
+            or len(non_lead_authors) >= 2
             or len(re.findall(r",\s*[A-Z](?:\.|\b)", author_clean)) >= 3
             or len(re.findall(r"\s+(?:&|and)\s+|、", author_clean, re.IGNORECASE)) >= 2
         )
@@ -1088,6 +1095,7 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         "lead_initial": lead_initial,
         "aliases": aliases,
         "all_authors": all_authors,
+        "non_lead_authors": non_lead_authors,
         "coauthor": second_norm if not multi_author else "",
         "multi_author": multi_author,
         "year": f"{base_year}{suffix}",
@@ -1499,6 +1507,19 @@ def _initials_compatible(cite_init: str, ref_init: str) -> bool:
     )
 
 
+def _coauthors_match_ref(coauthors: tuple[str, ...], ref: dict[str, Any]) -> bool:
+    """Require every explicitly named coauthor to match a distinct non-lead author occurrence in ref."""
+    remaining = list(ref.get("non_lead_authors") or [])
+    if not remaining and ref.get("coauthor"):
+        remaining = [str(ref["coauthor"])]
+    for ca in coauthors:
+        if ca in remaining:
+            remaining.remove(ca)
+        else:
+            return False
+    return True
+
+
 def _match_reference_indices(
     aliases: list[str],
     coauthors: tuple[str, ...],
@@ -1546,7 +1567,7 @@ def _match_reference_indices(
         if coauthors:
             filtered = [
                 i for i in exact_matches
-                if all(ca == refs[i]["coauthor"] or ca in refs[i]["all_authors"] for ca in coauthors)
+                if _coauthors_match_ref(coauthors, refs[i])
             ]
             if filtered:
                 if len(filtered) > 1 and len(coauthors) == 1 and not is_et_al:

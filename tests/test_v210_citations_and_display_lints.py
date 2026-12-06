@@ -372,21 +372,46 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     md_fn_rep = audit_citations(md_footnote_file)
     assert md_fn_rep["status"] == "PASS" and md_fn_rep["references_count"] == 2, md_fn_rep
 
-    # Inline emphasis, closing ATX hashes, lowercase surname particles, numbered group refs, and 2-space indented adjacent footnotes
+    # Inline emphasis, closing ATX hashes, lowercase surname particles, numbered/bare group refs, and 2-space indented adjacent footnotes
     md_edge_file = tmp_path / "md_emphasis_hashes_particle_fn.md"
     md_edge_file.write_text(
-        "# 1. Intro #\n\nSmith *et al.* (2020), **dos Santos** (2021), and IPCC Working Group 1 (2021) agree.[^b]\n\n"
+        "# 1. Intro #\n\nSmith *et al.* (2020), **dos Santos** (2021), IPCC Working Group 1 (2021), "
+        "and (World Bank, 2021) agree.[^b]\n\n"
         "## References ##\n\n"
         "Smith, A., Jones, B., & Brown, C. (2020). First.\n"
         "dos Santos, B. (2021). Second.\n"
         "IPCC Working Group 1. (2021). Report.\n"
+        "World Bank (2021). Report.\n"
         "Miller, C. (2022). Third.\n\n"
         "[^a]: First note.\n"
         "  [^b]: Miller (2022) confirms it.\n",
         encoding="utf-8",
     )
     md_edge_rep = audit_citations(md_edge_file)
-    assert md_edge_rep["status"] == "PASS" and md_edge_rep["references_count"] == 4, md_edge_rep
+    assert md_edge_rep["status"] == "PASS" and md_edge_rep["references_count"] == 5, md_edge_rep
+
+    # Explicitly named coauthor sharing lead surname must NOT match solo ref, but DOES match two-Smith ref
+    same_surname_solo = tmp_path / "same_surname_solo.md"
+    same_surname_solo.write_text(
+        "# 1. Intro\n\nSmith and Smith (2020) agree.\n\n"
+        "# References\n\n"
+        "- Smith, A. (2020). One.\n",
+        encoding="utf-8",
+    )
+    same_solo_rep = audit_citations(same_surname_solo)
+    assert same_solo_rep["status"] == "FINDINGS"
+    assert any(f["code"] == "CIT001" for f in same_solo_rep["findings"]), same_solo_rep
+    assert any(f["code"] == "CIT002" for f in same_solo_rep["findings"]), same_solo_rep
+
+    same_surname_pair = tmp_path / "same_surname_pair.md"
+    same_surname_pair.write_text(
+        "# 1. Intro\n\nSmith and Smith (2020) agree.\n\n"
+        "# References\n\n"
+        "- Smith, A., & Smith, B. (2020). Two Smiths.\n",
+        encoding="utf-8",
+    )
+    same_pair_rep = audit_citations(same_surname_pair)
+    assert same_pair_rep["status"] == "PASS" and same_pair_rep["references_count"] == 1, same_pair_rep
 
     # Multi-initial disambiguation keeps J. T. Smith distinct from J. R. Smith
     multi_init_ok = tmp_path / "multi_init_ok.md"
@@ -605,6 +630,18 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
     )
     split_venue_rep = audit_citations(split_venue_docx, check_doi=True)
     assert split_venue_rep["status"] == "PASS" and split_venue_rep["style"] == "numeric" and split_venue_rep["references_count"] == 1 and split_venue_rep["unparsed_references_count"] == 0, split_venue_rep
+
+    # Orphaned footnote in footnotes.xml when document.xml has ZERO footnoteReference markers must be ignored
+    orphan_no_marker_docx = _make_docx(
+        tmp_path / "orphan_no_markers.docx",
+        '<w:p><w:r><w:t>Body text with no citations at all.</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Smith, A. (2020). Uncited reference.</w:t></w:r></w:p>',
+        footnotes_xml='<w:footnote w:id="1"><w:p><w:r><w:t>Orphan note citing Smith (2020).</w:t></w:r></w:p></w:footnote>',
+    )
+    orphan_rep = audit_citations(orphan_no_marker_docx)
+    assert orphan_rep["status"] == "PASS_WITH_DIAGNOSTICS" and orphan_rep["citations_extracted"] == 0, orphan_rep
+    assert any(f["code"] == "CIT002" and f["key"] == "smith (2020)" for f in orphan_rep["findings"]), orphan_rep
     assert any(f["code"] == "CIT002" and f["key"] == "[1]" for f in body_list_rep["findings"]), body_list_rep
 
 
