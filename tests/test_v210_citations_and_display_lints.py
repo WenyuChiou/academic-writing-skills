@@ -194,16 +194,18 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     # Comma-separated 3-author citations validate ALL listed surnames and strip comparison clauses ('Unlike Smith, ...')
     three_auth_md = tmp_path / "three_authors.md"
     three_auth_md.write_text(
-        "# 1. Intro\n\nEvidence aligns (Smith, Jones and Brown, 2020); "
-        "Smith, Jones, and Brown (2020) confirm it. "
+        "# 1. Intro\n\nEvidence aligns (Smith, Jones and Brown, 2020; Smith, Green and White, 2020); "
+        "Smith, Jones, and Brown (2020) confirm it; May, Jones and Brown (2020) agree. "
         "Unlike Smith, Jones and Brown (2021) reach a nuanced result.\n\n"
         "# References\n\n"
         "- Jones, A., & Brown, B. (2021). Comparison clause target.\n"
-        "- Smith, A., Jones, B., & Brown, C. (2020). Three-author work.\n",
+        "- May, A., Jones, B., & Brown, C. (2020). Known month surname lead team.\n"
+        "- Smith, A., Green, D., & White, E. (2020). Distinct three-author team two.\n"
+        "- Smith, A., Jones, B., & Brown, C. (2020). Distinct three-author team one.\n",
         encoding="utf-8",
     )
     three_rep = audit_citations(three_auth_md)
-    assert three_rep["status"] == "PASS" and three_rep["references_count"] == 2, three_rep
+    assert three_rep["status"] == "PASS" and three_rep["references_count"] == 4, three_rep
 
     wrong_mid_md = tmp_path / "wrong_mid_author.md"
     wrong_mid_md.write_text(

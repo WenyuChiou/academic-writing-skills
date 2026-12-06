@@ -975,7 +975,11 @@ def _resolve_narrative_author(
     elif "," in raw_clean:
         head_seg, rest_seg = raw_clean.split(",", 1)
         head_tokens = [t.strip(",;:\"“”'’()[]{}").lower() for t in head_seg.split() if t.strip()]
-        if head_tokens and all(t in (NON_AUTHOR_WORDS | LEADING_CONNECTOR_WORDS) for t in head_tokens):
+        if (
+            head_tokens
+            and _norm_author(head_seg) not in known_ref_authors
+            and all(t in (NON_AUTHOR_WORDS | LEADING_CONNECTOR_WORDS) for t in head_tokens)
+        ):
             raw_clean = rest_seg.strip()
 
     first_res = _extract_cite_lead_and_coauthor(raw_clean, known_ref_authors=known_ref_authors)
@@ -1131,11 +1135,11 @@ def _match_reference_indices(
                         return exact_two, None
                 return filtered, None
             return [], "COAUTHOR_MISMATCH"
-        sigs = {(refs[i]["lead"], "et_al" if refs[i]["multi_author"] else refs[i]["coauthor"], refs[i]["year"]) for i in exact_matches}
+        sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in exact_matches}
         if len(sigs) > 1:
             if is_et_al:
                 multi = [i for i in exact_matches if refs[i]["multi_author"]]
-                multi_sigs = {(refs[i]["lead"], tuple(sorted(refs[i]["all_authors"])), refs[i]["year"]) for i in multi}
+                multi_sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in multi}
                 if multi and len(multi_sigs) == 1:
                     return multi, None
                 return [], "AMBIGUOUS_AUTHOR_YEAR"
@@ -1151,6 +1155,13 @@ def _match_reference_indices(
     if lead_matches:
         return [], "YEAR_MISMATCH"
     return [], "MISSING_AUTHOR"
+
+
+def _ref_team_sig(ref: dict[str, Any]) -> tuple[str, ...]:
+    """Return canonical author-team signature so distinct multi-author teams stay distinct."""
+    if ref["multi_author"]:
+        return tuple(sorted(ref["all_authors"]))
+    return (ref["coauthor"],)
 
 
 def audit_author_year_citations(
@@ -1180,11 +1191,11 @@ def audit_author_year_citations(
                 "message": f"Reference '{parsed['lead']} ({parsed['year']})' lacks a DOI or URL identifier",
             })
 
-    # Detect duplicate (lead, year) or ambiguous same-author/coauthor bare year entries
-    by_exact: dict[tuple[str, str, str], int] = {}
-    by_bare_sig: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    # Detect duplicate (lead, year) or ambiguous same-author/team bare year entries
+    by_exact: dict[tuple[str, tuple[str, ...], str], int] = {}
+    by_bare_sig: dict[tuple[str, tuple[str, ...], str], list[dict[str, Any]]] = {}
     for ref in refs:
-        co_sig = "et_al" if ref["multi_author"] else ref["coauthor"]
+        co_sig = _ref_team_sig(ref)
         exact_key = (ref["lead"], co_sig, ref["year"])
         by_exact[exact_key] = by_exact.get(exact_key, 0) + 1
         bare_key = (ref["lead"], co_sig, ref["base_year"])
