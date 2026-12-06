@@ -720,12 +720,16 @@ def _extract_second_author(author_block: str) -> str:
 
 
 def _split_trailing_initial(chunk: str) -> tuple[str, str]:
-    """Split comma-less surname + initials (e.g. 'Smith A.', 'Smith A.B.', 'Smith A B') into (surname, first_initial)."""
-    raw = chunk.strip()
-    m = re.search(r"\s+((?:[A-Z]\.)+|(?:[A-Z]\.\s*)+[A-Z]\.?|(?:[A-Z]\s+)+[A-Z]\.?|[A-Z]{1,2}\.?)$", raw)
-    if m and raw[:m.start()].strip():
-        return raw[:m.start()].strip(), m.group(1).strip()[0].lower()
-    return raw, ""
+    """Split comma-less surname + initials (e.g. 'Smith A.', 'Smith A.B.', 'Smith A. B C') into (surname, first_initial)."""
+    tokens = chunk.strip().split()
+    popped: list[str] = []
+    while len(tokens) >= 2 and re.fullmatch(r"(?:[A-Z]\.)+[A-Z]?|[A-Z]\.?|[A-Z]{2}\.?", tokens[-1]):
+        if re.fullmatch(r"[A-Z]{2}\.?", tokens[-1]) and popped:
+            break
+        popped.insert(0, tokens.pop())
+    if popped:
+        return " ".join(tokens), popped[0][0].lower()
+    return chunk.strip(), ""
 
 
 def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
