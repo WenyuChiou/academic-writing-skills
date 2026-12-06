@@ -128,6 +128,12 @@ NON_AUTHOR_WORDS = frozenset({
     "years", "yet",
 })
 
+_SURNAME_HOMONYM_NON_AUTHORS = frozenset({
+    "january", "february", "march", "april", "may", "june",
+    "july", "august", "september", "october", "november", "december",
+    "flood", "means", "near", "prior", "storm", "work",
+})
+
 LEADING_CONNECTOR_WORDS = frozenset({
     "according", "after", "against", "also", "although", "among", "and", "as",
     "at", "based", "because", "before", "between", "both", "by", "cf", "cf.",
@@ -1261,6 +1267,23 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
             or len(re.findall(r"\s+(?:&|and)\s+|、", author_clean, re.IGNORECASE)) >= 2
         )
 
+    is_org = is_org_ref or (
+        not lead_initial
+        and not non_lead_details
+        and not second_norm
+        and not has_et_al
+        and "、" not in author_clean
+        and not _has_personal_initials(author_clean)
+        and not re.search(r"\s+(?:&|and)\s+", author_clean, re.IGNORECASE)
+        and len(lead_norm.split()) >= 2
+        and lead_norm.split()[0] not in SURNAME_PARTICLES
+        and (
+            bool(ORG_NOUN_RE.search(author_clean))
+            or bool(aliases - {lead_norm})
+            or lead_norm in {"world bank", "united nations"}
+        )
+    )
+
     return {
         "raw": text,
         "lead": lead_norm,
@@ -1271,6 +1294,7 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         "non_lead_details": non_lead_details,
         "coauthor": second_norm if not multi_author else "",
         "multi_author": multi_author,
+        "is_org": is_org,
         "year": f"{base_year}{suffix}",
         "base_year": base_year,
         "suffix": suffix,
@@ -1368,6 +1392,8 @@ def _parse_cite_coauthor_chunk(chunk: str, known_ref_authors: frozenset[str]) ->
 def _extract_cite_lead_and_coauthor(
     raw_author: str,
     known_ref_authors: frozenset[str] = frozenset(),
+    *,
+    explicit_parenthetical: bool = False,
 ) -> tuple[str, tuple[tuple[str, str], ...], list[str], bool, str]:
     """Normalize an in-text author phrase into (lead, explicit_coauthor_details, aliases, has_et_al, lead_initial)."""
     phrase = _strip_leading_connectors(raw_author, known_ref_authors=known_ref_authors)
@@ -1469,11 +1495,29 @@ def _extract_cite_lead_and_coauthor(
     first_tok = lead_norm.split()[0]
     in_refs = lead_norm in known_ref_authors or any(al in known_ref_authors for al in aliases)
     if not bracket_match and not in_refs:
-        if first_tok.isdigit() or lead_norm in NON_AUTHOR_WORDS or first_tok in NON_AUTHOR_WORDS:
+        raw_head_tok = parts[0] if parts else ""
+        is_explicit_surname_homonym = (
+            (
+                raw_head_tok == "WHO"
+                and len(parts) == 1
+            )
+            or (
+                lead_norm in _SURNAME_HOMONYM_NON_AUTHORS
+                and bool(raw_head_tok)
+                and raw_head_tok[0].isupper()
+                and not raw_head_tok.isupper()
+                and (
+                    has_et_al
+                    or bool(coauthors_list)
+                    or bool(lead_initial)
+                    or (explicit_parenthetical and len(parts) == 1)
+                )
+            )
+        )
+        if first_tok.isdigit() or ((lead_norm in NON_AUTHOR_WORDS or first_tok in NON_AUTHOR_WORDS) and not is_explicit_surname_homonym):
             return "", (), [], False, ""
         if lead_norm in SURNAME_PARTICLES and len(lead_norm.split()) == 1:
             return "", (), [], False, ""
-        raw_head_tok = parts[0] if parts else ""
         if raw_head_tok and raw_head_tok[0].islower() and raw_head_tok.lower() not in SURNAME_PARTICLES:
             return "", (), [], False, ""
     if lead_norm not in aliases:
@@ -1510,34 +1554,39 @@ def _parse_parenthetical_segment(
     )
     if m_sec:
         segment = m_sec.group(1).strip()
+    year_seq = rf"(?:{YEAR_DIGITS}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|[a-z](?![A-Za-z.])|n\.d\.))*"
     segment = re.sub(
-        rf"(\b(?:{YEAR_DIGITS}[a-z]?|n\.d\.))\s*[,，]\s*{_CITE_LOCATOR_PAT}.*$",
+        rf"(\b{year_seq})\s*[,，]\s*{_CITE_LOCATOR_PAT}.*$",
         r"\1",
         segment,
         flags=re.IGNORECASE,
     ).strip()
     segment = re.sub(
-        rf"(\b(?:{YEAR_DIGITS}[a-z]?|n\.d\.))\s*[:：]\s*(?:pp?\.?\s*)?\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*\s*$",
+        rf"(\b{year_seq})\s*[:：]\s*(?:pp?\.?\s*)?\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*\s*$",
         r"\1",
         segment,
         flags=re.IGNORECASE,
     ).strip()
     segment = re.sub(
-        rf"(\b(?:{YEAR_DIGITS}[a-z]?|n\.d\.))\s*[,，]\s*(?!{YEAR_DIGITS}[a-z]?\b)\d+(?:\s*[-–—]\s*\d+)?\s*$",
+        rf"(\b{year_seq})\s*[,，]\s*(?!{YEAR_DIGITS}[a-z]?\b)\d+(?:\s*[-–—]\s*\d+)?\s*$",
         r"\1",
         segment,
         flags=re.IGNORECASE,
     ).strip()
 
-    year_seq = rf"(?:{YEAR_DIGITS}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|[a-z]|n\.d\.))*"
-    m = re.search(rf"^(?P<author>.+?)(?:,\s*|\s+|，\s*)(?P<years>{year_seq})\s*$", segment, re.IGNORECASE)
+    m = re.search(rf"^(?P<author>.+?)(?P<sep>,\s*|，\s*|\s+)(?P<years>{year_seq})\s*$", segment, re.IGNORECASE)
     if not m:
         return []
     author_raw = m.group("author").strip()
     years = _expand_year_list(m.group("years"))
     if not years:
         return []
-    lead, coauthors, aliases, has_et_al, lead_initial = _extract_cite_lead_and_coauthor(author_raw, known_ref_authors=known_ref_authors)
+    explicit_parenthetical = "," in m.group("sep") or "，" in m.group("sep")
+    lead, coauthors, aliases, has_et_al, lead_initial = _extract_cite_lead_and_coauthor(
+        author_raw,
+        known_ref_authors=known_ref_authors,
+        explicit_parenthetical=explicit_parenthetical,
+    )
     if not lead:
         return []
     return [(lead, coauthors, aliases, y, has_et_al, lead_initial) for y in years]
@@ -1664,7 +1713,7 @@ def _extract_in_text_author_year(
     """Extract all (lead_norm, coauthors, aliases, year_with_suffix, has_et_al, lead_initial) tuples from body text."""
     extracted: list[tuple[str, tuple[str, ...], list[str], str, bool, str]] = []
     seen_spans_per_para: list[tuple[int, int]] = []
-    year_list_pat = rf"(?:{YEAR_DIGITS}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|[a-z]|n\.d\.))*"
+    year_list_pat = rf"(?:{YEAR_DIGITS}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|[a-z](?![A-Za-z.])|n\.d\.))*"
 
     _lat_u = r"A-Z\u00C0-\u00D6\u00D8-\u00DE\u0100-\u024E\u1E00-\u1EFE"
     _lat_c = r"A-Za-z\u00C0-\u024F\u1E00-\u1EFF'’.-"
@@ -1782,7 +1831,7 @@ def _match_reference_indices(
 
     for idx, ref in enumerate(refs):
         matches_author = any(al in ref["aliases"] for al in aliases)
-        if not matches_author:
+        if not matches_author and ref.get("is_org"):
             for al in aliases:
                 if len(al.split()) == 1:
                     org_tokens = [tok for tok in ref["lead"].split() if tok not in {"of", "the", "and", "for"}]

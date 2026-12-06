@@ -1012,3 +1012,59 @@ def test_audit_citations_lazy_list_continuation_and_spelled_out_text_locators(tm
     assert sub_loc["status"] == "PASS" and not sub_loc["blocking_findings"], sub_loc
 
 
+def test_audit_citations_shorthand_locators_surname_homonyms_and_org_acronym_gate(tmp_path: Path):
+    # 1. Shorthand year lists followed by page/chapter locators
+    shorthand_md = tmp_path / "shorthand_locator.md"
+    shorthand_md.write_text(
+        "# 1. Results\n\n"
+        "Compare (Smith, 2020a, b, p. 4) and Smith (2020a, b, Chapter 2).\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020a). First study.\n"
+        "- Smith, A. (2020b). Second study.\n",
+        encoding="utf-8",
+    )
+    rep_short = audit_citations(shorthand_md)
+    assert rep_short["status"] == "PASS" and rep_short["references_count"] == 2 and not rep_short["findings"], rep_short
+
+    # 2. Missing author whose surname overlaps NON_AUTHOR_WORDS must emit CIT001 while date '(May 2021)' stays ignored
+    homonym_md = tmp_path / "surname_homonym.md"
+    homonym_md.write_text(
+        "# 1. Intro\n\n"
+        "Smith (2020) agrees with (May, 2021), while the May 2021 flood event and (May 2021) notice are dates.\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). A paper.\n",
+        encoding="utf-8",
+    )
+    rep_homonym = audit_citations(homonym_md)
+    cit1 = [f for f in rep_homonym["findings"] if f["code"] == "CIT001"]
+    assert rep_homonym["status"] == "FINDINGS" and len(cit1) == 1 and cit1[0]["key"] == "may (2021)", rep_homonym
+    sub_homonym = run_manuscript_check(homonym_md, stage="submission")
+    assert sub_homonym["status"] == "FINDINGS" and any(f["code"] == "CIT001" for f in sub_homonym["blocking_findings"]), sub_homonym
+
+    # 3. Organization acronym fallback gated strictly on organization authors
+    personal_db_md = tmp_path / "personal_db.md"
+    personal_db_md.write_text(
+        "# 1. Intro\n\n"
+        "Evidence follows (DB, 2020).\n\n"
+        "## References\n\n"
+        "- Di Baldassarre, G. (2020). A paper.\n",
+        encoding="utf-8",
+    )
+    rep_db = audit_citations(personal_db_md)
+    assert rep_db["status"] == "FINDINGS", rep_db
+    assert any(f["code"] == "CIT001" and f["key"] == "db (2020)" for f in rep_db["findings"]), rep_db
+    assert any(f["code"] == "CIT002" and f["key"] == "di baldassarre (2020)" for f in rep_db["findings"]), rep_db
+
+    org_who_md = tmp_path / "org_who.md"
+    org_who_md.write_text(
+        "# 1. Intro\n\n"
+        "Guidance follows (WHO, 2020).\n\n"
+        "## References\n\n"
+        "- World Health Organization. (2020). Technical report.\n",
+        encoding="utf-8",
+    )
+    rep_who = audit_citations(org_who_md)
+    assert rep_who["status"] == "PASS" and rep_who["references_count"] == 1 and not rep_who["findings"], rep_who
+
+
+
