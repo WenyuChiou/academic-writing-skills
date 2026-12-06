@@ -569,13 +569,17 @@ def _norm_md_link_key(key: str) -> str:
     return re.sub(r"\s+", " ", key.strip()).casefold()
 
 
+_MD_LINK_TITLE_PAT = r"""(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\((?:\\.|[^()\\\n])*\))"""
+_MD_LINK_DEST_PAT = r"(?:<([^<>\n]*)>|((?:\([^()\n]*\)|[^()\s\n])+))"
+
+
 def _strip_markdown_link_defs(raw: str) -> tuple[str, dict[str, str]]:
     """Extract Markdown [id]: url link definitions separately while preserving paragraph breaks."""
     cleaned: list[str] = []
     link_defs: dict[str, str] = {}
     link_def_re = re.compile(
-        r"^[ ]{0,3}\[(?!\^)([^\]\n]+)\]:[ \t]*(?:<([^>\n]+)>|([^\s<>]*(?:[./:#@?]|mailto:)[^\s<>]*))"
-        r"(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$",
+        rf"^[ ]{{0,3}}\[(?!\^)([^\]\n]+)\]:[ \t]*(?:<([^>\n]+)>|([^\s<>]*(?:[./:#@?]|mailto:)[^\s<>]*))"
+        rf"(?:[ \t]+{_MD_LINK_TITLE_PAT})?[ \t]*$",
         re.IGNORECASE,
     )
     for line in raw.splitlines():
@@ -597,7 +601,7 @@ def _unwrap_markdown_links(
 ) -> str:
     """Convert Markdown links/images to visible text while optionally keeping DOI/URL destinations in References."""
     out = re.sub(
-        r"!\[[^\]\n]*\]\((?:\([^()\n]*\)|[^()\s\n])+(?:\s+\"[^\"\n]*\")?\)",
+        rf"!\[[^\]\n]*\]\([ \t]*{_MD_LINK_DEST_PAT}(?:[ \t]+{_MD_LINK_TITLE_PAT})?[ \t]*\)",
         "",
         line,
     )
@@ -605,14 +609,14 @@ def _unwrap_markdown_links(
 
     def _repl_inline(match: re.Match[str]) -> str:
         label = match.group(1)
-        dest = match.group(2)
+        dest = match.group(2) if match.group(2) is not None else (match.group(3) or "")
         if preserve_urls_at_end and DOI_OR_URL_RE.search(dest) and not DOI_OR_URL_RE.search(label):
             if dest not in preserved:
                 preserved.append(dest)
         return label
 
     out = re.sub(
-        r"(?<!\!)\[(?!\^)([^\]\n]+)\]\(((?:\([^()\n]*\)|[^()\s\n])+)(?:\s+\"[^\"\n]*\")?\)",
+        rf"(?<!\!)\[(?!\^)((?:\[[^\]\n]+\]|[^\]\n])+)\]\([ \t]*{_MD_LINK_DEST_PAT}(?:[ \t]+{_MD_LINK_TITLE_PAT})?[ \t]*\)",
         _repl_inline,
         out,
     )
@@ -793,20 +797,23 @@ def _strip_bq_markers(exp: str, max_depth: int | None = None) -> tuple[int, str]
     return depth, rest
 
 
-def _is_md_block_boundary_line(rest: str) -> bool:
-    """Return True when rest (after '>' blockquote prefixes) is blank or begins a Markdown block."""
+def _is_md_block_boundary_line(rest: str, *, in_list: bool = False) -> bool:
+    """Return True when rest (after '>' blockquote prefixes) is blank or begins a block per CommonMark."""
     if not rest.strip():
         return True
+    ol_pat = r"[ ]*\d{1,9}[.)]\s+\S" if in_list else r"[ ]{0,3}1[.)]\s+\S"
+    ul_pat = r"[ ]*[-*•+]\s+\S" if in_list else r"[ ]{0,3}[-*•+]\s+\S"
     return bool(
         re.match(
-            r"^(?:"
-            r"[ ]{0,3}#{1,6}(?:\s|$)"
-            r"|[ ]{0,3}(?:={2,}|-{2,}|(?:[-*_][ \t]*){3,})[ \t]*$"
-            r"|[ ]{0,3}(?:`{3,}|~{3,})"
-            r"|[ ]*(?:[-*•+]\s+|\d{1,9}[.)]\s+)"
-            r"|[ ]{0,3}\[\^[^\]]+\]:"
-            r"|[ ]*\|"
-            r")",
+            rf"^(?:"
+            rf"[ ]{{0,3}}#{{1,6}}(?:\s|$)"
+            rf"|[ ]{{0,3}}(?:={{2,}}|-{{2,}}|(?:[-*_][ \t]*){{3,}})[ \t]*$"
+            rf"|[ ]{{0,3}}(?:`{{3,}}|~{{3,}})"
+            rf"|{ol_pat}"
+            rf"|{ul_pat}"
+            rf"|[ ]{{0,3}}\[\^[^\]]+\]:"
+            rf"|[ ]*\|.*\|"
+            rf")",
             rest,
         )
     )
@@ -861,7 +868,11 @@ def _strip_markdown_code_spans(text: str, *, strip_html_comments: bool = False, 
             para_end = n_len
         else:
             line_start = text.rfind("\n", 0, tick) + 1
-            start_bq = _strip_bq_markers(text[line_start:nl].expandtabs(4))[0] if is_md else 0
+            if is_md:
+                start_bq, start_rest = _strip_bq_markers(text[line_start:nl].expandtabs(4))
+                open_in_list = bool(re.match(r"^[ ]*(?:[-*•+]\s+|\d{1,9}[.)]\s+)", start_rest))
+            else:
+                start_bq, open_in_list = 0, False
             para_end = n_len
             pos = nl + 1
             while pos < n_len:
@@ -870,7 +881,11 @@ def _strip_markdown_code_spans(text: str, *, strip_html_comments: bool = False, 
                 cur_line = text[pos:line_end]
                 if is_md:
                     bq_k, rest_k = _strip_bq_markers(cur_line.expandtabs(4))
-                    if bq_k != start_bq or _is_md_block_boundary_line(rest_k):
+                    if (
+                        bq_k > start_bq
+                        or (bq_k < start_bq and not rest_k.strip())
+                        or _is_md_block_boundary_line(rest_k, in_list=open_in_list)
+                    ):
                         para_end = pos - 1
                         break
                 elif not cur_line.strip():
@@ -909,14 +924,23 @@ def _find_matching_tick_in_paragraph(
     tick_len: int,
     *,
     is_md: bool = True,
+    in_list: bool = False,
 ) -> tuple[int, int] | None:
-    """Find closing backtick run of exact tick_len on a later line before a block boundary."""
-    start_bq = _strip_bq_markers(lines[start_idx].expandtabs(4))[0] if is_md else 0
+    """Find closing backtick run of exact tick_len on a later line before a CommonMark block boundary."""
+    if is_md:
+        start_bq, start_rest = _strip_bq_markers(lines[start_idx].expandtabs(4))
+        effective_in_list = in_list or bool(re.match(r"^[ ]*(?:[-*•+]\s+|\d{1,9}[.)]\s+)", start_rest))
+    else:
+        start_bq, effective_in_list = 0, False
     for k in range(start_idx + 1, len(lines)):
         raw_k = lines[k]
         if is_md:
             bq_k, rest_k = _strip_bq_markers(raw_k.expandtabs(4))
-            if bq_k != start_bq or _is_md_block_boundary_line(rest_k):
+            if (
+                bq_k > start_bq
+                or (bq_k < start_bq and not rest_k.strip())
+                or _is_md_block_boundary_line(rest_k, in_list=effective_in_list)
+            ):
                 return None
         elif not raw_k.strip():
             return None
@@ -942,6 +966,7 @@ def _strip_inline_html_comments_on_line(
     line_idx: int = -1,
     start_pos: int = 0,
     is_md: bool = True,
+    in_list: bool = False,
 ) -> tuple[str, bool, tuple[int, int] | None]:
     """Strip HTML comments outside single- or multi-line code spans; return (cleaned, unclosed_comment, span_end)."""
     out: list[str] = [line[:start_pos]] if start_pos > 0 else []
@@ -998,7 +1023,9 @@ def _strip_inline_html_comments_on_line(
             j = c_end
         if close_end == -1:
             if lines is not None and line_idx >= 0:
-                span_end = _find_matching_tick_in_paragraph(lines, line_idx, tick_len, is_md=is_md)
+                span_end = _find_matching_tick_in_paragraph(
+                    lines, line_idx, tick_len, is_md=is_md, in_list=in_list
+                )
                 if span_end is not None:
                     out.append(line[i:])
                     return "".join(out), False, span_end
@@ -1017,6 +1044,7 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
     in_html_comment = False
     comment_bq = 0
     comment_min_col = 0
+    comment_is_block = False
     in_raw_html_tag = ""
     html_bq = 0
     html_min_col = 0
@@ -1077,12 +1105,14 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 line_idx=idx,
                 start_pos=scan_start,
                 is_md=is_md,
+                in_list=bool(list_cols),
             )
             in_html_comment = opened
             if opened:
                 bq_tmp, _ = _strip_bq_markers(line.expandtabs(4)) if is_md else (0, line)
                 comment_bq = bq_tmp
                 comment_min_col = 0
+                comment_is_block = False
             out.append(cleaned_line)
             prev_blank = not bool(cleaned_line.strip())
             continue
@@ -1092,12 +1122,19 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
         rest_indent = len(rest) - len(rest.lstrip(" "))
 
         if in_html_comment:
-            if (comment_bq > 0 and bq_depth < comment_bq) or (
-                rest.strip() and comment_min_col > 0 and rest_indent < comment_min_col
-            ):
+            is_boundary = _is_md_block_boundary_line(rest, in_list=bool(list_cols))
+            bq_exited = comment_bq > 0 and bq_depth < comment_bq and (comment_is_block or is_boundary)
+            list_exited = (
+                comment_min_col > 0
+                and bool(rest.strip())
+                and rest_indent < comment_min_col
+                and (comment_is_block or is_boundary)
+            )
+            if bq_exited or list_exited:
                 in_html_comment = False
                 comment_bq = 0
                 comment_min_col = 0
+                comment_is_block = False
             else:
                 end_c = rest.find("-->")
                 if end_c == -1:
@@ -1106,18 +1143,20 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 in_html_comment = False
                 comment_bq = 0
                 comment_min_col = 0
+                comment_is_block = False
                 after = rest[end_c + 3:]
                 if not after.strip():
                     out.append("")
                     prev_blank = True
                     continue
                 cleaned_after, opened, code_span_end = _strip_inline_html_comments_on_line(
-                    after, lines=lines, line_idx=idx, is_md=is_md
+                    after, lines=lines, line_idx=idx, is_md=is_md, in_list=bool(list_cols)
                 )
                 in_html_comment = opened
                 if opened:
                     comment_bq = bq_depth
                     comment_min_col = 0
+                    comment_is_block = False
                 out.append(cleaned_after)
                 prev_blank = not bool(cleaned_after.strip())
                 continue
@@ -1143,12 +1182,13 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                     prev_blank = True
                     continue
                 cleaned_after, opened, code_span_end = _strip_inline_html_comments_on_line(
-                    after, lines=lines, line_idx=idx, is_md=is_md
+                    after, lines=lines, line_idx=idx, is_md=is_md, in_list=bool(list_cols)
                 )
                 in_html_comment = opened
                 if opened:
                     comment_bq = bq_depth
                     comment_min_col = 0
+                    comment_is_block = False
                 out.append(cleaned_after)
                 prev_blank = not bool(cleaned_after.strip())
                 continue
@@ -1235,6 +1275,7 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 prev_blank = True
                 continue
 
+        m_li: re.Match[str] | None = None
         if is_md and not in_refs and indent <= base_col + 3:
             m_li = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", rest)
             if m_li:
@@ -1246,12 +1287,14 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
 
         if is_md:
             cleaned_line, opened, code_span_end = _strip_inline_html_comments_on_line(
-                line, lines=lines, line_idx=idx, is_md=is_md
+                line, lines=lines, line_idx=idx, is_md=is_md, in_list=bool(list_cols)
             )
             if opened:
                 in_html_comment = True
                 comment_bq = bq_depth
                 comment_min_col = base_col
+                content_after_list = rest[len(m_li.group(0)):].lstrip() if m_li else stripped
+                comment_is_block = content_after_list.startswith("<!--")
         else:
             cleaned_line = line
 

@@ -1867,3 +1867,57 @@ def test_audit_citations_solo_citation_does_not_match_coauthored_reference(tmp_p
     assert any(f["code"] == "CIT001" and f["key"] == "smith (2020)" for f in rep["findings"]), rep
     assert any(f["code"] == "CIT002" and f["key"] == "smith (2020)" for f in rep["findings"]), rep
     assert run_manuscript_check(md_path, stage="submission")["status"] == "FINDINGS"
+
+
+def test_audit_citations_markdown_multiline_code_span_numbered_continuation(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_code_span_2_example.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "We show `<!--\n"
+        "2. example`.\n\n"
+        "Smith (2020) disagrees with (Ghost, 2021).\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "FINDINGS" and rep["references_count"] == 1 and any(
+        f["code"] == "CIT001" and f["key"] == "ghost (2021)" for f in rep["findings"]
+    ), rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "FINDINGS"
+
+
+def test_audit_citations_markdown_lazy_quoted_inline_html_comment_stays_hidden(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_lazy_quote_comment.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "> Text <!-- draft\n"
+        "Smith (2020)\n"
+        "-->\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Hidden by lazy quote comment.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "PASS_WITH_DIAGNOSTICS" and rep["citations_extracted"] == 0 and any(
+        f["code"] == "CIT002" and f["key"] == "smith (2020)" for f in rep["findings"]
+    ), rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "FINDINGS"
+
+
+def test_audit_citations_markdown_inline_link_all_title_delimiters(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_link_title_delimiters.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "[Smith](https://example.org/paper 'Paper') (2020), "
+        "[Jones](https://example.org/p2 (Second)) (2021), and "
+        '[Lee](<https://example.org/p 3> "Third") (2022) agree.\n\n'
+        "## References\n\n"
+        "- Smith, A. (2020). One. https://doi.org/10.1000/smith\n"
+        "- Jones, B. (2021). Two. https://doi.org/10.1000/jones\n"
+        "- Lee, C. (2022). [Three](<https://doi.org/10.1000/lee> 'DOI').\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=True)
+    assert rep["status"] == "PASS" and rep["references_count"] == 3 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
