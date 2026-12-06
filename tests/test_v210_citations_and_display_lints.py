@@ -54,7 +54,8 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
         "Household adaptation builds on foundational dynamics (Di Baldassarre et al., 2013; Mondino et al., 2020) "
         "as well as recent federal reviews (U.S. Government Accountability Office, 2026) and agency manuals "
         "(Intergovernmental Panel on Climate Change [IPCC], 2022; Federal Emergency Management Agency [FEMA], 2026a, b). "
-        "Avila and Cangialosi (2011) document the Hurricane Irene (2011) baseline, while Nikolic (2021) extends it "
+        "Avila and Cangialosi (2011) document the Hurricane Irene (2011) baseline, while Nikolic (2021) extends it; "
+        "García (2020) and Müller and Schäfer (2021) corroborate those slopes "
         "(cf. Lin & Mitchell, 2020; Lin & Adams, 2020); "
         "中文研究亦指出相同方向（王小明，2022）。New Jersey data come from New Jersey Department of Community Affairs [NJDCA] (2023) "
         "and state blogs like Koller (2025).\n\n"
@@ -63,11 +64,13 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
         "- Di Baldassarre, G., Kooy, M., & Viglione, A. (2013). Socio-hydrology dynamics. Water Resour. Res. https://doi.org/10.1000/db\n"
         "- FEMA. (2026a). Historical claims. https://www.fema.gov/a\n"
         "- FEMA. (2026b). Redacted claims. https://www.fema.gov/b\n"
+        "- García, M. (2020). Accented narrative citation check. https://doi.org/10.1000/garcia\n"
         "- IPCC. (2022). Climate Change 2022: Impacts, Adaptation, and Vulnerability. https://doi.org/10.1000/ipcc\n"
         "- Koller, S. (2025, December 9). Renters vulnerable to climate disasters. https://example.org/koller\n"
         "- Lin, Y., & Adams, R. T. (2020). Two-author disambiguation two. https://doi.org/10.1000/lin-adams\n"
         "- Lin, Y., & Mitchell, K. E. (2020). Two-author disambiguation one. https://doi.org/10.1000/lin-mitchell\n"
         "- Mondino, E., Scolobig, A., Borga, M., & Di Baldassarre, G. (2020). Flood risk awareness. Water. https://doi.org/10.1000/mondino\n"
+        "- Müller, H., & Schäfer, K. (2021). Dual accented narrative match. https://doi.org/10.1000/muller\n"
         "- New Jersey Department of Community Affairs [NJDCA]. (2023). Blue Acres Manual. https://example.org/njdca\n"
         "- Nikolić, I., & Dam, K. H. (2021). Agent adaptation models. https://doi.org/10.1000/nikolic\n"
         "- U.S. Government Accountability Office. (2026). Flood risk mitigation. https://www.gao.gov/2026\n"
@@ -79,7 +82,7 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
     report = audit_citations(md, check_doi=True)
     assert report["status"] == "PASS", report
     assert report["style"] == "author-year"
-    assert report["references_count"] == 13
+    assert report["references_count"] == 15
     assert report["blocking_count"] == 0
     assert report["diagnostic_count"] == 0
 
@@ -88,7 +91,7 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     md = tmp_path / "errors.md"
     md.write_text(
         "# 1. Results\n\n"
-        "Claims depend on prior fits (Ghost, 2024; FEMA, 2026; Chen, 2020; Avila & Cangialosi, 2012).\n\n"
+        "Claims depend on prior fits (Ghost, 2024; FEMA, 2026; Chen, 2020; Avila & WrongCo, 2011; Avila & Cangialosi, 2012).\n\n"
         "# References\n\n"
         "- Avila, L. A., & Cangialosi, J. (2011). Hurricane report. https://doi.org/10.1000/irene\n"
         "- Chen, X. (2020). First 2020 paper. https://doi.org/10.1000/c1\n"
@@ -106,10 +109,23 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
 
     cit001_keys = {f["key"] for f in by_code["CIT001"]}
     assert "ghost (2024)" in cit001_keys
+    assert "avila (2011)" in cit001_keys  # explicit wrong coauthor rejected
     assert "avila (2012)" in cit001_keys
     # Closest year hint when author exists in References
     avila_msg = next(f["message"] for f in by_code["CIT001"] if f["key"] == "avila (2012)")
     assert "2011" in avila_msg
+
+    # Unbulleted plain-text consecutive reference lines without blank lines stay distinct
+    unbulleted_txt = tmp_path / "plain_refs.txt"
+    unbulleted_txt.write_text(
+        "Discussion builds on Smith (2020) and Jones (2021).\n\n"
+        "References\n"
+        "Smith, A. (2020). First line reference.\n"
+        "Jones, B. (2021). Second line reference without blank separator.\n",
+        encoding="utf-8",
+    )
+    plain_rep = audit_citations(unbulleted_txt)
+    assert plain_rep["status"] == "PASS" and plain_rep["references_count"] == 2, plain_rep
 
     assert any(f["key"] == "orphanref (2019)" for f in by_code["CIT002"])
     cit003_keys = {f["key"] for f in by_code["CIT003"]}
@@ -142,6 +158,18 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
     assert report["references_count"] == 3
     assert report["blocking_count"] == 0
     assert report["diagnostic_count"] == 0
+
+    # Even when References is the very last block in document.xml, footnote citations stay in body_paragraphs
+    tail_ref_docx = _make_docx(
+        tmp_path / "tail_refs_with_footnote.docx",
+        '<w:p><w:r><w:t>Body text cites Smith (2020).</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Lin, Y. (2023). Cited only in footnote.</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Smith, A. (2020). Cited in body.</w:t></w:r></w:p>',
+        footnotes_xml=fn_xml,
+    )
+    tail_rep = audit_citations(tail_ref_docx)
+    assert tail_rep["status"] == "PASS" and tail_rep["references_count"] == 2, tail_rep
 
 
 def test_audit_citations_numeric_handles_ranges_decimals_gaps_and_duplicates(tmp_path: Path):

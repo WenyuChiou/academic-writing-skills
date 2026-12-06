@@ -150,9 +150,7 @@ def extract_document_paragraphs(path: Path) -> list[str]:
     suffix = path.suffix.lower()
     if suffix == ".docx":
         report = extract_docx_accepted_report(path)
-        paras = list(report["paragraphs"])
-        paras.extend(_extract_docx_note_paragraphs(path))
-        return paras
+        return list(report["paragraphs"])
 
     if suffix in {".md", ".markdown", ".txt"}:
         raw = path.read_text(encoding="utf-8-sig")
@@ -162,6 +160,7 @@ def extract_document_paragraphs(path: Path) -> list[str]:
 
         blocks: list[str] = []
         current: list[str] = []
+        in_refs = False
 
         def flush() -> None:
             if current:
@@ -175,13 +174,28 @@ def extract_document_paragraphs(path: Path) -> list[str]:
             if not line:
                 flush()
                 continue
-            is_heading = bool(re.match(r"^#{1,6}\s+\S", line)) or bool(REF_HEADING_RE.match(line)) or bool(SM_REF_HEADING_RE.match(line))
+            is_ref_head = bool(REF_HEADING_RE.match(line))
+            is_heading = (
+                bool(re.match(r"^#{1,6}\s+\S", line))
+                or is_ref_head
+                or bool(SM_REF_HEADING_RE.match(line))
+                or (len(line) <= 90 and bool(POST_REF_BODY_HEADING_RE.match(line)))
+            )
             is_new_list_item = bool(re.match(r"^(?:[-*•]\s+|\[\d+\]\s+|\d+\.\s+\S)", line))
             is_table_row = line.startswith("|")
             if is_heading:
                 flush()
                 blocks.append(line)
+                in_refs = is_ref_head
             elif is_new_list_item or is_table_row:
+                flush()
+                current.append(line)
+            elif (
+                in_refs
+                and current
+                and (YEAR_PAREN_RE.search(line) or YEAR_FALLBACK_RE.search(line))
+                and (YEAR_PAREN_RE.search(" ".join(current)) or YEAR_FALLBACK_RE.search(" ".join(current)))
+            ):
                 flush()
                 current.append(line)
             else:
@@ -438,7 +452,15 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
     aliases.add(lead_norm)
 
     second_norm = _extract_second_author(author_clean)
-    has_et_al = bool(re.search(r"\bet\s+al\.?\b", author_clean, re.IGNORECASE))
+    all_authors: set[str] = {lead_norm}
+    if second_norm:
+        all_authors.add(second_norm)
+    for seg in re.split(r"(?:,|&|\band\b|、)", author_clean, flags=re.IGNORECASE):
+        tok = _norm_author(seg)
+        if tok and len(tok) >= 2 and not re.fullmatch(r"(?:[a-z]\s*)+", tok):
+            all_authors.add(tok)
+
+    has_et_al = bool(re.search(r"\bet\s+al\.?\b|\b等\b", author_clean, re.IGNORECASE))
     multi_author = (
         has_et_al
         or len(re.findall(r",\s*[A-Z]\.", author_clean)) >= 3
@@ -449,6 +471,7 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
         "raw": text,
         "lead": lead_norm,
         "aliases": aliases,
+        "all_authors": all_authors,
         "coauthor": second_norm if not multi_author else "",
         "multi_author": multi_author,
         "year": f"{base_year}{suffix}",
@@ -585,12 +608,14 @@ def _extract_in_text_author_year(body_paragraphs: list[str]) -> list[tuple[str, 
     seen_spans_per_para: list[tuple[int, int]] = []
     year_list_pat = r"(?:(?:19|20)\d{2}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:(?:19|20)\d{2}[a-z]?|[a-z]|n\.d\.))*"
 
+    _lat_u = r"A-Z\u00C0-\u00D6\u00D8-\u00DE\u0100-\u024E\u1E00-\u1EFE"
+    _lat_c = r"A-Za-z\u00C0-\u024F\u1E00-\u1EFF'’.-"
     paren_re = re.compile(r"[（(]([^()（）\n]{4,260})[)）]")
     narrative_re = re.compile(
         rf"(?<![A-Za-z0-9_])"
-        rf"(?P<author>(?:[A-Z][A-Za-z'’.-]+(?:\s+(?:de|del|della|der|di|du|la|le|van|von|and|of|the|for|[A-Z][A-Za-z'’.-]+)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
+        rf"(?P<author>(?:[{_lat_u}][{_lat_c}]+(?:\s+(?:de|del|della|der|di|du|la|le|van|von|and|of|the|for|[{_lat_u}][{_lat_c}]+)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
         rf"[\u4e00-\u9fff]{{2,5}})"
-        rf"(?:\s*(?:&|and|、|與|和|与)\s*(?:[A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+)?|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?|等))?)"
+        rf"(?:\s*(?:&|and|、|與|和|与)\s*(?:[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?|等))?)"
         rf"\s*[（(](?P<years>{year_list_pat})(?:,\s*(?:pp?\.|ch\.|fig\.|tab\.|table|figure)[^)）]*)?[)）]"
     )
 
@@ -652,10 +677,16 @@ def _match_reference_indices(
             bare_ambig_matches.append(idx)
 
     if exact_matches:
-        if coauthor and len(exact_matches) > 1:
-            filtered = [i for i in exact_matches if refs[i]["coauthor"] == coauthor]
+        if coauthor:
+            filtered = [
+                i for i in exact_matches
+                if (not refs[i]["coauthor"] and not refs[i]["multi_author"])
+                or refs[i]["coauthor"] == coauthor
+                or coauthor in refs[i]["all_authors"]
+            ]
             if filtered:
                 return filtered, None
+            return [], "COAUTHOR_MISMATCH"
         return exact_matches, None
 
     if bare_ambig_matches:
@@ -812,6 +843,11 @@ def audit_citations(
         }
 
     body_paragraphs, ref_lines, part_info = partition_body_and_references(paragraphs)
+    if ms_path.suffix.lower() == ".docx":
+        note_paras = _extract_docx_note_paragraphs(ms_path)
+        if note_paras:
+            body_paragraphs.extend(note_paras)
+            part_info["body_paragraphs"] = len(body_paragraphs)
     if not part_info["found_references"]:
         return {
             "status": "SKIPPED_NO_REFERENCES",
