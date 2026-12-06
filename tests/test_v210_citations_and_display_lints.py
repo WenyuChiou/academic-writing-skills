@@ -2205,3 +2205,38 @@ def test_audit_citations_markdown_self_closing_slash_on_code_tag_excluded(tmp_pa
     rep = audit_citations(md_path, check_doi=False)
     assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
     assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_personal_communications_exempted(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_personal_comm.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Follow-up clarification (A. Smith, personal communication, June 1, 2020) and "
+        "B. Lee (personal communication, May 3, 2021) alongside multi-source note "
+        "(C. Chen, pers. comm., 2022; Jones, 2020) and (王小明，私人通訊，2021).\n\n"
+        "## References\n\n"
+        "- Jones, B. (2020). Published baseline.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=False)
+    assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_comp010_table_note_leading_dot_decimals_masked(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_table_note_leading_dot.md"
+    md_path.write_text(
+        "# Results\n\n"
+        "| Variable | Beta |\n"
+        "| --- | --- |\n"
+        "| Age | 0.42 |\n\n"
+        "Note. *p < .05. **p < .01.\n\n"
+        "| Metric | Value |\n"
+        "| --- | --- |\n"
+        "| Fit | 0.91 |\n\n"
+        "Note: r = -.34, p = .002; *p<.05. **p<.01.\n",
+        encoding="utf-8",
+    )
+    findings = check_table_notes(md_path)
+    assert not any(f.get("code") == "COMP010" for f in findings), findings
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"

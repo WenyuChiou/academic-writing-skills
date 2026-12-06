@@ -903,7 +903,7 @@ def check_docx_tables(path: Path) -> list[dict[str, Any]]:
 
 def _count_note_sentences(note_body: str) -> int:
     """Count sentences in a table note body after masking decimals and scholarly abbreviations."""
-    masked = re.sub(r"\d+\.\d+", "0", note_body)
+    masked = re.sub(r"(?:\d+(?:\.\d+)+|(?<![A-Za-z0-9])\.\d+)", "0", note_body)
     masked = _NOTE_ABBR_MASK_RE.sub("ABBR", masked)
     masked = re.sub(r"\b[A-Za-z]\.", "I", masked)
     terminators = re.findall(r"[.!?。！？]+", masked)

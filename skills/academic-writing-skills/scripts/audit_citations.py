@@ -2666,6 +2666,13 @@ _CITE_LOCATOR_PAT = (
     r"|附[錄录]"
     r")"
 )
+_PERSONAL_COMM_RE = re.compile(
+    r"(?:\bpersonal\s+(?:communications?|interviews?|correspondence|emails?|e-mails?|conversations?|letters?)\b"
+    r"|\bpers\.?\s+comm\.?(?=\s*[,;.)）\d]|$)"
+    r"|\bemail\s+communications?\b"
+    r"|私人通[訊讯]|個人通[訊讯]|个人通[讯信]|私人通信|個人訪談|个人访谈|面談紀錄|面谈记录)",
+    re.IGNORECASE,
+)
 
 
 def _parse_parenthetical_segment(
@@ -2683,6 +2690,8 @@ def _parse_parenthetical_segment(
     )
     if m_sec:
         segment = m_sec.group(1).strip()
+    if _PERSONAL_COMM_RE.search(segment):
+        return []
     year_seq = (
         rf"(?:{YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT})"
         rf"(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT}|[-–—]?[a-z](?![A-Za-z.]|\s+\d)))*"
