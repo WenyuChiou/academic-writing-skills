@@ -614,9 +614,10 @@ def _extract_text_paragraph_entries_and_footnotes(
                 flush()
                 in_indented_code = True
                 continue
-            while list_cols and indent < list_cols[-1]:
-                list_cols.pop()
             m_md_list = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", expanded)
+            if m_md_list or prev_ended_block or line.startswith(("|", ">")):
+                while list_cols and indent < list_cols[-1]:
+                    list_cols.pop()
             if m_md_list:
                 content_col = len(m_md_list.group(0))
                 if not list_cols or content_col > list_cols[-1]:
@@ -1480,6 +1481,20 @@ def _extract_cite_lead_and_coauthor(
     return (aliases[0] if bracket_match else lead_norm), tuple(coauthors_list), aliases, has_et_al, lead_initial
 
 
+_CITE_LOCATOR_PAT = (
+    r"(?:"
+    r"(?:pp?|ch|pts?|ll?|nn?|ex|app)\."
+    r"|(?:chaps?|secs?|sects?|paras?|figs?|tabs?|eqs?|vols?)\b\.?"
+    r"|(?:pages?|chapters?|sections?|paragraphs?|appendi(?:x|ces)|figures?|tables?|equations?"
+    r"|parts?|volumes?|lines?|notes?|boxes?|plates?|slides?|panels?|supplements?"
+    r"|theorems?|lemmas?|propositions?|corollaries|corollary|definitions?|remarks?|examples?)\b"
+    r"|[§¶]+"
+    r"|第\s*[0-9一二三四五六七八九十百]+\s*[頁页章節节條条段表圖图]"
+    r"|附[錄录]"
+    r")"
+)
+
+
 def _parse_parenthetical_segment(
     seg: str,
     known_ref_authors: frozenset[str] = frozenset(),
@@ -1496,8 +1511,8 @@ def _parse_parenthetical_segment(
     if m_sec:
         segment = m_sec.group(1).strip()
     segment = re.sub(
-        r",\s*(?:pp?\.|ch\.|chap\.|sect?\.|fig(?:ure)?\.?|tab(?:le)?\.?|eq\.?)\s*.*$",
-        "",
+        rf"(\b(?:{YEAR_DIGITS}[a-z]?|n\.d\.))\s*[,，]\s*{_CITE_LOCATOR_PAT}.*$",
+        r"\1",
         segment,
         flags=re.IGNORECASE,
     ).strip()
@@ -1659,7 +1674,7 @@ def _extract_in_text_author_year(
         rf"(?P<author>(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+(?:{_particle}|and|of|the|for|[{_lat_u}0-9][0-9{_lat_c}]*)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
         rf"[\u4e00-\u9fff]{{2,5}})"
         rf"(?:(?:,\s*(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+){{0,3}}|、\s*[\u4e00-\u9fff]{{2,5}}){{0,4}}\s*,?\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+){{0,3}}|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等))?)"
-        rf"\s*[（(](?P<years>{year_list_pat})(?:[,，]\s*(?i:pp?\.|ch\.|chap\.|sect?\.|fig(?:ure)?\.?|tab(?:le)?\.?|eq\.?)(?:[^()（）]|\([^()]*\)|（[^（）]*）)*|[:：]\s*(?:pp?\.?\s*)?\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*|[,，]\s*(?!{YEAR_DIGITS}[a-z]?\b)\d+(?:\s*[-–—]\s*\d+)?)?[)）]"
+        rf"\s*[（(](?P<years>{year_list_pat})(?:[,，]\s*(?i:{_CITE_LOCATOR_PAT})(?:[^()（）]|\([^()]*\)|（[^（）]*）)*|[:：]\s*(?:pp?\.?\s*)?\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*|[,，]\s*(?!{YEAR_DIGITS}[a-z]?\b)\d+(?:\s*[-–—]\s*\d+)?)?[)）]"
     )
 
     def _collect_paren_spans(sub: str, base_offset: int) -> None:

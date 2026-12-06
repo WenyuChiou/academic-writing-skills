@@ -977,3 +977,38 @@ def test_audit_citations_hyphenated_initials_ordered_coauthors_and_indented_md_c
     rep_indented = audit_citations(indented_md)
     assert rep_indented["status"] == "PASS" and rep_indented["references_count"] == 3 and not rep_indented["findings"], rep_indented
 
+
+def test_audit_citations_lazy_list_continuation_and_spelled_out_text_locators(tmp_path: Path):
+    lazy_list_md = tmp_path / "lazy_list.md"
+    lazy_list_md.write_text(
+        "# 1. Methods\n\n"
+        "- First line\n"
+        "lazy continuation\n\n"
+        "    Smith (2020) confirms this.\n\n"
+        "Back to paragraph at column zero.\n\n"
+        "    print(\"(Ghost, 2021)\")\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Validated finding.\n",
+        encoding="utf-8",
+    )
+    rep_lazy = audit_citations(lazy_list_md)
+    assert rep_lazy["status"] == "PASS" and rep_lazy["references_count"] == 1 and not rep_lazy["findings"], rep_lazy
+
+    loc_md = tmp_path / "spelled_out_locators.md"
+    loc_md.write_text(
+        "# 1. Literature\n\n"
+        "See (Smith, 2020, Chapter 2), Smith (2020, Appendix A), (Jones, 2021, Section 3.2), "
+        "Brown (2022, paragraph 4), and (Lee, 2023, Table S1).\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). A book.\n"
+        "- Jones, B. (2021). Second work.\n"
+        "- Brown, C. (2022). Third work.\n"
+        "- Lee, D. (2023). Fourth work.\n",
+        encoding="utf-8",
+    )
+    rep_loc = audit_citations(loc_md)
+    assert rep_loc["status"] == "PASS" and rep_loc["references_count"] == 4 and not rep_loc["findings"], rep_loc
+    sub_loc = run_manuscript_check(loc_md, stage="submission")
+    assert sub_loc["status"] == "PASS" and not sub_loc["blocking_findings"], sub_loc
+
+
