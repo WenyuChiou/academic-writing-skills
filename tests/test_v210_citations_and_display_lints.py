@@ -1423,6 +1423,22 @@ def test_audit_citations_distinct_org_shared_acronym_and_markdown_auto_ordered_r
     assert rep_txt_dup["status"] == "FINDINGS" and any(f["code"] == "CIT003" for f in rep_txt_dup["findings"]), rep_txt_dup
 
 
+def test_audit_citations_markdown_plus_bullets_and_html_entities(tmp_path: Path):
+    plus_entities_md = tmp_path / "plus_and_entities.md"
+    plus_entities_md.write_text(
+        "# 1. Intro\n\n"
+        "Smith &amp; Jones (2020) and O&#39;Connor (2021) agree on calibration.\n\n"
+        "## References\n\n"
+        "+ Smith, A., &amp; Jones, B. (2020). First study.\n"
+        "+ O&rsquo;Connor, P. (2021). Second study.\n",
+        encoding="utf-8",
+    )
+    rep_pe = audit_citations(plus_entities_md)
+    assert rep_pe["status"] == "PASS" and rep_pe["references_count"] == 2 and not rep_pe["findings"], rep_pe
+    assert run_manuscript_check(plus_entities_md, stage="submission")["status"] == "PASS"
+
+
+
 
 
 

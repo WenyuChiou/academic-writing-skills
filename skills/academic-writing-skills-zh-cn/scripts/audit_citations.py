@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -664,7 +665,9 @@ def _extract_text_paragraph_entries_and_footnotes(
         raw, md_link_defs = _strip_markdown_link_defs(raw)
         if md_footnotes:
             md_footnotes = {
-                k: _unwrap_markdown_links(v, link_defs=md_link_defs, preserve_urls_at_end=False).strip()
+                k: html.unescape(
+                    _unwrap_markdown_links(v, link_defs=md_link_defs, preserve_urls_at_end=False)
+                ).replace("\u00a0", " ").strip()
                 for k, v in md_footnotes.items()
             }
 
@@ -723,7 +726,7 @@ def _extract_text_paragraph_entries_and_footnotes(
             not current
             and idx < len(raw_lines)
             and re.fullmatch(r"(?:={2,}|-{2,})", raw_lines[idx].strip())
-            and not re.match(r"^(?:[-*•]\s+|\[\d+\]\s+|\||#{1,6}\s)", line)
+            and not re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\||#{1,6}\s)", line)
         ):
             idx += 1
             is_ref_head = bool(REF_HEADING_RE.match(line))
@@ -746,6 +749,7 @@ def _extract_text_paragraph_entries_and_footnotes(
             continue
         if is_md:
             line = _unwrap_markdown_links(line, link_defs=md_link_defs, preserve_urls_at_end=in_refs)
+            line = html.unescape(line).replace("\u00a0", " ").strip()
             if not line:
                 continue
         is_ref_head = bool(REF_HEADING_RE.match(line))
@@ -771,7 +775,7 @@ def _extract_text_paragraph_entries_and_footnotes(
             elif re.match(r"^[-*•+]\s+", line) or prev_ended_block:
                 ref_ol_next = None
                 ref_ol_delim = None
-        is_new_list_item = bool(re.match(r"^(?:[-*•]\s+|\[\d+\]\s+|\d+[.)]\s+\S)", line))
+        is_new_list_item = bool(re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\d+[.)]\s+\S)", line))
         is_table_row = line.startswith("|")
         if is_heading:
             flush()
@@ -824,7 +828,7 @@ def _split_inline_references_if_needed(lines: list[str]) -> list[str]:
     """Split single-paragraph Markdown reference blocks containing multiple newline-free list entries."""
     out: list[str] = []
     for item in lines:
-        cleaned = re.sub(r"^\s*[-*•]\s+", "", item).strip()
+        cleaned = re.sub(r"^\s*[-*•+]\s+", "", item).strip()
         if cleaned:
             out.append(cleaned)
     return out
@@ -1458,7 +1462,7 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
     text = line.strip()
     if not text:
         return None
-    text = re.sub(r"^(?:[-*•]|\d+[.)])\s+", "", text).strip()
+    text = re.sub(r"^(?:[-*•+]|\d+[.)])\s+", "", text).strip()
 
     m_paren = YEAR_PAREN_RE.search(text)
     m_pub_fall = YEAR_PUB_FALLBACK_RE.search(text)
