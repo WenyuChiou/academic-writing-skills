@@ -137,13 +137,14 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     assert "2011" in avila_msg
 
     # Unbulleted plain-text consecutive reference lines without blank lines stay distinct
-    # (including unparenthesized org entries), while wrapped title lines stay part of one reference
+    # (including unparenthesized org entries), while wrapped title lines (including 'Data availability...')
+    # stay part of one reference, and nested locator parens ('Fig. 2(a)') still reconcile cleanly
     unbulleted_txt = tmp_path / "plain_refs.txt"
     unbulleted_txt.write_text(
-        "Discussion builds on Smith (2020), Jones (2021), FEMA (2020), and WHO (2021).\n\n"
+        "Discussion builds on (Smith, 2020, Fig. 2(a)), Jones (2021, Fig. 1(b)), FEMA (2020), and WHO (2021).\n\n"
         "References\n"
         "Smith, A. (2020).\n"
-        "Flood impacts in 2019. Journal of Research.\n"
+        "Data availability in ecological research 2019. Journal of Research.\n"
         "Jones, B. (2021). Second line reference without blank separator.\n"
         "FEMA. 2020. First report.\n"
         "WHO. 2021. Second report.\n",
@@ -176,6 +177,20 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     assert ambig_rep["status"] == "FINDINGS"
     assert any(f["code"] == "CIT003" and f["key"] == "smith (2020)" for f in ambig_rep["findings"]), ambig_rep
     assert sum(1 for f in ambig_rep["findings"] if f["code"] == "CIT002") == 2, ambig_rep
+
+    # Ambiguous coauthor match ('Smith and Jones') spanning two distinct 3-author teams also emits CIT003
+    ambig_team = tmp_path / "ambig_team.md"
+    ambig_team.write_text(
+        "# 1. Intro\n\nBoth claims follow (Smith and Jones, 2020).\n\n"
+        "# References\n\n"
+        "- Smith, A., Jones, B., & Brown, C. (2020). Team one.\n"
+        "- Smith, A., Jones, B., & White, D. (2020). Team two.\n",
+        encoding="utf-8",
+    )
+    ambig_team_rep = audit_citations(ambig_team)
+    assert ambig_team_rep["status"] == "FINDINGS"
+    assert any(f["code"] == "CIT003" and f["key"] == "smith (2020)" for f in ambig_team_rep["findings"]), ambig_team_rep
+    assert sum(1 for f in ambig_team_rep["findings"] if f["code"] == "CIT002") == 2, ambig_team_rep
 
     # Supplementary 'References' under Supporting Information (including nested ## Methods) must NOT replace main References
     si_refs_md = tmp_path / "si_refs.md"

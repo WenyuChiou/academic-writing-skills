@@ -44,20 +44,27 @@ SM_REF_HEADING_RE = re.compile(
     r"supporting\s+information\s+references|supplementary\s+references)\s*:?\s*$",
     re.IGNORECASE,
 )
-SUPPLEMENT_HEADING_RE = re.compile(
-    r"^(?:#{1,6}\s+)?(?:\d+(?:\.\d+)*\.?\s+)?"
+_SI_CORE = (
     r"(?:appendix(?:\s+[a-z0-9]+)?|appendices|"
     r"supplementary\s+(?:material|information|data|files?)|"
-    r"supporting\s+information|附錄|附录)\b",
+    r"supporting\s+information(?:\s+for\s+publication)?|附錄|附录)"
+)
+SUPPLEMENT_HEADING_RE = re.compile(
+    rf"^(?:#{{1,6}}\s+(?:\d+(?:\.\d+)*\.?\s+)?{_SI_CORE}\b|"
+    rf"(?:\d+(?:\.\d+)*\.?\s+)?{_SI_CORE}\s*:?\s*$)",
     re.IGNORECASE,
 )
+_POST_CORE = (
+    r"(?:tables?(?:\s+(?:captions?|list|s?\d+))?|figures?(?:\s+(?:captions?|list|s?\d+))?|"
+    r"figure\s+captions?|table\s+captions?|"
+    r"appendix(?:\s+[a-z0-9]+)?|appendices|supplementary\s+(?:material|information|data|files?)|"
+    r"supporting\s+information(?:\s+for\s+publication)?|acknowledg(?:e)?ments?|author\s+contributions?|"
+    r"open\s+research|data\s+availability(?:\s+statement)?|funding|conflict(?:s)?\s+of\s+interest|"
+    r"附錄|附录|圖表|图表|誌謝|致谢)"
+)
 POST_REF_BODY_HEADING_RE = re.compile(
-    r"^(?:#{1,6}\s+)?(?:\d+(?:\.\d+)*\.?\s+)?"
-    r"(?:tables?|figures?|figure\s+captions?|table\s+captions?|"
-    r"appendix(?:\s+[a-z0-9]+)?|appendices|supplementary\s+(?:material|information|data)|"
-    r"supporting\s+information|acknowledg(?:e)?ments?|author\s+contributions?|"
-    r"open\s+research|data\s+availability|funding|conflict(?:s)?\s+of\s+interest|"
-    r"附錄|附录|圖表|图表|誌謝|致谢)\b",
+    rf"^(?:#{{1,6}}\s+(?:\d+(?:\.\d+)*\.?\s+)?{_POST_CORE}\b|"
+    rf"(?:\d+(?:\.\d+)*\.?\s+)?{_POST_CORE}\s*:?\s*$)",
     re.IGNORECASE,
 )
 
@@ -485,10 +492,11 @@ def partition_body_and_references(paragraphs: list[str]) -> tuple[list[str], lis
             and bool(
                 re.match(
                     r"^(?:\d+(?:\.\d+)*\.?\s+)?"
-                    r"(?:tables?|figures?|figure\s+captions?|table\s+captions?|"
+                    r"(?:tables?(?:\s+(?:captions?|list|s?\d+))?|figures?(?:\s+(?:captions?|list|s?\d+))?|"
+                    r"figure\s+captions?|table\s+captions?|"
                     r"acknowledg(?:e)?ments?|author\s+contributions?|"
-                    r"open\s+research|data\s+availability|funding|conflict(?:s)?\s+of\s+interest|"
-                    r"圖表|图表|誌謝|致谢)\b",
+                    r"open\s+research|data\s+availability(?:\s+statement)?|funding|conflict(?:s)?\s+of\s+interest|"
+                    r"圖表|图表|誌謝|致谢)\s*:?\s*$",
                     stripped,
                     re.IGNORECASE,
                 )
@@ -1038,6 +1046,43 @@ def _resolve_narrative_author(
     return first_res
 
 
+def _iter_balanced_parens(text: str) -> list[tuple[int, int, str]]:
+    """Yield outer balanced (...) or （...） groups as (start, end, inner_text)."""
+    results: list[tuple[int, int, str]] = []
+    depth = 0
+    start = -1
+    for idx, ch in enumerate(text):
+        if ch in {"(", "（"}:
+            if depth == 0:
+                start = idx
+            depth += 1
+        elif ch in {")", "）"} and depth > 0:
+            depth -= 1
+            if depth == 0 and start >= 0:
+                results.append((start, idx + 1, text[start + 1:idx]))
+                start = -1
+    return results
+
+
+def _split_top_level_semicolons(text: str) -> list[str]:
+    """Split on ';' or '；' only at parenthesis depth 0 so nested locators stay intact."""
+    parts: list[str] = []
+    depth = 0
+    buf: list[str] = []
+    for ch in text:
+        if ch in {"(", "（"}:
+            depth += 1
+        elif ch in {")", "）"} and depth > 0:
+            depth -= 1
+        if ch in {";", "；"} and depth == 0:
+            parts.append("".join(buf))
+            buf.clear()
+        else:
+            buf.append(ch)
+    parts.append("".join(buf))
+    return parts
+
+
 def _extract_in_text_author_year(
     body_paragraphs: list[str],
     known_ref_authors: frozenset[str] = frozenset(),
@@ -1050,14 +1095,29 @@ def _extract_in_text_author_year(
     _lat_u = r"A-Z\u00C0-\u00D6\u00D8-\u00DE\u0100-\u024E\u1E00-\u1EFE"
     _lat_c = r"A-Za-z\u00C0-\u024F\u1E00-\u1EFF'’.-"
     _particle = r"(?:al|ap|ben|bin|da|de|del|della|den|der|des|di|dos|du|el|ibn|la|le|ten|ter|van|von|zu|zum|zur)"
-    paren_re = re.compile(r"[（(]([^()（）\n]{4,})[)）]")
     narrative_re = re.compile(
         rf"(?<![A-Za-z0-9_])"
         rf"(?P<author>(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+(?:{_particle}|and|of|the|for|[{_lat_u}][{_lat_c}]+)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
         rf"[\u4e00-\u9fff]{{2,5}})"
         rf"(?:(?:,\s*(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?){{0,4}}\s*,?\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等))?)"
-        rf"\s*[（(](?P<years>{year_list_pat})(?:,\s*(?:pp?\.|ch\.|fig\.|tab\.|table|figure)[^)）]*)?[)）]"
+        rf"\s*[（(](?P<years>{year_list_pat})(?:[,，]\s*(?i:pp?\.|ch\.|chap\.|sect?\.|fig(?:ure)?\.?|tab(?:le)?\.?|eq\.?)(?:[^()（）]|\([^()]*\)|（[^（）]*）)*)?[)）]"
     )
+
+    def _collect_paren_spans(sub: str, base_offset: int) -> None:
+        for start_i, end_i, inner in _iter_balanced_parens(sub):
+            abs_start = base_offset + start_i
+            abs_end = base_offset + end_i
+            if any(s <= abs_start and abs_end <= e for s, e in seen_spans_per_para):
+                continue
+            if len(inner) < 4 or not re.search(rf"{YEAR_DIGITS}|n\.d\.", inner, re.IGNORECASE):
+                if "(" in inner or "（" in inner:
+                    _collect_paren_spans(inner, abs_start + 1)
+                continue
+            before_len = len(extracted)
+            for seg in _split_top_level_semicolons(inner):
+                extracted.extend(_parse_parenthetical_segment(seg, known_ref_authors=known_ref_authors))
+            if len(extracted) == before_len and ("(" in inner or "（" in inner):
+                _collect_paren_spans(inner, abs_start + 1)
 
     for para in body_paragraphs:
         seen_spans_per_para.clear()
@@ -1074,14 +1134,7 @@ def _extract_in_text_author_year(
                 for y in years:
                     extracted.append((lead, coauthor, aliases, y, has_et_al))
 
-        for pm in paren_re.finditer(para):
-            if any(s <= pm.start() and pm.end() <= e for s, e in seen_spans_per_para):
-                continue
-            inner = pm.group(1)
-            if not re.search(rf"{YEAR_DIGITS}|n\.d\.", inner, re.IGNORECASE):
-                continue
-            for seg in re.split(r"[;；]", inner):
-                extracted.extend(_parse_parenthetical_segment(seg, known_ref_authors=known_ref_authors))
+        _collect_paren_spans(para, 0)
 
     return extracted
 
@@ -1132,7 +1185,10 @@ def _match_reference_indices(
                 if len(filtered) > 1 and len(coauthors) == 1 and not is_et_al:
                     exact_two = [i for i in filtered if not refs[i]["multi_author"] and refs[i]["coauthor"] == coauthors[0]]
                     if exact_two:
-                        return exact_two, None
+                        filtered = exact_two
+                filtered_sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in filtered}
+                if len(filtered_sigs) > 1:
+                    return [], "AMBIGUOUS_AUTHOR_YEAR"
                 return filtered, None
             return [], "COAUTHOR_MISMATCH"
         sigs = {(refs[i]["lead"], _ref_team_sig(refs[i]), refs[i]["year"]) for i in exact_matches}
