@@ -448,7 +448,8 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
             i += 1
             continue
         fn_id = m_fn.group(1).strip()
-        first_part = m_fn.group(2).strip()
+        cleaned_first, in_html_comment = _strip_inline_html_comments_on_line(m_fn.group(2))
+        first_part = cleaned_first.strip()
         parts: list[str] = [first_part] if first_part else []
         prev_blank = not bool(first_part)
         in_fence = False
@@ -460,7 +461,7 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
         i += 1
         while i < len(lines):
             nxt = lines[i]
-            if not in_fence and re.match(r"^[ ]{0,3}\[\^([^\]]+)\]:", nxt):
+            if not in_fence and not in_html_comment and re.match(r"^[ ]{0,3}\[\^([^\]]+)\]:", nxt):
                 break
             if re.match(r"^(?:[ ]{2,}|\t)\S", nxt):
                 exp = nxt.expandtabs(4)
@@ -470,6 +471,18 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
                 if in_fence:
                     if re.match(rf"^[ ]{{0,3}}{re.escape(fence_ch)}{{{fence_len},}}[ \t]*$", inner_exp):
                         in_fence = False
+                    i += 1
+                    continue
+                if in_html_comment:
+                    end_c = inner_exp.find("-->")
+                    if end_c == -1:
+                        i += 1
+                        continue
+                    in_html_comment = False
+                    cleaned_after, in_html_comment = _strip_inline_html_comments_on_line(inner_exp[end_c + 3:])
+                    if cleaned_after.strip():
+                        parts.append(cleaned_after.strip())
+                        prev_blank = False
                     i += 1
                     continue
                 if inner_indent < 4:
@@ -492,8 +505,7 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
                     i += 1
                     continue
                 m_li = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", inner_exp)
-                stripped_inner = inner_exp.strip()
-                if m_li or prev_blank or stripped_inner.startswith(("|", ">")):
+                if m_li or prev_blank or inner_exp.strip().startswith(("|", ">")):
                     while fn_list_cols and inner_indent < fn_list_cols[-1]:
                         fn_list_cols.pop()
                 if m_li:
@@ -502,8 +514,11 @@ def _strip_markdown_footnotes(raw: str) -> tuple[str, dict[str, str]]:
                         fn_list_cols.append(c_col)
                     else:
                         fn_list_cols[-1] = c_col
-                parts.append(stripped_inner)
-                prev_blank = False
+                cleaned_inner, in_html_comment = _strip_inline_html_comments_on_line(inner_exp)
+                stripped_inner = cleaned_inner.strip()
+                if stripped_inner:
+                    parts.append(stripped_inner)
+                    prev_blank = False
                 i += 1
                 continue
             if not nxt.strip():
@@ -830,6 +845,69 @@ def _strip_markdown_code_spans(text: str, *, strip_html_comments: bool = False) 
     return "".join(out)
 
 
+def _strip_inline_html_comments_on_line(line: str) -> tuple[str, bool]:
+    """Strip HTML comments on one line outside inline backtick code spans; return (cleaned, unclosed)."""
+    out: list[str] = []
+    n_len = len(line)
+    i = 0
+    while i < n_len:
+        tick = line.find("`", i)
+        comm = line.find("<!--", i)
+        if tick == -1 and comm == -1:
+            out.append(line[i:])
+            break
+        if comm != -1 and (tick == -1 or comm < tick):
+            bs = 0
+            k = comm - 1
+            while k >= 0 and line[k] == "\\":
+                bs += 1
+                k -= 1
+            if bs % 2 == 1:
+                out.append(line[i:comm + 4])
+                i = comm + 4
+                continue
+            end_c = line.find("-->", comm + 4)
+            if end_c == -1:
+                out.append(line[i:comm])
+                return "".join(out), True
+            out.append(line[i:comm])
+            i = end_c + 3
+            continue
+        bs = 0
+        k = tick - 1
+        while k >= 0 and line[k] == "\\":
+            bs += 1
+            k -= 1
+        if bs % 2 == 1:
+            out.append(line[i:tick + 1])
+            i = tick + 1
+            continue
+        run_end = tick + 1
+        while run_end < n_len and line[run_end] == "`":
+            run_end += 1
+        tick_len = run_end - tick
+        j = run_end
+        close_end = -1
+        while j < n_len:
+            nxt = line.find("`", j)
+            if nxt == -1:
+                break
+            c_end = nxt + 1
+            while c_end < n_len and line[c_end] == "`":
+                c_end += 1
+            if (c_end - nxt) == tick_len:
+                close_end = c_end
+                break
+            j = c_end
+        if close_end == -1:
+            out.append(line[i:run_end])
+            i = run_end
+            continue
+        out.append(line[i:close_end])
+        i = close_end
+    return "".join(out), False
+
+
 def _strip_bq_markers(exp: str, max_depth: int | None = None) -> tuple[int, str]:
     """Strip leading CommonMark '>' blockquote prefixes (optionally capped) and return (depth, rest)."""
     depth = 0
@@ -843,34 +921,163 @@ def _strip_bq_markers(exp: str, max_depth: int | None = None) -> tuple[int, str]
     return depth, rest
 
 
-def _strip_markdown_fenced_code_blocks(raw: str, *, allow_blockquotes: bool = True) -> str:
-    """Remove top-level and blockquote-nested fenced code blocks from Markdown text."""
+def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
+    """Strip HTML comments, indented code, and container/top-level fenced code blocks in CommonMark order."""
+    lines = raw.splitlines()
     out: list[str] = []
+    in_html_comment = False
     in_fence = False
     fence_bq = 0
+    fence_min_col = 0
     fence_ch = ""
     fence_len = 0
-    for line in raw.splitlines():
+    in_indented_code = False
+    in_footnote = False
+    in_refs = False
+    prev_blank = True
+    list_cols: list[tuple[int, int]] = []
+
+    for idx, line in enumerate(lines):
+        if is_md:
+            if in_footnote:
+                if re.match(r"^[ ]{0,3}\[\^([^\]]+)\]:", line) or re.match(r"^(?:[ ]{2,}|\t)\S", line):
+                    out.append(line)
+                    continue
+                if not line.strip():
+                    j = idx + 1
+                    while j < len(lines) and not lines[j].strip():
+                        j += 1
+                    if (
+                        j < len(lines)
+                        and not re.match(r"^[ ]{0,3}\[\^([^\]]+)\]:", lines[j])
+                        and re.match(r"^(?:[ ]{4,}|\t)\S", lines[j])
+                    ):
+                        out.append(line)
+                        continue
+                in_footnote = False
+            if not in_html_comment and not in_fence and not in_indented_code and re.match(r"^[ ]{0,3}\[\^([^\]]+)\]:", line):
+                in_footnote = True
+                list_cols.clear()
+                prev_blank = False
+                out.append(line)
+                continue
+
+        if in_html_comment:
+            end_c = line.find("-->")
+            if end_c == -1:
+                out.append("")
+                continue
+            in_html_comment = False
+            after = line[end_c + 3:]
+            if not after.strip():
+                out.append("")
+                prev_blank = True
+                continue
+            cleaned_after, opened = _strip_inline_html_comments_on_line(after)
+            in_html_comment = opened
+            out.append(cleaned_after)
+            prev_blank = not bool(cleaned_after.strip())
+            continue
+
         exp = line.expandtabs(4)
-        bq_depth, rest = _strip_bq_markers(exp) if allow_blockquotes else (0, exp)
+        bq_depth, rest = _strip_bq_markers(exp) if is_md else (0, exp)
+        if not rest.strip():
+            if in_fence and fence_bq > 0 and bq_depth < fence_bq:
+                in_fence = False
+                prev_blank = True
+            elif not in_fence:
+                prev_blank = True
+            out.append("")
+            continue
+
+        indent = len(rest) - len(rest.lstrip(" "))
+        stripped = rest.lstrip(" ")
+
         if in_fence:
-            if fence_bq > 0 and bq_depth < fence_bq:
+            if (fence_bq > 0 and bq_depth < fence_bq) or (fence_min_col > 0 and indent < fence_min_col):
                 in_fence = False
             else:
-                inner = _strip_bq_markers(exp, max_depth=fence_bq)[1] if fence_bq > 0 else exp
-                if re.match(rf"^[ ]{{0,3}}{re.escape(fence_ch)}{{{fence_len},}}[ \t]*$", inner):
+                inner_exp = _strip_bq_markers(exp, max_depth=fence_bq)[1] if fence_bq > 0 else exp
+                inner_ind = len(inner_exp) - len(inner_exp.lstrip(" "))
+                if inner_ind <= fence_min_col + 3 and re.match(
+                    rf"^{re.escape(fence_ch)}{{{fence_len},}}[ \t]*$",
+                    inner_exp.lstrip(" "),
+                ):
                     in_fence = False
                 out.append("")
                 continue
-        m_open = re.match(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$", rest)
-        if m_open and not (m_open.group(1)[0] == "`" and "`" in m_open.group(2)):
-            in_fence = True
-            fence_bq = bq_depth
-            fence_ch = m_open.group(1)[0]
-            fence_len = len(m_open.group(1))
-            out.append("")
-            continue
-        out.append(line)
+
+        if is_md:
+            m_li_peek = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", rest)
+            if (
+                m_li_peek
+                or prev_blank
+                or stripped.startswith(("|", ">"))
+                or bq_depth < (list_cols[-1][0] if list_cols else 0)
+            ):
+                while list_cols and (
+                    bq_depth < list_cols[-1][0] or (bq_depth == list_cols[-1][0] and indent < list_cols[-1][1])
+                ):
+                    list_cols.pop()
+            base_col = list_cols[-1][1] if (list_cols and list_cols[-1][0] == bq_depth) else 0
+        else:
+            base_col = 0
+
+        if is_md and not in_refs:
+            code_indent = base_col + 4
+            if in_indented_code:
+                if indent >= code_indent:
+                    out.append("")
+                    continue
+                in_indented_code = False
+            if prev_blank and indent >= code_indent:
+                in_indented_code = True
+                out.append("")
+                continue
+
+        if indent <= base_col + 3:
+            m_open = re.match(r"^(`{3,}|~{3,})(.*)$", stripped)
+            if m_open and not (m_open.group(1)[0] == "`" and "`" in m_open.group(2)):
+                in_fence = True
+                fence_bq = bq_depth
+                fence_min_col = base_col
+                fence_ch = m_open.group(1)[0]
+                fence_len = len(m_open.group(1))
+                out.append("")
+                continue
+
+        if is_md and not in_refs and indent <= base_col + 3:
+            m_li = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", rest)
+            if m_li:
+                c_col = len(m_li.group(0))
+                if not list_cols or bq_depth > list_cols[-1][0] or c_col > list_cols[-1][1]:
+                    list_cols.append((bq_depth, c_col))
+                else:
+                    list_cols[-1] = (bq_depth, c_col)
+
+        if is_md:
+            cleaned_line, opened = _strip_inline_html_comments_on_line(line)
+            if opened:
+                in_html_comment = True
+        else:
+            cleaned_line = line
+
+        c_strip = cleaned_line.strip()
+        if bq_depth == 0 and c_strip:
+            if REF_HEADING_RE.match(c_strip):
+                in_refs = True
+                list_cols.clear()
+            elif (
+                re.match(r"^#{1,6}\s+\S", c_strip)
+                or SM_REF_HEADING_RE.match(c_strip)
+                or (len(c_strip) <= 90 and POST_REF_BODY_HEADING_RE.match(c_strip))
+            ):
+                in_refs = False
+                list_cols.clear()
+
+        out.append(cleaned_line)
+        prev_blank = not bool(c_strip)
+
     return "\n".join(out)
 
 
@@ -879,20 +1086,25 @@ def _extract_text_paragraph_entries_and_footnotes(
 ) -> tuple[list[tuple[str, str | None]], dict[str, str]]:
     """Extract logical paragraphs and optional Markdown footnotes from .md/.markdown/.txt."""
     suffix = path.suffix.lower()
+    is_md = suffix in {".md", ".markdown"}
     raw = path.read_text(encoding="utf-8-sig")
     raw = re.sub(r"\A---\s*\n.*?\n---\s*(?:\n|$)", "", raw, flags=re.DOTALL)
-    raw = _strip_markdown_fenced_code_blocks(raw, allow_blockquotes=(suffix in {".md", ".markdown"}))
-    raw = _strip_markdown_code_spans(raw, strip_html_comments=(suffix in {".md", ".markdown"}))
+    raw = _strip_markdown_blocks(raw, is_md=is_md)
+    raw = _strip_markdown_code_spans(raw, strip_html_comments=False)
     md_footnotes: dict[str, str] = {}
     md_link_defs: dict[str, str] = {}
-    if suffix in {".md", ".markdown"}:
+    if is_md:
         raw = _strip_markdown_inline_formatting(raw)
         raw, md_footnotes = _strip_markdown_footnotes(raw)
         raw, md_link_defs = _strip_markdown_link_defs(raw)
         if md_footnotes:
             md_footnotes = {
                 k: _unescape_markdown_text(
-                    _unwrap_markdown_links(v, link_defs=md_link_defs, preserve_urls_at_end=False)
+                    _unwrap_markdown_links(
+                        _strip_markdown_code_spans(v, strip_html_comments=True),
+                        link_defs=md_link_defs,
+                        preserve_urls_at_end=False,
+                    )
                 )
                 for k, v in md_footnotes.items()
             }

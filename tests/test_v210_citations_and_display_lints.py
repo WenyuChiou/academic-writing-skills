@@ -1676,3 +1676,58 @@ def test_audit_citations_markdown_unterminated_html_comment_strips_to_eof(tmp_pa
         f["code"] == "CIT002" and f["key"] == "smith (2020)" for f in rep["findings"]
     ), rep
     assert run_manuscript_check(md_path, stage="submission")["status"] == "FINDINGS"
+
+
+def test_audit_citations_markdown_html_comment_with_unmatched_fence_preserves_references(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_comment_unmatched_fence.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) agrees with (Ghost, 2021).\n\n"
+        "<!--\n"
+        "~~~python\n"
+        "-->\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "FINDINGS" and rep["references_count"] == 1 and any(
+        f["code"] == "CIT001" and f["key"] == "ghost (2021)" for f in rep["findings"]
+    ), rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "FINDINGS"
+
+    ok_md = tmp_path / "md_inline_comment_unmatched_fence.md"
+    ok_md.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) agrees <!-- draft\n"
+        "~~~python\n"
+        "-->\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep_ok = audit_citations(ok_md)
+    assert rep_ok["status"] == "PASS" and rep_ok["references_count"] == 1 and not rep_ok["findings"], rep_ok
+    assert run_manuscript_check(ok_md, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_list_nested_fenced_code_excluded(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_list_nested_fences.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) agrees.\n\n"
+        "1. Example:\n\n"
+        "    ~~~python\n"
+        '    print("(Ghost, 2021)")\n'
+        "    ~~~\n\n"
+        "- Bullet example:\n\n"
+        "  ```python\n"
+        '  print("(Phantom, 2022)")\n'
+        "  ```\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
