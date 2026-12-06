@@ -258,21 +258,36 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     assert any(f["code"] == "CIT001" for f in init_bad_rep["findings"]), init_bad_rep
     assert any(f["code"] == "CIT002" for f in init_bad_rep["findings"]), init_bad_rep
 
-    # Comma-separated 3-author citations validate ALL listed surnames and strip comparison clauses ('Unlike Smith, ...')
+    # Comma-separated 3-author and CJK 3-author narrative citations validate ALL listed surnames and strip comparison clauses ('Unlike Smith, ...')
     three_auth_md = tmp_path / "three_authors.md"
     three_auth_md.write_text(
         "# 1. Intro\n\nEvidence aligns (Smith, Jones and Brown, 2020; Smith, Green and White, 2020); "
         "Smith, Jones, and Brown (2020) confirm it; May, Jones and Brown (2020) agree. "
+        "王小明、李小華與陳大明（2020）指出相關機制。 "
         "Unlike Smith, Jones and Brown (2021) reach a nuanced result.\n\n"
         "# References\n\n"
         "- Jones, A., & Brown, B. (2021). Comparison clause target.\n"
         "- May, A., Jones, B., & Brown, C. (2020). Known month surname lead team.\n"
         "- Smith, A., Green, D., & White, E. (2020). Distinct three-author team two.\n"
-        "- Smith, A., Jones, B., & Brown, C. (2020). Distinct three-author team one.\n",
+        "- Smith, A., Jones, B., & Brown, C. (2020). Distinct three-author team one.\n"
+        "- 王小明、李小華、陳大明（2020）。論文。\n",
         encoding="utf-8",
     )
     three_rep = audit_citations(three_auth_md)
-    assert three_rep["status"] == "PASS" and three_rep["references_count"] == 4, three_rep
+    assert three_rep["status"] == "PASS" and three_rep["references_count"] == 5, three_rep
+
+    # Coauthored citation must NOT match a solo reference
+    solo_coauth_md = tmp_path / "solo_coauthor_mismatch.md"
+    solo_coauth_md.write_text(
+        "# 1. Intro\n\nEarlier work (Smith and Wrong, 2020) claimed this.\n\n"
+        "# References\n\n"
+        "- Smith, A. (2020). One solo author.\n",
+        encoding="utf-8",
+    )
+    solo_coauth_rep = audit_citations(solo_coauth_md)
+    assert solo_coauth_rep["status"] == "FINDINGS"
+    assert any(f["code"] == "CIT001" for f in solo_coauth_rep["findings"]), solo_coauth_rep
+    assert any(f["code"] == "CIT002" for f in solo_coauth_rep["findings"]), solo_coauth_rep
 
     wrong_mid_md = tmp_path / "wrong_mid_author.md"
     wrong_mid_md.write_text(

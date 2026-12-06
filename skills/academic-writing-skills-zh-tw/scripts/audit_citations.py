@@ -935,10 +935,11 @@ def _extract_cite_lead_and_coauthor(
     coauthors_list: list[str] = []
     lead_initial = ""
     if not has_et_al and _norm_author(cleaned) not in known_ref_authors:
-        sep = re.search(r"(?:\s+&\s+|\s+and\s+|、|與|和|与)", cleaned, re.IGNORECASE)
-        if sep:
+        seps = list(re.finditer(r"(?:\s+&\s+|\s+and\s+|、|與|和|与)", cleaned, re.IGNORECASE))
+        if seps:
+            sep = seps[-1]
             second = cleaned[sep.end():].strip()
-            cleaned = cleaned[:sep.start()].rstrip(" ,")
+            cleaned = cleaned[:sep.start()].rstrip(" ,、")
             if "," in second:
                 second = second.split(",", 1)[0].strip()
             elif " " in second:
@@ -972,6 +973,19 @@ def _extract_cite_lead_and_coauthor(
                     mid_coauthors.append(norm_seg)
             if mid_coauthors and not has_et_al:
                 coauthors_list = mid_coauthors + coauthors_list
+    elif "、" in cleaned and _norm_author(cleaned) not in known_ref_authors:
+        cjk_segs = [s.strip() for s in cleaned.split("、") if s.strip()]
+        if len(cjk_segs) >= 2:
+            cleaned = cjk_segs[0]
+            mid_cjk: list[str] = []
+            for seg_item in cjk_segs[1:]:
+                raw_seg = _norm_author(seg_item)
+                stripped_seg = _norm_author(_strip_possessive(seg_item))
+                norm_seg = raw_seg if raw_seg in known_ref_authors or not stripped_seg else stripped_seg
+                if norm_seg:
+                    mid_cjk.append(norm_seg)
+            if mid_cjk and not has_et_al:
+                coauthors_list = mid_cjk + coauthors_list
 
     parts = cleaned.split()
     while len(parts) >= 2 and (re.fullmatch(r"[A-Za-z]\.", parts[0]) or len(parts[0]) == 1):
@@ -1173,7 +1187,7 @@ def _extract_in_text_author_year(
         rf"(?<![A-Za-z0-9_])"
         rf"(?P<author>(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+(?:{_particle}|and|of|the|for|[{_lat_u}0-9][0-9{_lat_c}]*)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
         rf"[\u4e00-\u9fff]{{2,5}})"
-        rf"(?:(?:,\s*(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?){{0,4}}\s*,?\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等))?)"
+        rf"(?:(?:,\s*(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|、\s*[\u4e00-\u9fff]{{2,5}}){{0,4}}\s*,?\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+)?|[\u4e00-\u9fff]{{2,5}})|\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等))?)"
         rf"\s*[（(](?P<years>{year_list_pat})(?:[,，]\s*(?i:pp?\.|ch\.|chap\.|sect?\.|fig(?:ure)?\.?|tab(?:le)?\.?|eq\.?)(?:[^()（）]|\([^()]*\)|（[^（）]*）)*)?[)）]"
     )
 
@@ -1261,8 +1275,7 @@ def _match_reference_indices(
         if coauthors:
             filtered = [
                 i for i in exact_matches
-                if (len(coauthors) == 1 and not refs[i]["coauthor"] and not refs[i]["multi_author"])
-                or all(ca == refs[i]["coauthor"] or ca in refs[i]["all_authors"] for ca in coauthors)
+                if all(ca == refs[i]["coauthor"] or ca in refs[i]["all_authors"] for ca in coauthors)
             ]
             if filtered:
                 if len(filtered) > 1 and len(coauthors) == 1 and not is_et_al:
