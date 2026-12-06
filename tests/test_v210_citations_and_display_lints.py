@@ -141,7 +141,7 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     # stay part of one reference, and nested locator parens ('Fig. 2(a)') still reconcile cleanly
     unbulleted_txt = tmp_path / "plain_refs.txt"
     unbulleted_txt.write_text(
-        "Discussion builds on (Smith, 2020, Fig. 2(a)), Jones (2021, Fig. 1(b)), FEMA (2020), and WHO (2021).\n\n"
+        "Discussion builds on (Smith, 2020, Fig. 2(a)), (The model (FEMA, 2020) agrees; WHO, 2021), and Jones (2021, Fig. 1(b)).\n\n"
         "References\n"
         "Smith, A. (2020).\n"
         "Data availability in ecological research 2019. Journal of Research.\n"
@@ -205,6 +205,43 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     )
     si_rep = audit_citations(si_refs_md)
     assert si_rep["status"] == "PASS" and si_rep["references_count"] == 1, si_rep
+
+    # Colon-titled plain-text headings ('Appendix A: Additional methods') exit main References cleanly
+    plain_app_txt = tmp_path / "plain_appendix.txt"
+    plain_app_txt.write_text(
+        "Main text cites Smith (2020).\n\n"
+        "References\n"
+        "Smith, A. (2020). Main ref.\n\n"
+        "Appendix A: Additional methods\n\nAppendix text cites Jones (2021).\n\n"
+        "References\n\nJones, B. (2021). Appendix ref.\n",
+        encoding="utf-8",
+    )
+    plain_app_rep = audit_citations(plain_app_txt)
+    assert plain_app_rep["status"] == "PASS" and plain_app_rep["references_count"] == 1, plain_app_rep
+
+    # Explicit author initials disambiguate same-surname, same-year refs and reject wrong-initial citations
+    init_ok_md = tmp_path / "init_ok.md"
+    init_ok_md.write_text(
+        "# 1. Intro\n\nEvidence follows (A. Smith, 2020; B. Smith, 2020).\n\n"
+        "# References\n\n"
+        "- Smith, A. (2020). First Smith paper.\n"
+        "- Smith, B. (2020). Second Smith paper.\n",
+        encoding="utf-8",
+    )
+    init_ok_rep = audit_citations(init_ok_md)
+    assert init_ok_rep["status"] == "PASS" and init_ok_rep["references_count"] == 2, init_ok_rep
+
+    init_bad_md = tmp_path / "init_bad.md"
+    init_bad_md.write_text(
+        "# 1. Intro\n\nWrong initial cites (B. Smith, 2020).\n\n"
+        "# References\n\n"
+        "- Smith, A. (2020). First Smith paper.\n",
+        encoding="utf-8",
+    )
+    init_bad_rep = audit_citations(init_bad_md)
+    assert init_bad_rep["status"] == "FINDINGS"
+    assert any(f["code"] == "CIT001" for f in init_bad_rep["findings"]), init_bad_rep
+    assert any(f["code"] == "CIT002" for f in init_bad_rep["findings"]), init_bad_rep
 
     # Comma-separated 3-author citations validate ALL listed surnames and strip comparison clauses ('Unlike Smith, ...')
     three_auth_md = tmp_path / "three_authors.md"
