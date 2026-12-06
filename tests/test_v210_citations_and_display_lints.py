@@ -54,13 +54,14 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
         "Household adaptation builds on foundational dynamics (Di Baldassarre et al., 2013; Mondino et al., 2020) "
         "as well as recent federal reviews (U.S. Government Accountability Office, 2026) and agency manuals "
         "(Intergovernmental Panel on Climate Change [IPCC], 2022; Federal Emergency Management Agency [FEMA], 2026a, b). "
-        "Avila and Cangialosi (2011) document the Hurricane Irene (2011) baseline, while Nikolic (2021) extends it; "
-        "García (2020), van Dijk (2020), May (2020), and Müller and Schäfer (2021) corroborate those slopes while Rogers (n.d.) provides theory "
+        "Avila and Cangialosi (2011) and Darwin (1859) document the Hurricane Irene (2011) baseline, while Nikolic (2021) extends it; "
+        "Results of García (2020), van Dijk (2020), May (2020), and Müller and Schäfer (2021) corroborate those slopes while Rogers (n.d.) provides theory "
         "(cf. Lin & Mitchell, 2020; Lin & Adams, 2020; Smith, n.d.); "
-        "中文研究亦指出相同方向（王小明，2022）。New Jersey data come from New Jersey Department of Community Affairs [NJDCA] (2023) "
+        "根據王小明（2022）的研究，中文研究亦指出相同方向。New Jersey data come from New Jersey Department of Community Affairs [NJDCA] (2023) "
         "and state blogs like Koller (2025).\n\n"
         "# References\n\n"
         "- Avila, L. A., & Cangialosi, J. (2011). Tropical Cyclone Report: Hurricane Irene. https://doi.org/10.1000/irene\n"
+        "- Darwin, C. (1859). On the origin of species. https://doi.org/10.1000/darwin\n"
         "- Di Baldassarre, G., Kooy, M., & Viglione, A. (2013). Socio-hydrology dynamics. Water Resour. Res. https://doi.org/10.1000/db\n"
         "- FEMA. (2026a). Historical claims. https://www.fema.gov/a\n"
         "- FEMA. (2026b). Redacted claims. https://www.fema.gov/b\n"
@@ -86,7 +87,7 @@ def test_audit_citations_author_year_matches_complex_real_world_patterns(tmp_pat
     report = audit_citations(md, check_doi=True)
     assert report["status"] == "PASS", report
     assert report["style"] == "author-year"
-    assert report["references_count"] == 19
+    assert report["references_count"] == 20
     assert report["blocking_count"] == 0
     assert report["diagnostic_count"] == 0
 
@@ -95,7 +96,7 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     md = tmp_path / "errors.md"
     md.write_text(
         "# 1. Results\n\n"
-        "Claims depend on prior fits (Ghost, 2024; FEMA, 2026; Chen, 2020; Avila & WrongCo, 2011; Avila & Cangialosi, 2012; Case, 2020; Page, 2020).\n\n"
+        "Claims depend on prior fits (Ghost, 2024; Wallace, 1858; FEMA, 2026; Chen, 2020; Avila & WrongCo, 2011; Avila & Cangialosi, 2012; Case, 2020; Page, 2020).\n\n"
         "# References\n\n"
         "- Avila, L. A., & Cangialosi, J. (2011). Hurricane report. https://doi.org/10.1000/irene\n"
         "- Chen, X. (2020). First 2020 paper. https://doi.org/10.1000/c1\n"
@@ -113,6 +114,7 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
 
     cit001_keys = {f["key"] for f in by_code["CIT001"]}
     assert "ghost (2024)" in cit001_keys
+    assert "wallace (1858)" in cit001_keys
     assert "avila (2011)" in cit001_keys  # explicit wrong coauthor rejected
     assert "avila (2012)" in cit001_keys
     assert "case (2020)" in cit001_keys and "page (2020)" in cit001_keys
@@ -120,19 +122,21 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     avila_msg = next(f["message"] for f in by_code["CIT001"] if f["key"] == "avila (2012)")
     assert "2011" in avila_msg
 
-    # Unbulleted plain-text consecutive reference lines without blank lines stay distinct,
-    # while hard-wrapped title lines mentioning another year stay part of one reference
+    # Unbulleted plain-text consecutive reference lines without blank lines stay distinct
+    # (including unparenthesized org entries), while wrapped title lines stay part of one reference
     unbulleted_txt = tmp_path / "plain_refs.txt"
     unbulleted_txt.write_text(
-        "Discussion builds on Smith (2020) and Jones (2021).\n\n"
+        "Discussion builds on Smith (2020), Jones (2021), FEMA (2020), and WHO (2021).\n\n"
         "References\n"
         "Smith, A. (2020).\n"
         "Flood impacts in 2019. Journal of Research.\n"
-        "Jones, B. (2021). Second line reference without blank separator.\n",
+        "Jones, B. (2021). Second line reference without blank separator.\n"
+        "FEMA. 2020. First report.\n"
+        "WHO. 2021. Second report.\n",
         encoding="utf-8",
     )
     plain_rep = audit_citations(unbulleted_txt)
-    assert plain_rep["status"] == "PASS" and plain_rep["references_count"] == 2, plain_rep
+    assert plain_rep["status"] == "PASS" and plain_rep["references_count"] == 4, plain_rep
 
     assert any(f["key"] == "orphanref (2019)" for f in by_code["CIT002"])
     cit003_keys = {f["key"] for f in by_code["CIT003"]}
@@ -212,6 +216,15 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
         zf.writestr("word/numbering.xml", numbering_xml)
     numpr_rep = audit_citations(numpr_docx)
     assert numpr_rep["status"] == "PASS" and numpr_rep["style"] == "numeric" and numpr_rep["references_count"] == 2, numpr_rep
+
+    # Bare w:lvlText="%1" without trailing delimiter normalizes cleanly for numeric parsing
+    numpr_bare_docx = tmp_path / "numpr_bare_refs.docx"
+    with zipfile.ZipFile(numpr_bare_docx, "w") as zf:
+        zf.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>')
+        zf.writestr("word/document.xml", numpr_doc_xml)
+        zf.writestr("word/numbering.xml", numbering_xml.replace('w:lvlText w:val="[%1]"', 'w:lvlText w:val="%1"'))
+    bare_rep = audit_citations(numpr_bare_docx)
+    assert bare_rep["status"] == "PASS" and bare_rep["style"] == "numeric" and bare_rep["references_count"] == 2, bare_rep
 
 
 def test_audit_citations_numeric_handles_ranges_decimals_gaps_and_duplicates(tmp_path: Path):

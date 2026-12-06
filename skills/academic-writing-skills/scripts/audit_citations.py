@@ -59,15 +59,16 @@ NUMERIC_BRACKET_RE = re.compile(
     r"\[(\s*\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*\s*)\]"
 )
 
+YEAR_DIGITS = r"(?:1[5-9]|20)\d{2}"
 YEAR_PAREN_RE = re.compile(
-    r"[（(]((?:19|20)\d{2}[a-z]?|n\.d\.)"
+    rf"[（(]({YEAR_DIGITS}[a-z]?|n\.d\.)"
     r"(?:\s*[,，]\s*(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
     r"Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|"
     r"Spring|Summer|Fall|Autumn|Winter)[^)）]{0,20})?[)）]",
     re.IGNORECASE,
 )
-YEAR_FALLBACK_RE = re.compile(r"[.,;\s]\s*((?:19|20)\d{2}[a-z]?)\b")
-YEAR_TOKEN_RE = re.compile(r"^((?:19|20)\d{2})([a-z]?)$", re.IGNORECASE)
+YEAR_FALLBACK_RE = re.compile(rf"[.,;\s]\s*({YEAR_DIGITS}[a-z]?)\b")
+YEAR_TOKEN_RE = re.compile(rf"^({YEAR_DIGITS})([a-z]?)$", re.IGNORECASE)
 DOI_OR_URL_RE = re.compile(r"(?:https?://|doi\.org/|doi\s*:)", re.IGNORECASE)
 
 SURNAME_PARTICLES = frozenset({
@@ -254,6 +255,8 @@ def _extract_docx_paragraphs_with_numbering(path: Path) -> list[str]:
                 pending.clear()
                 lbl_out = active_label[0]
                 active_label[0] = None
+                if lbl_out and re.fullmatch(r"\d+\)?", lbl_out):
+                    lbl_out = f"{lbl_out.rstrip(')')}."
                 if joined:
                     if lbl_out and not re.match(r"^(?:\[\d+\]|\d+[.)])\s", joined) and not REF_HEADING_RE.match(joined):
                         joined = f"{lbl_out} {joined}"
@@ -324,6 +327,10 @@ def extract_document_paragraphs(path: Path) -> list[str]:
                     YEAR_PAREN_RE.search(line)
                     or re.match(
                         r"^(?:[A-Z\u00C0-\u024F\u4e00-\u9fff][^,()]{0,48},\s*(?:[A-Z]\.|&|and\b)|[\u4e00-\u9fff]{2,5}(?:\s*[,，、等]|\s*[（(]))",
+                        line,
+                    )
+                    or re.match(
+                        rf"^[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F0-9.&'’ -]{{1,70}}\.\s+{YEAR_DIGITS}[a-z]?\.\s+\S",
                         line,
                     )
                 )
@@ -729,7 +736,7 @@ def _parse_parenthetical_segment(
         flags=re.IGNORECASE,
     ).strip()
 
-    year_seq = r"(?:(?:19|20)\d{2}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:(?:19|20)\d{2}[a-z]?|[a-z]|n\.d\.))*"
+    year_seq = rf"(?:{YEAR_DIGITS}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|[a-z]|n\.d\.))*"
     m = re.search(rf"^(?P<author>.+?)(?:,\s*|\s+|，\s*)(?P<years>{year_seq})\s*$", segment, re.IGNORECASE)
     if not m:
         return []
@@ -743,6 +750,66 @@ def _parse_parenthetical_segment(
     return [(lead, coauthor, aliases, y) for y in years]
 
 
+def _resolve_narrative_author(
+    raw_author: str,
+    known_ref_authors: frozenset[str] = frozenset(),
+) -> tuple[str, str, list[str]]:
+    """Trim leading prose prefixes from greedy narrative matches while avoiding false positives."""
+    first_res = _extract_cite_lead_and_coauthor(raw_author, known_ref_authors=known_ref_authors)
+    if first_res[0] and (
+        not known_ref_authors
+        or first_res[0] in known_ref_authors
+        or any(al in known_ref_authors for al in first_res[2])
+    ):
+        return first_res
+
+    if re.search(r"[\u4e00-\u9fff]", raw_author):
+        stripped_cjk_res: tuple[str, str, list[str]] = ("", "", [])
+        trimmed = re.sub(
+            r"^(?:根據|依據|依|如|見|參見|參考|参见|参考|由|從|从|據|据|按|而|但|且|若|對|对|為|为|以|關於|关于)+",
+            "",
+            raw_author.strip(),
+        )
+        if trimmed and trimmed != raw_author.strip():
+            stripped_cjk_res = _extract_cite_lead_and_coauthor(trimmed, known_ref_authors=known_ref_authors)
+            if stripped_cjk_res[0] and (
+                not known_ref_authors
+                or stripped_cjk_res[0] in known_ref_authors
+                or any(al in known_ref_authors for al in stripped_cjk_res[2])
+            ):
+                return stripped_cjk_res
+        if known_ref_authors:
+            raw_s = raw_author.strip()
+            for i in range(1, max(1, len(raw_s) - 1)):
+                cand = _extract_cite_lead_and_coauthor(raw_s[i:], known_ref_authors=known_ref_authors)
+                if cand[0] and (cand[0] in known_ref_authors or any(al in known_ref_authors for al in cand[2])):
+                    return cand
+        if stripped_cjk_res[0]:
+            return stripped_cjk_res
+        return first_res
+
+    tokens = raw_author.split()
+    if len(tokens) >= 2:
+        if known_ref_authors:
+            for i in range(1, len(tokens)):
+                cand = _extract_cite_lead_and_coauthor(" ".join(tokens[i:]), known_ref_authors=known_ref_authors)
+                if cand[0] and (cand[0] in known_ref_authors or any(al in known_ref_authors for al in cand[2])):
+                    return cand
+        if not first_res[0]:
+            for idx, tok in enumerate(tokens[:-1]):
+                if tok.lower() in {"of", "by", "from", "in", "per"}:
+                    prefix_ok = all(
+                        t.strip(",;:\"“”'’()[]{}").lower() in (NON_AUTHOR_WORDS | LEADING_CONNECTOR_WORDS)
+                        for t in tokens[:idx]
+                    )
+                    if prefix_ok:
+                        return _extract_cite_lead_and_coauthor(
+                            " ".join(tokens[idx + 1:]),
+                            known_ref_authors=known_ref_authors,
+                        )
+    return first_res
+
+
 def _extract_in_text_author_year(
     body_paragraphs: list[str],
     known_ref_authors: frozenset[str] = frozenset(),
@@ -750,7 +817,7 @@ def _extract_in_text_author_year(
     """Extract all (lead_norm, coauthor_norm, aliases, year_with_suffix) tuples from body text."""
     extracted: list[tuple[str, str, list[str], str]] = []
     seen_spans_per_para: list[tuple[int, int]] = []
-    year_list_pat = r"(?:(?:19|20)\d{2}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:(?:19|20)\d{2}[a-z]?|[a-z]|n\.d\.))*"
+    year_list_pat = rf"(?:{YEAR_DIGITS}[a-z]?|n\.d\.)(?:\s*(?:,|，|、|/|&|\band\b)\s*(?:{YEAR_DIGITS}[a-z]?|[a-z]|n\.d\.))*"
 
     _lat_u = r"A-Z\u00C0-\u00D6\u00D8-\u00DE\u0100-\u024E\u1E00-\u1EFE"
     _lat_c = r"A-Za-z\u00C0-\u024F\u1E00-\u1EFF'’.-"
@@ -767,7 +834,7 @@ def _extract_in_text_author_year(
     for para in body_paragraphs:
         seen_spans_per_para.clear()
         for nm in narrative_re.finditer(para):
-            lead, coauthor, aliases = _extract_cite_lead_and_coauthor(
+            lead, coauthor, aliases = _resolve_narrative_author(
                 nm.group("author"),
                 known_ref_authors=known_ref_authors,
             )
@@ -783,7 +850,7 @@ def _extract_in_text_author_year(
             if any(s <= pm.start() and pm.end() <= e for s, e in seen_spans_per_para):
                 continue
             inner = pm.group(1)
-            if not re.search(r"(?:19|20)\d{2}|n\.d\.", inner, re.IGNORECASE):
+            if not re.search(rf"{YEAR_DIGITS}|n\.d\.", inner, re.IGNORECASE):
                 continue
             for seg in re.split(r"[;；]", inner):
                 extracted.extend(_parse_parenthetical_segment(seg, known_ref_authors=known_ref_authors))
