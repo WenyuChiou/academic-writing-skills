@@ -224,10 +224,12 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
     init_ok_md = tmp_path / "init_ok.md"
     init_ok_md.write_text(
         "# 1. Intro\n\nEvidence follows (A. Smith, 2020; B. Smith, 2020; A. Jones, 2021; "
-        "Brown, Jones and White, 2020; Ghost, 1990, as cited in Miller, 2020; A. Mixed, 2020). "
+        "Brown, Jones and White, 2020; Ghost, 1990, as cited in Miller, 2020; A. Mixed, 2020; "
+        "The Nature Conservancy, 2020).\n\n"
+        "<!-- Commented draft prose (GhostComment, 2021) should be ignored. -->\n"
         "Horizon 2020 Consortium (2024) and Compact and Jones (2020) agree; "
-        "Brown et al. (2020), Jones (2021), Mixed (2020), Ghost (1990, as cited in Miller, 2020), "
-        "and in 2020 Taylor (2020) note details.\n\n"
+        "According to The Nature Conservancy (2020), Brown et al. (2020), Jones (2021), Mixed (2020), "
+        "Ghost (1990, as cited in Miller, 2020), and in 2020 Taylor (2020) note details.\n\n"
         "# References\n\n"
         "- Brown A., Jones B., & White C. (2020). Comma-less multi-author ref.\n"
         "- Compact A.B. and Jones C. (2020). Compact adjacent dotted initials ref.\n"
@@ -237,11 +239,12 @@ def test_audit_citations_author_year_detects_missing_uncited_ambiguous_and_missi
         "- Mixed A. B C (2020). Mixed dotted/undotted initials.\n"
         "- Smith, A. (2020). First Smith paper.\n"
         "- Smith, B. (2020). Second Smith paper.\n"
-        "- Taylor, C. 2020. A review of the earlier survey (2019). Journal.\n",
+        "- Taylor, C. 2020. A review of the earlier survey (2019). Journal.\n"
+        "- The Nature Conservancy. (2020). Organization starting with connector word.\n",
         encoding="utf-8",
     )
     init_ok_rep = audit_citations(init_ok_md)
-    assert init_ok_rep["status"] == "PASS" and init_ok_rep["references_count"] == 9, init_ok_rep
+    assert init_ok_rep["status"] == "PASS" and init_ok_rep["references_count"] == 10, init_ok_rep
 
     init_bad_md = tmp_path / "init_bad.md"
     init_bad_md.write_text(
@@ -388,6 +391,26 @@ def test_audit_citations_docx_respects_deleted_text_fields_footnotes_and_post_re
         zf.writestr("word/numbering.xml", numbering_xml.replace('w:lvlText w:val="[%1]"', 'w:lvlText w:val="%1"'))
     bare_rep = audit_citations(numpr_bare_docx)
     assert bare_rep["status"] == "PASS" and bare_rep["style"] == "numeric" and bare_rep["references_count"] == 2, bare_rep
+
+    # Generated Word body-list [%1] labels must NOT satisfy uncited numbered references
+    body_list_docx = tmp_path / "numpr_body_list_uncited.docx"
+    body_list_xml = (
+        f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:document xmlns:w="{W_NS}"><w:body>'
+        '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'
+        '<w:r><w:t>Unrelated body list item without any citation.</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>References</w:t></w:r></w:p>'
+        '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="5"/></w:numPr></w:pPr>'
+        '<w:r><w:t>Alpha A. Uncited auto-numbered reference.</w:t></w:r></w:p>'
+        '</w:body></w:document>'
+    )
+    with zipfile.ZipFile(body_list_docx, "w") as zf:
+        zf.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>')
+        zf.writestr("word/document.xml", body_list_xml)
+        zf.writestr("word/numbering.xml", numbering_xml)
+    body_list_rep = audit_citations(body_list_docx)
+    assert body_list_rep["status"] == "PASS_WITH_DIAGNOSTICS" and body_list_rep["citations_extracted"] == 0 and body_list_rep["diagnostic_count"] == 1, body_list_rep
+    assert any(f["code"] == "CIT002" and f["key"] == "[1]" for f in body_list_rep["findings"]), body_list_rep
 
 
 def test_audit_citations_numeric_handles_ranges_decimals_gaps_and_duplicates(tmp_path: Path):

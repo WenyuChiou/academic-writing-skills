@@ -232,18 +232,18 @@ def _extract_docx_note_paragraphs(path: Path) -> list[str]:
     return paragraphs
 
 
-def _extract_docx_paragraphs_with_numbering(path: Path) -> list[str]:
-    """Extract accepted-view .docx paragraphs while resolving word/numbering.xml reference list prefixes."""
+def _extract_docx_paragraph_entries(path: Path) -> list[tuple[str, str | None]]:
+    """Extract accepted-view .docx (raw_text, generated_num_label) pairs using word/numbering.xml."""
     with zipfile.ZipFile(path, "r") as archive:
         if "word/numbering.xml" not in archive.namelist():
-            return list(extract_docx_accepted_report(path)["paragraphs"])
+            return [(p, None) for p in extract_docx_accepted_report(path)["paragraphs"]]
         styles = _parse_docx_styles(archive)
         numbering = _parse_docx_numbering(archive, styles)
         doc_root = ET.fromstring(archive.read("word/document.xml"))
 
     body = doc_root.find(f"./{W_PREFIX}body")
     if body is None:
-        return list(extract_docx_accepted_report(path)["paragraphs"])
+        return [(p, None) for p in extract_docx_accepted_report(path)["paragraphs"]]
 
     abstract_nums = numbering.get("abstract_nums") or {}
     nums = numbering.get("nums") or {}
@@ -315,7 +315,7 @@ def _extract_docx_paragraphs_with_numbering(path: Path) -> list[str]:
         ).strip()
         return rendered or None
 
-    paragraphs: list[str] = []
+    entries: list[tuple[str, str | None]] = []
 
     def walk_numbered(node: ET.Element, pending: list[str], active_label: list[str | None]) -> None:
         if node.tag in HIDDEN_TAGS or _is_deleted_table_row(node):
@@ -335,35 +335,50 @@ def _extract_docx_paragraphs_with_numbering(path: Path) -> list[str]:
                 if lbl_out and re.fullmatch(r"\d+\)?", lbl_out):
                     lbl_out = f"{lbl_out.rstrip(')')}."
                 if joined:
-                    if lbl_out and not re.match(r"^(?:\[\d+\]|\d+[.)])\s", joined) and not REF_HEADING_RE.match(joined):
-                        joined = f"{lbl_out} {joined}"
-                    paragraphs.append(joined)
+                    entries.append((joined, lbl_out))
             return
         if node.tag in {f"{W_PREFIX}body", f"{W_PREFIX}tc", f"{W_PREFIX}txbxContent"}:
             scope_pending: list[str] = []
             scope_lbl: list[str | None] = [None]
             for child in node:
                 walk_numbered(child, scope_pending, scope_lbl)
-            _flush_pending_paragraph(scope_pending, paragraphs)
+            flushed: list[str] = []
+            _flush_pending_paragraph(scope_pending, flushed)
+            for item in flushed:
+                entries.append((item, None))
             return
         for child in node:
             walk_numbered(child, pending, active_label)
 
     walk_numbered(doc_root, [], [None])
-    return paragraphs
+    return entries
 
 
-def extract_document_paragraphs(path: Path) -> list[str]:
-    """Extract logical paragraphs for citation auditing from .docx, .md, or .txt."""
+def _apply_generated_label(text: str, lbl: str | None) -> str:
+    """Attach a generated numbering label only when text has no explicit prefix and is not a References header."""
+    if lbl and not re.match(r"^(?:\[\d+\]|\d+[.)])\s", text) and not REF_HEADING_RE.match(text):
+        return f"{lbl} {text}"
+    return text
+
+
+def _extract_docx_paragraphs_with_numbering(path: Path) -> list[str]:
+    """Extract accepted-view .docx paragraphs while resolving word/numbering.xml list prefixes."""
+    return [_apply_generated_label(text, lbl) for text, lbl in _extract_docx_paragraph_entries(path)]
+
+
+def extract_document_paragraph_entries(path: Path) -> list[tuple[str, str | None]]:
+    """Extract (raw_text, generated_num_label) pairs for citation auditing from .docx, .md, or .txt."""
     suffix = path.suffix.lower()
     if suffix == ".docx":
-        return _extract_docx_paragraphs_with_numbering(path)
+        return _extract_docx_paragraph_entries(path)
 
     if suffix in {".md", ".markdown", ".txt"}:
         raw = path.read_text(encoding="utf-8-sig")
         raw = re.sub(r"\A---\s*\n.*?\n---\s*(?:\n|$)", "", raw, flags=re.DOTALL)
         raw = re.sub(r"^```[^\n]*\n.*?^```[^\n]*(?:\n|$)", "\n", raw, flags=re.MULTILINE | re.DOTALL)
         raw = re.sub(r"`[^`\n]+`", " ", raw)
+        if suffix in {".md", ".markdown"}:
+            raw = re.sub(r"<!--.*?-->", "", raw, flags=re.DOTALL)
 
         blocks: list[str] = []
         current: list[str] = []
@@ -418,9 +433,14 @@ def extract_document_paragraphs(path: Path) -> list[str]:
             else:
                 current.append(line)
         flush()
-        return blocks
+        return [(blk, None) for blk in blocks]
 
     raise ValueError(f"Unsupported file format for audit_citations.py: {path.suffix}")
+
+
+def extract_document_paragraphs(path: Path) -> list[str]:
+    """Extract logical paragraphs for citation auditing from .docx, .md, or .txt."""
+    return [_apply_generated_label(text, lbl) for text, lbl in extract_document_paragraph_entries(path)]
 
 
 def _split_inline_references_if_needed(lines: list[str]) -> list[str]:
@@ -433,8 +453,16 @@ def _split_inline_references_if_needed(lines: list[str]) -> list[str]:
     return out
 
 
-def partition_body_and_references(paragraphs: list[str]) -> tuple[list[str], list[str], dict[str, Any]]:
+def partition_body_and_references(
+    paragraphs: list[str],
+    *,
+    generated_labels: list[str | None] | None = None,
+) -> tuple[list[str], list[str], dict[str, Any]]:
     """Split extracted paragraphs into main body text and the active main References list."""
+    def _ref_view(p_idx: int, text: str) -> str:
+        lbl = generated_labels[p_idx] if generated_labels and p_idx < len(generated_labels) else None
+        return _apply_generated_label(text, lbl)
+
     ref_indices = [idx for idx, p in enumerate(paragraphs) if REF_HEADING_RE.match(p.strip())]
     if not ref_indices:
         return list(paragraphs), [], {"found_references": False}
@@ -451,7 +479,7 @@ def partition_body_and_references(paragraphs: list[str]) -> tuple[list[str], lis
         return False
 
     def _has_ref_entries(idx: int) -> bool:
-        for p in paragraphs[idx + 1:]:
+        for j, p in enumerate(paragraphs[idx + 1:], start=idx + 1):
             st = p.strip()
             if not st:
                 continue
@@ -462,7 +490,8 @@ def partition_body_and_references(paragraphs: list[str]) -> tuple[list[str], lis
                 or re.match(r"^#{1,2}\s+\S", st)
             ):
                 break
-            if NUMERIC_REF_PREFIX_RE.match(st) or YEAR_PAREN_RE.search(st) or YEAR_FALLBACK_RE.search(st):
+            st_ref = _ref_view(j, st)
+            if NUMERIC_REF_PREFIX_RE.match(st_ref) or YEAR_PAREN_RE.search(st) or YEAR_FALLBACK_RE.search(st):
                 return True
         return False
 
@@ -477,7 +506,7 @@ def partition_body_and_references(paragraphs: list[str]) -> tuple[list[str], lis
     si_level = 0
     mode = "refs"
 
-    for p in paragraphs[ref_start + 1:]:
+    for p_idx, p in enumerate(paragraphs[ref_start + 1:], start=ref_start + 1):
         stripped = p.strip()
         if not stripped:
             continue
@@ -517,7 +546,7 @@ def partition_body_and_references(paragraphs: list[str]) -> tuple[list[str], lis
                 mode = "post_body"
                 body_paragraphs.append(stripped)
                 continue
-            ref_paragraphs.append(stripped)
+            ref_paragraphs.append(_ref_view(p_idx, stripped))
         elif mode == "si_body":
             if is_sm_or_ref:
                 pending_si_body.clear()
@@ -842,10 +871,26 @@ def _expand_year_list(raw_years: str) -> list[str]:
     return years
 
 
-def _strip_leading_connectors(phrase: str) -> str:
-    """Remove leading discourse words ('although', 'in', 'see', 'according to') from an author phrase."""
+def _strip_leading_connectors(
+    phrase: str,
+    known_ref_authors: frozenset[str] = frozenset(),
+) -> str:
+    """Remove leading discourse words ('although', 'in', 'see', 'according to') unless matching a known reference author."""
     tokens = phrase.strip().split()
     while tokens:
+        if known_ref_authors:
+            cand_raw = " ".join(tokens)
+            cand_clean = re.sub(r"\s*\[[^\]]+\]", "", cand_raw).strip()
+            cand_clean = re.sub(r"\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等)\s*$", "", cand_clean, flags=re.IGNORECASE).strip()
+            sep_m = re.search(r"(?:\s+&\s+|\s+and\s+|,|、|與|和|与)", cand_clean, re.IGNORECASE)
+            cand_head = cand_clean[:sep_m.start()].strip() if sep_m else cand_clean
+            if (
+                _norm_author(cand_clean) in known_ref_authors
+                or _norm_author(_strip_possessive(cand_clean)) in known_ref_authors
+                or _norm_author(cand_head) in known_ref_authors
+                or _norm_author(_strip_possessive(cand_head)) in known_ref_authors
+            ):
+                break
         head_clean = tokens[0].strip(",;:\"“”'’()[]{}").lower()
         if head_clean in LEADING_CONNECTOR_WORDS:
             tokens.pop(0)
@@ -868,7 +913,7 @@ def _extract_cite_lead_and_coauthor(
     known_ref_authors: frozenset[str] = frozenset(),
 ) -> tuple[str, tuple[str, ...], list[str], bool, str]:
     """Normalize an in-text author phrase into (lead, explicit_coauthors, aliases, has_et_al, lead_initial)."""
-    phrase = _strip_leading_connectors(raw_author)
+    phrase = _strip_leading_connectors(raw_author, known_ref_authors=known_ref_authors)
     if not phrase:
         return "", (), [], False, ""
 
@@ -1422,7 +1467,7 @@ def audit_citations(
         }
 
     try:
-        paragraphs = extract_document_paragraphs(ms_path)
+        entries = extract_document_paragraph_entries(ms_path)
     except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError, UnicodeDecodeError) as exc:
         return {
             "status": "ERROR",
@@ -1431,7 +1476,12 @@ def audit_citations(
             "findings": [],
         }
 
-    body_paragraphs, ref_lines, part_info = partition_body_and_references(paragraphs)
+    paragraphs = [text for text, _ in entries]
+    generated_labels = [lbl for _, lbl in entries]
+    body_paragraphs, ref_lines, part_info = partition_body_and_references(
+        paragraphs,
+        generated_labels=generated_labels,
+    )
     if ms_path.suffix.lower() == ".docx":
         note_paras = _extract_docx_note_paragraphs(ms_path)
         if note_paras:
