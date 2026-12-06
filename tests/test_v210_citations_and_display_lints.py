@@ -1961,3 +1961,72 @@ def test_audit_citations_markdown_first_line_list_item_fenced_code_excluded(tmp_
     rep = audit_citations(md_path)
     assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
     assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_non_interrupting_numbered_line_does_not_open_list(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_non_interrupting_2_code_span.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "Smith (2020) agrees.\n"
+        "2. This continues the paragraph.\n"
+        "A code sample: `(Ghost, 2021)\n"
+        "3. example`.\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_list_item_prose_after_first_line_fence_preserved(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_list_first_fence_then_prose.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "- ~~~python\n"
+        "  print(1)\n"
+        "  ~~~\n\n"
+        "    Smith (2020) confirms this.\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Study.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "PASS" and rep["references_count"] == 1 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_original_and_republication_year_pair_reconciles_as_one_source(tmp_path: Path) -> None:
+    md_path = tmp_path / "republication_years.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "(Smith, 1900/2020) and Jones (1859/2003a, b) confirm this.\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Reprinted paper. (Original work published 1900)\n"
+        "- Jones, B. (1859/2003a). First edition.\n"
+        "- Jones, B. (2003b). Companion.\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path)
+    assert rep["status"] == "PASS" and rep["references_count"] == 3 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"
+
+
+def test_audit_citations_markdown_multiline_wrapped_link_title_unwrapped(tmp_path: Path) -> None:
+    md_path = tmp_path / "md_wrapped_link_title.md"
+    md_path.write_text(
+        "# Manuscript\n\n"
+        "[Smith](https://example.org/paper\n"
+        " 'Title') (2020) and [Jones\n"
+        "](https://example.org/j\n"
+        " (Subtitle)) (2021) agree.\n\n"
+        "## References\n\n"
+        "- Smith, A. (2020). Paper. [DOI](https://doi.org/10.1000/smith\n"
+        " 'Link')\n"
+        "- Jones, B. (2021). Second. https://doi.org/10.1000/jones\n",
+        encoding="utf-8",
+    )
+    rep = audit_citations(md_path, check_doi=True)
+    assert rep["status"] == "PASS" and rep["references_count"] == 2 and not rep["findings"], rep
+    assert run_manuscript_check(md_path, stage="submission")["status"] == "PASS"

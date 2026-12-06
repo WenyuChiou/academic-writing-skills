@@ -79,7 +79,7 @@ YEAR_DIGITS = r"(?:1[5-9]|20)\d{2}"
 ND_YEAR_PAT = r"(?i:n\.d\.(?:[-–—]?[a-z](?![A-Za-z]))?)"
 ND_YEAR_RE = re.compile(r"^n\.d\.?(?:[-–—]?([a-z]))?$", re.IGNORECASE)
 YEAR_PAREN_RE = re.compile(
-    rf"[（(]({YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT})"
+    rf"[（(](?:{YEAR_DIGITS}\s*/\s*)?({YEAR_DIGITS}[a-z]?|{ND_YEAR_PAT})"
     r"(?:\s*[,，]\s*(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
     r"Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|"
     r"Spring|Summer|Fall|Autumn|Winter)[^)）]{0,20})?[)）]",
@@ -839,9 +839,14 @@ def _md_lines_in_list_context(text: str) -> tuple[list[int], list[bool]]:
             continue
         indent = len(rest) - len(rest.lstrip(" "))
         stripped = rest.lstrip(" ")
-        m_li = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", rest)
+        if bq_depth == 0 and re.match(r"^[ ]{0,3}#{1,6}(?:\s|$)", rest):
+            list_cols.clear()
+            in_list_flags.append(False)
+            prev_blank = True
+            continue
+        m_li_peek = re.match(r"^([ ]*)(?:[-*•+]\s+|\d{1,9}[.)]\s+)", rest)
         if (
-            m_li
+            m_li_peek
             or prev_blank
             or stripped.startswith(("|", ">"))
             or bq_depth < (list_cols[-1][0] if list_cols else 0)
@@ -850,8 +855,14 @@ def _md_lines_in_list_context(text: str) -> tuple[list[int], list[bool]]:
                 bq_depth < list_cols[-1][0] or (bq_depth == list_cols[-1][0] and indent < list_cols[-1][1])
             ):
                 list_cols.pop()
+        cur_in_list = bool(list_cols and list_cols[-1][0] == bq_depth)
+        base_col = list_cols[-1][1] if cur_in_list else 0
+        m_li: re.Match[str] | None = None
+        if indent <= base_col + 3:
+            li_pat = r"^([ ]*)(?:[-*•+]\s+|\d{1,9}[.)]\s+)" if (prev_blank or cur_in_list) else r"^([ ]*)(?:[-*•+]\s+\S|1[.)]\s+\S)"
+            m_li = re.match(li_pat, rest)
         if m_li:
-            c_col = len(m_li.group(0))
+            c_col = len(m_li.group(0)) if m_li.group(0)[-1].isspace() else len(re.match(r"^([ ]*)(?:[-*•+]\s+|\d{1,9}[.)]\s+)", rest).group(0))  # type: ignore[union-attr]
             if not list_cols or bq_depth > list_cols[-1][0] or c_col > list_cols[-1][1]:
                 list_cols.append((bq_depth, c_col))
             else:
@@ -1297,12 +1308,13 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 out.append("")
                 continue
 
+        cur_in_list = is_md and bool(list_cols and list_cols[-1][0] == bq_depth)
         m_li: re.Match[str] | None = None
         content_base_col = base_col
         content_indent = indent
         content_stripped = stripped
-        if is_md and not in_refs and indent <= base_col + 3:
-            m_li = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", rest)
+        if is_md and not in_refs and indent <= base_col + 3 and (prev_blank or cur_in_list or re.match(r"^[ ]*(?:[-*•+]\s+\S|1[.)]\s+\S)", rest)):
+            m_li = re.match(r"^([ ]*)(?:[-*•+]\s+|\d{1,9}[.)]\s+)", rest)
             if m_li:
                 c_col = len(m_li.group(0))
                 if not list_cols or bq_depth > list_cols[-1][0] or c_col > list_cols[-1][1]:
@@ -1357,6 +1369,13 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
             cleaned_line = line
 
         c_strip = cleaned_line.strip()
+        is_setext_here = (
+            is_md
+            and bq_depth == 0
+            and idx + 1 < len(lines)
+            and re.fullmatch(r"(?:={2,}|-{2,})", lines[idx + 1].strip())
+            and not re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\||#{1,6}\s)", c_strip)
+        )
         if bq_depth == 0 and c_strip:
             h_cand = _unescape_markdown_text(_strip_markdown_inline_formatting(c_strip)) if is_md else c_strip
             if is_md and re.match(r"^#{1,6}\s+\S", h_cand):
@@ -1366,7 +1385,8 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 in_refs = True
                 list_cols.clear()
             elif (
-                (bool(re.match(r"^#{1,6}\s+\S", h_cand)) and not escaped_md_h)
+                is_setext_here
+                or (bool(re.match(r"^#{1,6}\s+\S", h_cand)) and not escaped_md_h)
                 or SM_REF_HEADING_RE.match(h_cand)
                 or (len(h_cand) <= 90 and POST_REF_BODY_HEADING_RE.match(h_cand))
             ):
@@ -1374,7 +1394,7 @@ def _strip_markdown_blocks(raw: str, *, is_md: bool) -> str:
                 list_cols.clear()
 
         out.append(cleaned_line)
-        prev_blank = not bool(c_strip)
+        prev_blank = (not bool(c_strip)) or is_setext_here
 
     return "\n".join(out)
 
@@ -1411,9 +1431,7 @@ def _extract_text_paragraph_entries_and_footnotes(
     blocks: list[str] = []
     current: list[str] = []
     in_refs = False
-    in_indented_code = False
     prev_ended_block = True
-    list_cols: list[int] = []
     ref_ol_next: int | None = None
     ref_ol_delim: str | None = None
 
@@ -1421,6 +1439,9 @@ def _extract_text_paragraph_entries_and_footnotes(
         if current:
             text = " ".join(current).strip()
             current.clear()
+            if is_md and text:
+                text = _unwrap_markdown_links(text, link_defs=md_link_defs, preserve_urls_at_end=in_refs)
+                text = _unescape_markdown_text(text)
             if text:
                 blocks.append(text)
 
@@ -1438,67 +1459,47 @@ def _extract_text_paragraph_entries_and_footnotes(
             flush()
             prev_ended_block = True
             continue
-        if is_md and not in_refs:
-            code_indent = (list_cols[-1] + 4) if list_cols else 4
-            if in_indented_code:
-                if indent >= code_indent:
-                    continue
-                in_indented_code = False
-            if prev_ended_block and indent >= code_indent:
-                flush()
-                in_indented_code = True
-                continue
-            m_md_list = re.match(r"^([ ]*)(?:[-*•+]\s+|\d+[.)]\s+)", expanded)
-            if m_md_list or prev_ended_block or line.startswith(("|", ">")):
-                while list_cols and indent < list_cols[-1]:
-                    list_cols.pop()
-            if m_md_list:
-                content_col = len(m_md_list.group(0))
-                if not list_cols or content_col > list_cols[-1]:
-                    list_cols.append(content_col)
-                else:
-                    list_cols[-1] = content_col
+        line_view = (
+            _unescape_markdown_text(
+                _unwrap_markdown_links(line, link_defs=md_link_defs, preserve_urls_at_end=in_refs)
+            )
+            if is_md
+            else line
+        )
         if (
             not current
             and idx < len(raw_lines)
             and re.fullmatch(r"(?:={2,}|-{2,})", raw_lines[idx].strip())
-            and not re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\||#{1,6}\s)", line)
+            and not re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\||#{1,6}\s)", line_view)
         ):
             idx += 1
-            is_ref_head = bool(REF_HEADING_RE.match(line))
+            is_ref_head = bool(REF_HEADING_RE.match(line_view))
             flush()
-            blocks.append(line)
+            blocks.append(line_view)
             in_refs = is_ref_head
-            list_cols.clear()
-            in_indented_code = False
             prev_ended_block = True
             ref_ol_next = None
             ref_ol_delim = None
             continue
         if is_md and re.fullmatch(r"(?:={3,}|(?:[-*_]\s*){3,})", line):
             flush()
-            list_cols.clear()
-            in_indented_code = False
             prev_ended_block = True
             ref_ol_next = None
             ref_ol_delim = None
             continue
-        if is_md:
-            line = _unwrap_markdown_links(line, link_defs=md_link_defs, preserve_urls_at_end=in_refs)
-            line = _unescape_markdown_text(line)
-            if not line:
-                continue
+        if is_md and not line_view and not re.search(r"[\[\]()]", line):
+            continue
         raw_stripped = raw_cur.strip()
-        is_ref_head = bool(REF_HEADING_RE.match(line))
+        is_ref_head = bool(REF_HEADING_RE.match(line_view))
         escaped_md_heading = is_md and raw_stripped.startswith("\\#")
         is_heading = (
-            (bool(re.match(r"^#{1,6}\s+\S", line)) and not escaped_md_heading)
+            (bool(re.match(r"^#{1,6}\s+\S", line_view)) and not escaped_md_heading)
             or is_ref_head
-            or bool(SM_REF_HEADING_RE.match(line))
-            or (len(line) <= 90 and bool(POST_REF_BODY_HEADING_RE.match(line)))
+            or bool(SM_REF_HEADING_RE.match(line_view))
+            or (len(line_view) <= 90 and bool(POST_REF_BODY_HEADING_RE.match(line_view)))
         )
         if is_md and in_refs and not is_heading and indent < 4 and not re.match(r"^\d+\\[.)]", raw_stripped):
-            m_ol = re.match(r"^(\d{1,9})([.)])(\s+\S.*)$", line)
+            m_ol = re.match(r"^(\d{1,9})([.)])(\s+\S.*)$", line_view)
             if m_ol and (prev_ended_block or ref_ol_next is not None or int(m_ol.group(1)) == 1):
                 num_val = int(m_ol.group(1))
                 delim = m_ol.group(2)
@@ -1509,19 +1510,18 @@ def _extract_text_paragraph_entries_and_footnotes(
                 else:
                     rendered_num = ref_ol_next
                     ref_ol_next += 1
-                line = f"{rendered_num}{delim}{m_ol.group(3)}"
-            elif re.match(r"^[-*•+]\s+", line) or prev_ended_block:
+                line_view = f"{rendered_num}{delim}{m_ol.group(3)}"
+                line = re.sub(r"^\d{1,9}[.)]", f"{rendered_num}{delim}", line, count=1)
+            elif re.match(r"^[-*•+]\s+", line_view) or prev_ended_block:
                 ref_ol_next = None
                 ref_ol_delim = None
         escaped_md_list = is_md and bool(re.match(r"^(?:\\[-*+\[]|\d+\\[.)])", raw_stripped))
-        is_new_list_item = (not escaped_md_list) and bool(re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\d+[.)]\s+\S)", line))
-        is_table_row = line.startswith("|")
+        is_new_list_item = (not escaped_md_list) and bool(re.match(r"^(?:[-*•+]\s+|\[\d+\]\s+|\d+[.)]\s+\S)", line_view))
+        is_table_row = line_view.startswith("|")
         if is_heading:
             flush()
-            blocks.append(line)
+            blocks.append(line_view)
             in_refs = is_ref_head
-            list_cols.clear()
-            in_indented_code = False
             prev_ended_block = True
             ref_ol_next = None
             ref_ol_delim = None
@@ -1529,13 +1529,18 @@ def _extract_text_paragraph_entries_and_footnotes(
             flush()
             current.append(line)
             prev_ended_block = False
-        elif (
-            in_refs
-            and current
-            and _starts_markdown_ref_entry(line, prev_text=" ".join(current).strip())
-            and (YEAR_PAREN_RE.search(" ".join(current)) or YEAR_FALLBACK_RE.search(" ".join(current)))
-        ):
-            flush()
+        elif in_refs and current:
+            prev_joined = (
+                _unescape_markdown_text(
+                    _unwrap_markdown_links(" ".join(current).strip(), link_defs=md_link_defs, preserve_urls_at_end=True)
+                )
+                if is_md
+                else " ".join(current).strip()
+            )
+            if _starts_markdown_ref_entry(line_view, prev_text=prev_joined) and (
+                YEAR_PAREN_RE.search(prev_joined) or YEAR_FALLBACK_RE.search(prev_joined)
+            ):
+                flush()
             current.append(line)
             prev_ended_block = False
         else:
@@ -2354,13 +2359,12 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
 
 
 def _expand_year_list(raw_years: str) -> list[str]:
-    """Parse '2020, 2021a, b' or 'n.d.-a, -b' into normalized year tokens."""
+    """Parse '2020, 2021a, b', 'n.d.-a, -b', or '1900/2020' (original/republication) into year tokens."""
     years: list[str] = []
     last_base = ""
-    for item in re.split(r"[,，、;；/&]+|\band\b", raw_years):
-        tok = item.strip().lower()
-        if not tok:
-            continue
+
+    def _consume_token(tok: str) -> None:
+        nonlocal last_base
         parsed = _split_year_token(tok)
         if parsed:
             last_base, suf = parsed
@@ -2369,6 +2373,22 @@ def _expand_year_list(raw_years: str) -> list[str]:
             shorthand = re.fullmatch(r"[-–—]?([a-z])", tok.strip("."))
             if last_base and shorthand:
                 years.append(_format_year_token(last_base, shorthand.group(1)))
+
+    for item in re.split(r"[,，、;；&]+|\band\b", raw_years):
+        tok = item.strip().lower()
+        if not tok:
+            continue
+        if "/" in tok:
+            m_repub = re.fullmatch(rf"({YEAR_DIGITS})\s*/\s*({YEAR_DIGITS}[a-z]?)", tok)
+            if m_repub and int(m_repub.group(1)) <= int(m_repub.group(2)[:4]):
+                _consume_token(m_repub.group(2))
+            else:
+                for sub in tok.split("/"):
+                    sub = sub.strip()
+                    if sub:
+                        _consume_token(sub)
+        else:
+            _consume_token(tok)
     return years
 
 
