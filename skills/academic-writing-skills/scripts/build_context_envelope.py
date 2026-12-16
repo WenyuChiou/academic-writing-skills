@@ -4697,11 +4697,15 @@ def _extract_ext_display_tokens_from_prose(
         head = cm.group(1).lower()
         prefix = "FIG" if head.startswith("fig") else ("TAB" if head.startswith("tab") else "EQ")
         tail = cm.group(2)
-        for rm in re.finditer(r"\b(\d+)\s*(?:[–-]|to|through)\s*(\d+)\b", tail, re.IGNORECASE):
-            lo, hi = int(rm.group(1)), int(rm.group(2))
+        for rm in re.finditer(r"\b([A-Za-z]{0,3})(\d+)\s*(?:[–-]|to|through)\s*([A-Za-z]{0,3})(\d+)\b", tail, re.IGNORECASE):
+            pfx1, lo_s, pfx2, hi_s = rm.group(1), rm.group(2), rm.group(3), rm.group(4)
+            if pfx2 and pfx2.upper() != pfx1.upper():
+                continue
+            lo, hi = int(lo_s), int(hi_s)
             if 0 < hi - lo <= 12:
                 for val in range(lo, hi + 1):
-                    out.add(f"{prefix}:{val}")
+                    for n in _norm_ext_display_num(f"{pfx1}{val}"):
+                        out.add(f"{prefix}:{n}")
         for tok in re.findall(r"[A-Za-z]{0,3}\d+[A-Za-z]?", tail):
             if tok.lower() in {"and", "or", "to"}:
                 continue
@@ -4952,6 +4956,8 @@ def _select_target_external_memory(
     relevant_displays: list[tuple[str, str]] | None = None,
     target_locator: str | None = None,
     ultra_compact: bool = False,
+    max_items_override: int | None = None,
+    max_item_chars: int | None = None,
 ) -> tuple[list[str], list[str]]:
     """Rank and allocate quota-protected state locks, .paper claims, and .paper figures for Section 4."""
     state_locks = _dedup_nonempty_strs(ext.get("state_locks") or [])
@@ -5182,43 +5188,73 @@ def _select_target_external_memory(
         scored_claims.append((sort_key_c, crec["formatted"], cid, positive_rel, idx))
     scored_claims.sort(key=lambda item: item[0])
 
-    # 4. Reserve category quotas within ext_cap and backfill unused slots (claims -> figures -> state_locks)
-    ext_cap = 4 if ultra_compact else 10
-    q_state, q_claims, q_figs = (2, 1, 1) if ultra_compact else (5, 3, 2)
+    # 4. Reserve balanced category quotas within ext_cap and filter out oversized whole records without splitting numbers
+    if max_items_override is not None:
+        ext_cap = max(0, max_items_override)
+        if ext_cap >= 10:
+            q_state, q_claims, q_figs = (5, 3, 2)
+        elif ext_cap >= 4:
+            q_state, q_claims, q_figs = (2, 1, 1)
+        elif ext_cap == 3:
+            q_state, q_claims, q_figs = (1, 1, 1)
+        elif ext_cap == 2:
+            q_state, q_claims, q_figs = (0, 1, 1)
+        elif ext_cap == 1:
+            q_state, q_claims, q_figs = (0, 1, 0)
+        else:
+            q_state, q_claims, q_figs = (0, 0, 0)
+    else:
+        ext_cap = 4 if ultra_compact else 10
+        q_state, q_claims, q_figs = (2, 1, 1) if ultra_compact else (5, 3, 2)
 
-    n_state = min(len(scored_state), q_state)
-    n_claims = min(len(scored_claims), q_claims)
-    n_figs = min(len(scored_figures), q_figs)
+    def _split_oversized(pool_items):
+        if max_item_chars is None or max_item_chars <= 0:
+            return pool_items, []
+        kept = [it for it in pool_items if len(it[1]) <= max_item_chars]
+        too_big = [it for it in pool_items if len(it[1]) > max_item_chars]
+        return kept, too_big
+
+    elig_state, over_state = _split_oversized(scored_state)
+    elig_claims, over_claims = _split_oversized(scored_claims)
+    elig_figures, over_figures = _split_oversized(scored_figures)
+
+    n_state = min(len(elig_state), q_state)
+    n_claims = min(len(elig_claims), q_claims)
+    n_figs = min(len(elig_figures), q_figs)
     remaining = max(0, ext_cap - (n_state + n_claims + n_figs))
 
-    if remaining > 0 and len(scored_claims) > n_claims:
-        add = min(remaining, len(scored_claims) - n_claims)
+    if remaining > 0 and len(elig_claims) > n_claims:
+        add = min(remaining, len(elig_claims) - n_claims)
         n_claims += add
         remaining -= add
-    if remaining > 0 and len(scored_figures) > n_figs:
-        add = min(remaining, len(scored_figures) - n_figs)
+    if remaining > 0 and len(elig_figures) > n_figs:
+        add = min(remaining, len(elig_figures) - n_figs)
         n_figs += add
         remaining -= add
-    if remaining > 0 and len(scored_state) > n_state:
-        add = min(remaining, len(scored_state) - n_state)
+    if remaining > 0 and len(elig_state) > n_state:
+        add = min(remaining, len(elig_state) - n_state)
         n_state += add
         remaining -= add
 
     selected_lines = (
-        [item[1] for item in scored_state[:n_state]]
-        + [item[1] for item in scored_claims[:n_claims]]
-        + [item[1] for item in scored_figures[:n_figs]]
+        [item[1] for item in elig_state[:n_state]]
+        + [item[1] for item in elig_claims[:n_claims]]
+        + [item[1] for item in elig_figures[:n_figs]]
     )
     selected_id_set = {
         item[2]
-        for item in (*scored_state[:n_state], *scored_claims[:n_claims], *scored_figures[:n_figs])
+        for item in (*elig_state[:n_state], *elig_claims[:n_claims], *elig_figures[:n_figs])
     }
 
     omitted_entries: list[tuple[int, int, int, str]] = []
-    for pool_idx, (pool_items, keep_n) in enumerate(
-        ((scored_state, n_state), (scored_claims, n_claims), (scored_figures, n_figs))
+    for pool_idx, (pool_items, keep_n, over_items) in enumerate(
+        (
+            (elig_state, n_state, over_state),
+            (elig_claims, n_claims, over_claims),
+            (elig_figures, n_figs, over_figures),
+        )
     ):
-        for rank_pos, item in enumerate(pool_items[keep_n:]):
+        for rank_pos, item in enumerate(pool_items[keep_n:] + over_items):
             _, _, item_id, rel_score, orig_idx = item
             # Surface any omitted items with positive target relevance first, then original order per category
             order_pos = rank_pos if rel_score > 0 else orig_idx
@@ -5378,12 +5414,16 @@ def build_scoped_context_envelope(
             or ext_mem_obj.get("paper_figure_records")
         )
     )
-    ext_selection_cache: dict[bool, tuple[list[str], list[str]]] = {}
+    ext_selection_cache: dict[tuple[bool, int | None, int | None], tuple[list[str], list[str]]] = {}
 
-    def _get_selected_ext_memory(is_ultra: bool) -> tuple[list[str], list[str]]:
-        flag = bool(is_ultra)
-        if flag not in ext_selection_cache:
-            ext_selection_cache[flag] = _select_target_external_memory(
+    def _get_selected_ext_memory(
+        is_ultra: bool,
+        ext_lim: int | None = None,
+        ext_max_chars: int | None = None,
+    ) -> tuple[list[str], list[str]]:
+        key = (bool(is_ultra), ext_lim, ext_max_chars)
+        if key not in ext_selection_cache:
+            ext_selection_cache[key] = _select_target_external_memory(
                 ext_mem_obj,
                 target_block_objs=target_block_objs,
                 target_roles=target_roles,
@@ -5391,9 +5431,11 @@ def build_scoped_context_envelope(
                 target_words=target_words,
                 relevant_displays=relevant_displays,
                 target_locator=target_locator,
-                ultra_compact=flag,
+                ultra_compact=bool(is_ultra),
+                max_items_override=ext_lim,
+                max_item_chars=ext_max_chars,
             )
-        return ext_selection_cache[flag]
+        return ext_selection_cache[key]
 
     def render(
         m_limit: int,
@@ -5412,6 +5454,7 @@ def build_scoped_context_envelope(
         include_style_hints: bool = True,
         ext_item_limit: int | None = None,
         ext_char_cap: int | None = None,
+        omit_note_mode: str = "ids",
     ) -> str:
         lines: list[str] = [
             "=== SCOPED MANUSCRIPT CONTEXT ENVELOPE (manuscript_architecture_spine.v2) ===",
@@ -5438,44 +5481,23 @@ def build_scoped_context_envelope(
             lines.append(f"  - {item}")
 
         if has_ext_memory:
-            base_selected_ext, base_omitted_ids = _get_selected_ext_memory(ultra_compact)
-            selected_ext = list(base_selected_ext)
-            omitted_ext_ids = list(base_omitted_ids)
-            if ext_item_limit is not None and len(selected_ext) > ext_item_limit:
-                kept_ext = selected_ext[:ext_item_limit]
-                dropped_ext = selected_ext[ext_item_limit:]
-                kept_ids = {
-                    _extract_ext_item_id(it, "EXT", idx_k)
-                    for idx_k, it in enumerate(kept_ext)
-                }
-                dropped_ids = [
-                    _extract_ext_item_id(it, "EXT", ext_item_limit + idx_d)
-                    for idx_d, it in enumerate(dropped_ext)
-                ]
-                merged_omitted: list[str] = []
-                seen_om: set[str] = set()
-                for oid in [*omitted_ext_ids, *dropped_ids]:
-                    if oid in kept_ids or oid in seen_om:
-                        continue
-                    seen_om.add(oid)
-                    merged_omitted.append(oid)
-                selected_ext = kept_ext
-                omitted_ext_ids = merged_omitted
-            if selected_ext or omitted_ext_ids:
+            selected_ext, omitted_ext_ids = _get_selected_ext_memory(ultra_compact, ext_item_limit, ext_char_cap)
+            emit_omit_note = bool(omitted_ext_ids and omit_note_mode != "none")
+            if selected_ext or emit_omit_note:
                 lines.append("\n4. PROJECT STATE & .PAPER MEMORY LOCKS (READ-ONLY):")
                 for item in selected_ext:
-                    rendered_ext_item = (
-                        (item[:ext_char_cap] + " ...")
-                        if (ext_char_cap is not None and ext_char_cap > 0 and len(item) > ext_char_cap)
-                        else item
-                    )
-                    lines.append(f"  - {rendered_ext_item}")
-                if omitted_ext_ids:
-                    preview_ids = ", ".join(omitted_ext_ids[:8])
-                    ellipsis = ", ..." if len(omitted_ext_ids) > 8 else ""
-                    lines.append(
-                        f"  - [Note] +{len(omitted_ext_ids)} lower-relevance locks/claims/figures omitted for budget ({preview_ids}{ellipsis})"
-                    )
+                    lines.append(f"  - {item}")
+                if emit_omit_note:
+                    if omit_note_mode == "count":
+                        lines.append(
+                            f"  - [Note] +{len(omitted_ext_ids)} lower-relevance locks/claims/figures omitted for budget"
+                        )
+                    else:
+                        preview_ids = ", ".join(omitted_ext_ids[:8])
+                        ellipsis = ", ..." if len(omitted_ext_ids) > 8 else ""
+                        lines.append(
+                            f"  - [Note] +{len(omitted_ext_ids)} lower-relevance locks/claims/figures omitted for budget ({preview_ids}{ellipsis})"
+                        )
 
         if relevant_displays or supp_cited or supp_other[:supp_other_limit]:
             lines.append("\n5. VERIFIED DISPLAY & SUPPLEMENTARY EVIDENCE SLICE:")
@@ -5596,14 +5618,17 @@ def build_scoped_context_envelope(
         include_hints_final = False
         envelope_text = render(*tier0, include_style_hints=False)
 
+    final_ext_key = (False, None, None)
     if estimate_tokens(envelope_text) > max_tokens:
         include_hints_final = False
         for params in trim_schedule[1:]:
             envelope_text = render(*params, include_style_hints=False)
+            final_ext_key = (bool(params[-1]), None, None)
             if estimate_tokens(envelope_text) <= max_tokens:
                 break
     if estimate_tokens(envelope_text) > max_tokens:
         include_hints_final = False
+        final_ext_key = (True, None, None)
         for row_cap, char_cap in ((25, 4500), (15, 2700), (10, 1800), (6, 1080), (3, 540), (2, 260)):
             envelope_text = render(
                 1, 1, 0, 0, 6, True, 2, True, True, True,
@@ -5616,7 +5641,8 @@ def build_scoped_context_envelope(
                 break
     if estimate_tokens(envelope_text) > max_tokens:
         include_hints_final = False
-        for ext_lim, ext_ccap in ((4, 600), (2, 360), (1, 220), (0, 0)):
+        for ext_lim, ext_ccap, note_mode in ((4, None, "ids"), (2, 600, "ids"), (1, 400, "ids"), (0, None, "count"), (0, None, "none")):
+            final_ext_key = (True, ext_lim, ext_ccap)
             envelope_text = render(
                 1, 1, 0, 0, 6, True, 2, True, True, True,
                 display_row_cap=2,
@@ -5625,6 +5651,7 @@ def build_scoped_context_envelope(
                 include_style_hints=False,
                 ext_item_limit=ext_lim,
                 ext_char_cap=ext_ccap,
+                omit_note_mode=note_mode,
             )
             if estimate_tokens(envelope_text) <= max_tokens:
                 break
@@ -5640,6 +5667,10 @@ def build_scoped_context_envelope(
         frozen_ids=frozen_ids,
         mode=mode,
     )
+
+    final_omitted_ids: list[str] = []
+    if has_ext_memory:
+        _, final_omitted_ids = _get_selected_ext_memory(*final_ext_key)
 
     meta = {
         "source_sha256": spine["source_sha256"],
@@ -5661,6 +5692,7 @@ def build_scoped_context_envelope(
         "est_tokens": estimate_tokens(envelope_text),
         "max_tokens": max_tokens,
         "within_budget": estimate_tokens(envelope_text) <= max_tokens,
+        "omitted_external_memory_ids": final_omitted_ids,
         "downstream_dependencies": downstream_deps,
         "relevant_displays": [k for k, _ in relevant_displays],
         "relevant_display_slices": dict(relevant_displays),

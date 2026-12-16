@@ -1113,16 +1113,19 @@ def test_pr66_oversized_section_4_trims_to_fit_max_tokens_budget(tmp_path: Path)
     assert meta_4500["within_budget"] is True
     assert meta_4500["est_tokens"] <= 4500
     sec4_4500 = _extract_section_4(env_4500)
-    assert " ..." in sec4_4500
+    assert "[Note] +" in sec4_4500
+    assert "-8.4%" in sec4_4500 or "lower-relevance" in sec4_4500
 
-    # Tight ceiling forcing (0, 0) Section 4 trim: Section 4 header + [Note] +12 omitted must still appear
-    _, meta_floor = bce.build_scoped_context_envelope(
+    # Tight ceiling forcing (0, None, "count") and extreme floor forcing ("none" -> metadata only):
+    env_floor, meta_floor = bce.build_scoped_context_envelope(
         blocks,
         spine,
         target_locator="2.1",
         max_tokens=1,
     )
-    tight_cap = meta_floor["est_tokens"] + 15
+    assert len(meta_floor["omitted_external_memory_ids"]) == 12
+    assert "4. PROJECT STATE" not in env_floor
+    tight_cap = meta_floor["est_tokens"] + 50
     env_tight, meta_tight = bce.build_scoped_context_envelope(
         blocks,
         spine,
@@ -1131,7 +1134,84 @@ def test_pr66_oversized_section_4_trims_to_fit_max_tokens_budget(tmp_path: Path)
     )
     assert meta_tight["within_budget"] is True
     assert meta_tight["est_tokens"] <= tight_cap < 4500
+    assert len(meta_tight["omitted_external_memory_ids"]) == 12
     sec4_tight = _extract_section_4(env_tight)
     sec4_tight_bullets = [ln for ln in sec4_tight.splitlines() if ln.startswith("  - ")]
     assert len(sec4_tight_bullets) == 1
-    assert "[Note] +12 lower-relevance locks/claims/figures omitted for budget (" in sec4_tight
+    assert "[Note] +12 lower-relevance locks/claims/figures omitted for budget" in sec4_tight
+
+
+def test_pr66_round2_supp_ranges_balanced_limit2_and_no_split_numbers(tmp_path: Path):
+    # 1. Supplementary range Figures S1–S3 includes interior FIG:S2
+    tokens = bce._extract_ext_display_tokens_from_prose(
+        "Figures S1–S3 report cohort estimates (91.4%)."
+    )
+    assert {"FIG:S1", "FIG:S2", "FIG:S3"} <= tokens
+
+    # 2. Balanced cap=2 prioritizes target claim + cited figure ahead of state locks, and drops >max_item_chars whole
+    ext = {
+        "state_locks": [
+            "[TERM:lock1] Preferred term one",
+            "[TERM:lock2] Preferred term two",
+        ],
+        "paper_claim_records": [
+            {
+                "id": "C_OVERSIZE",
+                "status": "supported",
+                "formatted": f"[C_OVERSIZE:supported] {'word ' * 130}12.34% effect",
+                "text": "12.34% effect",
+                "sentence": "",
+                "anchors": ["2.1"],
+                "section": ["results"],
+                "displays": [],
+            },
+            {
+                "id": "C_TARGET",
+                "status": "gap",
+                "formatted": "[C_TARGET:gap] Short target gap 91.4% aligned with FS2",
+                "text": "Short target gap 91.4% aligned with FS2",
+                "sentence": "",
+                "anchors": ["2.1"],
+                "section": ["results"],
+                "displays": ["FigS2"],
+            },
+        ],
+        "paper_figure_records": [
+            {
+                "id": "FS1",
+                "status": "supported",
+                "formatted": "[FS1:supported] Unrelated baseline",
+                "text": "Unrelated baseline",
+                "caption": "Figure S1 baseline",
+                "anchors": [],
+                "section": [],
+                "displays": ["FigS1"],
+                "supports_claims": [],
+            },
+            {
+                "id": "FS2",
+                "status": "supported",
+                "formatted": "[FS2:supported] Interior supp estimate 91.4%",
+                "text": "Interior supp estimate 91.4%",
+                "caption": "Figure S2 cohort",
+                "anchors": [],
+                "section": [],
+                "displays": ["FigS2"],
+                "supports_claims": ["C_TARGET"],
+            },
+        ],
+    }
+    sel2, om2 = bce._select_target_external_memory(
+        ext,
+        target_block_objs=[{"id": "B2", "section_heading": "2.1 Results", "section_role": "results", "text": "Figures S1–S3 report cohort estimates (91.4%)."}],
+        target_roles=["results"],
+        target_text="Figures S1–S3 report cohort estimates (91.4%).",
+        ultra_compact=True,
+        max_items_override=2,
+        max_item_chars=200,
+    )
+    joined = "\n".join(sel2)
+    assert "[C_TARGET:gap]" in joined
+    assert "[FS2:supported]" in joined
+    assert "12.3 ..." not in joined
+    assert "C_OVERSIZE" in om2
