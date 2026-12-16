@@ -1294,6 +1294,13 @@ def test_v212_supp_display_range_span_blanking_no_bare_endpoint_leak() -> None:
     assert tokens_mixed == {"FIG:S1", "FIG:S2", "FIG:S3", "FIG:5"}
     assert "FIG:3" not in tokens_mixed
 
+    # 4b. Large supplementary range (>12 span cap): Figures S1–14 emits endpoints FIG:S1 and FIG:S14 without bare FIG:14
+    tokens_large_supp = bce._extract_ext_display_tokens_from_prose(
+        "Figures S1–14 archive full sensitivity runs."
+    )
+    assert tokens_large_supp == {"FIG:S1", "FIG:S14"}
+    assert "FIG:14" not in tokens_large_supp
+
     # 5. End-to-end ranking check: Figures S1–3 must NOT boost decoy Figure 3 over interior Figure S2
     ext = {
         "state_locks": [],

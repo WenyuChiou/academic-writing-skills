@@ -4703,9 +4703,10 @@ def _extract_ext_display_tokens_from_prose(
             if pfx2 and pfx2.upper() != pfx1.upper():
                 continue
             lo, hi = int(lo_s), int(hi_s)
-            if 0 < hi - lo <= 12:
+            if hi > lo:
                 range_spans.append((rm.start(), rm.end()))
-                for val in range(lo, hi + 1):
+                vals = range(lo, hi + 1) if hi - lo <= 12 else (lo, hi)
+                for val in vals:
                     for n in _norm_ext_display_num(f"{pfx1}{val}"):
                         out.add(f"{prefix}:{n}")
         if range_spans:
