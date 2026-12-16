@@ -5641,7 +5641,32 @@ def build_scoped_context_envelope(
                 break
     if estimate_tokens(envelope_text) > max_tokens:
         include_hints_final = False
-        for ext_lim, ext_ccap, note_mode in ((4, None, "ids"), (2, 600, "ids"), (1, 400, "ids"), (0, None, "count"), (0, None, "none")):
+        base_no_ext = render(
+            1, 1, 0, 0, 6, True, 2, True, True, True,
+            display_row_cap=2,
+            supp_char_cap=240,
+            display_char_cap=260,
+            include_style_hints=False,
+            ext_item_limit=0,
+            omit_note_mode="none",
+        )
+        rem_tokens = max(0, max_tokens - estimate_tokens(base_no_ext))
+        # Reserve ~30 tokens for Section 4 heading + omit note; derive per-item char allowance (~3 chars/token).
+        usable_tokens = max(0, rem_tokens - 30)
+        dyn_ccap_1 = max(120, usable_tokens * 3) if usable_tokens > 25 else None
+        dyn_ccap_2 = max(120, (usable_tokens * 3) // 2) if usable_tokens > 40 else None
+        fallback_schedule: list[tuple[int, int | None, str]] = [
+            (4, None, "ids"),
+            (2, None, "ids"),
+            (1, None, "ids"),
+        ]
+        if dyn_ccap_2 is not None:
+            fallback_schedule.append((2, dyn_ccap_2, "ids"))
+        if dyn_ccap_1 is not None:
+            fallback_schedule.append((1, dyn_ccap_1, "ids"))
+            fallback_schedule.append((1, dyn_ccap_1, "count"))
+        fallback_schedule.extend([(0, None, "count"), (0, None, "none")])
+        for ext_lim, ext_ccap, note_mode in fallback_schedule:
             final_ext_key = (True, ext_lim, ext_ccap)
             envelope_text = render(
                 1, 1, 0, 0, 6, True, 2, True, True, True,

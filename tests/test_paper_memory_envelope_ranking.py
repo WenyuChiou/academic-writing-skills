@@ -1215,3 +1215,52 @@ def test_pr66_round2_supp_ranges_balanced_limit2_and_no_split_numbers(tmp_path: 
     assert "[FS2:supported]" in joined
     assert "12.3 ..." not in joined
     assert "C_OVERSIZE" in om2
+
+
+def test_pr66_greptile_whole_record_fits_above_600_chars_under_remaining_budget(tmp_path: Path):
+    ms = tmp_path / "ms_budget_700.md"
+    ms.write_text(
+        "# Study\n\n## 1. Introduction\n\nRQ1: Test?\n\n## 2. Results\n\n### 2.1 Core\n\n"
+        "See Table 1 reporting 77.7% gain.\n",
+        encoding="utf-8",
+    )
+    target_text = f"Target effect 77.7% {'x ' * 330}tail"
+    assert len(target_text) > 650
+    paper_dir = tmp_path / ".paper"
+    paper_dir.mkdir(parents=True)
+    claims_rows = [
+        {
+            "id": "C_700",
+            "status": "supported",
+            "text": target_text,
+            "anchors": ["2.1"],
+            "section": "results",
+            "displays": ["Table 1"],
+        }
+    ]
+    for i in range(6):
+        claims_rows.append(
+            {
+                "id": f"C_FILL_{i}",
+                "status": "supported",
+                "text": f"Secondary filler {i} {'y ' * 420}end",
+                "anchors": ["2.1"],
+                "section": "results",
+            }
+        )
+    (paper_dir / "claims.yml").write_text(
+        "".join(
+            f'  - id: {r["id"]}\n    status: "{r["status"]}"\n    text: "{r["text"]}"\n    anchors: ["2.1"]\n    section: "results"\n'
+            for r in claims_rows
+        ).join(["claims:\n", ""]),
+        encoding="utf-8",
+    )
+    blocks, spine = bce.load_or_build_spine(ms, paper_dir=paper_dir)
+    _, meta_floor = bce.build_scoped_context_envelope(blocks, spine, target_locator="2.1", max_tokens=1)
+    # Budget fits the 700-char whole target claim + omit note, while 4 huge 900-char items overflow.
+    budget = meta_floor["est_tokens"] + 320
+    env, meta = bce.build_scoped_context_envelope(blocks, spine, target_locator="2.1", max_tokens=budget)
+    assert meta["within_budget"] is True
+    assert "[C_700:supported]" in env
+    assert "77.7%" in env
+    assert "C_700" not in meta["omitted_external_memory_ids"]
