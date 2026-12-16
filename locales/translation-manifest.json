@@ -5,7 +5,7 @@
     "zh-TW",
     "zh-CN"
   ],
-  "review_state": "v2.1.1 target-aware .paper external memory ranking & category quota reservation (build_context_envelope.py), v2.1.0 citation/display lints, and TOOL_VERSION sync across EN, zh-TW, and zh-CN",
+  "review_state": "v2.1.2 supplementary display range span blanking (build_context_envelope.py), v2.1.1 target-aware .paper external memory ranking, and TOOL_VERSION sync across EN, zh-TW, and zh-CN",
   "method": "Antigravity draft; parent located repairs; OpenCC tw2s with bounded locale glossary; not semantic approval",
   "translations": [
     {
@@ -465,5 +465,5 @@
     "receipt_sha256": "997d6c1c18b4c75099e5ab4bb249eb9b3e59a72fe64704b757fd367b83712c0a",
     "limit": "Source-unit comparison plus targeted current-field confirmation, not a fresh whole64-file reread or scientific verification of original guidance."
   },
-  "source_version": "2.1.1"
+  "source_version": "2.1.2"
 }

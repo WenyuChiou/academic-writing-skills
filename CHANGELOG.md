@@ -11,6 +11,12 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-16
+
+### Fixed
+
+- **Supplementary Display Range Token Extraction (`scripts/build_context_envelope.py`):** blanked out matched `(start, end)` range spans in `_extract_ext_display_tokens_from_prose()` before scanning residual single display tokens so supplementary ranges such as `Figures S1–3` and `Tables S2-4` emit `{FIG:S1, FIG:S2, FIG:S3}` / `{TAB:S2, TAB:S3, TAB:S4}` without leaking bare `FIG:3` or `TAB:4`, while trailing standalone items (`Figures S1–3 and 5`) still emit `FIG:5`. Synced `TOOL_VERSION = "2.1.2"` across EN, `zh-TW`, `zh-CN`, plugin/adapter manifests, docs, and README badges.
+
 ## [2.1.1] - 2026-12-16
 
 ### Fixed
