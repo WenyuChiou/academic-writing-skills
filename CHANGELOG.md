@@ -11,6 +11,14 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-16
+
+### Fixed
+
+- **Target-Aware `.paper/` Memory Ingestion & Ranking (`scripts/build_context_envelope.py`):** raised `.paper/claims.yml` and `.paper/figures.yml` ingestion from `20` to `250` deduplicated structured records (`paper_claim_records`, `paper_figure_records`) and added `_select_target_external_memory()` to rank locks, claims, and figures by target block/subsection anchors, cited displays (`TabS5` / `FigS1` / `Table (T01)` safe), and lexical/numeric overlap while prioritizing target-matching `status: gap` claims over sibling subsections.
+- **Category Quota Reservation & Omission Audit Note (`scripts/build_context_envelope.py`):** reserved Section 4 quotas (`(5, 3, 2)` normal / `(2, 1, 1)` `ultra_compact`, backfilling `claims -> figures -> state_locks`) so early `state_locks` never starve target claims or figures, appending a concise `[Note] +N lower-relevance locks/claims/figures omitted for budget (...)` summary when truncated.
+- **Envelope Provenance Isolation & Locale Parity (`scripts/verify_delegate_numbers.py`):** stripped Section 4 `[Note] +N ...` lines (LF and CRLF) from plain-text envelope numeric provenance and synced EN, `zh-TW`, `zh-CN`, and `adapter.json`.
+
 ## [2.1.0] - 2026-12-05
 
 ### Added

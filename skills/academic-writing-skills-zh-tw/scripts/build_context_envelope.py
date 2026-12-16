@@ -24,7 +24,7 @@ from typing import Any
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
-TOOL_VERSION = "2.1.0"
+TOOL_VERSION = "2.1.1"
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
@@ -3853,6 +3853,34 @@ def _as_str_list(val: Any) -> list[str]:
     return _dedup_nonempty_strs([val])
 
 
+def _yaml_field_to_text(val: Any) -> str:
+    if val is None:
+        return ""
+    if isinstance(val, (list, tuple, set)):
+        return "; ".join(_dedup_nonempty_strs(list(val)))
+    s = re.sub(r"\s+", " ", str(val)).strip()
+    if s in {"[]", "{}"}:
+        return ""
+    return s
+
+
+def _yaml_field_to_list(val: Any) -> list[str]:
+    if val is None:
+        return []
+    if isinstance(val, (list, tuple, set)):
+        return _dedup_nonempty_strs(list(val))
+    s = re.sub(r"\s+", " ", str(val)).strip()
+    if not s or s in {"[]", "{}"}:
+        return []
+    if s.startswith("[") and s.endswith("]"):
+        inner = s[1:-1].strip()
+        if not inner:
+            return []
+        parts = [p.strip().strip("\"'") for p in inner.split(",")]
+        return _dedup_nonempty_strs(parts)
+    return _dedup_nonempty_strs([s])
+
+
 _STYLE_PROFILE_INT_KEYS = (
     "max_inline_interval_brackets",
     "max_paragraph_decimals",
@@ -4019,7 +4047,13 @@ def build_architecture_spine(
         else:
             display_inventory[dkey] = slice_txt
 
-    external_memory: dict[str, Any] = {"state_locks": [], "paper_claims": [], "paper_figures": []}
+    external_memory: dict[str, Any] = {
+        "state_locks": [],
+        "paper_claims": [],
+        "paper_figures": [],
+        "paper_claim_records": [],
+        "paper_figure_records": [],
+    }
     if state_path is not None:
         if not state_path.is_file():
             raise FileNotFoundError(f"State file not found: {state_path}")
@@ -4072,17 +4106,106 @@ def build_architecture_spine(
     if paper_dir is not None:
         if not paper_dir.is_dir():
             raise FileNotFoundError(f"Paper memory directory not found: {paper_dir}")
-        for rec in _load_simple_yaml_records(paper_dir / "claims.yml")[:20]:
-            cid = rec.get("id", "C?")
-            stmt = rec.get("statement") or rec.get("claim") or rec.get("text") or ""
-            status = rec.get("status", "")
+        for rec in _load_simple_yaml_records(paper_dir / "claims.yml")[:250]:
+            cid = re.sub(r"\s+", " ", str(rec.get("id") or "C?")).strip() or "C?"
+            stmt = _yaml_field_to_text(rec.get("statement") or rec.get("claim") or rec.get("text"))
+            raw_status = rec.get("status")
+            status = _yaml_field_to_text(raw_status) if raw_status is not None else ""
             if stmt:
-                external_memory["paper_claims"].append(f"[{cid}{':' + status if status else ''}] {stmt}")
-        for rec in _load_simple_yaml_records(paper_dir / "figures.yml")[:20]:
-            fid = rec.get("id", "F?")
-            desc = rec.get("key_numbers") or rec.get("caption") or rec.get("summary") or ""
+                fmt_claim = f"[{cid}{':' + status if status else ''}] {stmt}"
+                external_memory["paper_claims"].append(fmt_claim)
+                external_memory["paper_claim_records"].append(
+                    {
+                        "id": cid,
+                        "status": status,
+                        "formatted": fmt_claim,
+                        "text": stmt,
+                        "sentence": _yaml_field_to_text(rec.get("sentence_in_manuscript")),
+                        "anchors": _dedup_nonempty_strs(
+                            _yaml_field_to_list(rec.get("manuscript_anchors"))
+                            + _yaml_field_to_list(rec.get("anchors"))
+                            + _yaml_field_to_list(rec.get("anchor"))
+                            + _yaml_field_to_list(rec.get("block_ids"))
+                            + _yaml_field_to_list(rec.get("block_id"))
+                            + _yaml_field_to_list(rec.get("locator"))
+                            + _yaml_field_to_list(rec.get("target"))
+                        ),
+                        "section": _dedup_nonempty_strs(
+                            _yaml_field_to_list(rec.get("section"))
+                            + _yaml_field_to_list(rec.get("section_role"))
+                            + _yaml_field_to_list(rec.get("scope_roles"))
+                            + _yaml_field_to_list(rec.get("roles"))
+                            + _yaml_field_to_list(rec.get("role"))
+                        ),
+                        "displays": _dedup_nonempty_strs(
+                            _yaml_field_to_list(rec.get("figure_or_table"))
+                            + _yaml_field_to_list(rec.get("figures"))
+                            + _yaml_field_to_list(rec.get("figure"))
+                            + _yaml_field_to_list(rec.get("tables"))
+                            + _yaml_field_to_list(rec.get("table"))
+                            + _yaml_field_to_list(rec.get("displays"))
+                            + _yaml_field_to_list(rec.get("display"))
+                        ),
+                    }
+                )
+        for rec in _load_simple_yaml_records(paper_dir / "figures.yml")[:250]:
+            fid = re.sub(r"\s+", " ", str(rec.get("id") or "F?")).strip() or "F?"
+            desc = (
+                _yaml_field_to_text(rec.get("key_numbers"))
+                or _yaml_field_to_text(rec.get("caption"))
+                or _yaml_field_to_text(rec.get("caption_in_manuscript"))
+                or _yaml_field_to_text(rec.get("summary"))
+                or _yaml_field_to_text(rec.get("description"))
+                or _yaml_field_to_text(rec.get("text"))
+            )
             if desc:
-                external_memory["paper_figures"].append(f"[{fid}] {desc}")
+                fmt_fig = f"[{fid}] {desc}"
+                raw_f_status = rec.get("status")
+                f_status = _yaml_field_to_text(raw_f_status) if raw_f_status is not None else ""
+                cap_extra = (
+                    _yaml_field_to_text(rec.get("caption"))
+                    or _yaml_field_to_text(rec.get("caption_in_manuscript"))
+                    or _yaml_field_to_text(rec.get("summary"))
+                )
+                panels_extra = _yaml_field_to_text(rec.get("panels"))
+                aux_caption = "; ".join(p for p in (cap_extra, panels_extra) if p and p != desc)
+                external_memory["paper_figures"].append(fmt_fig)
+                external_memory["paper_figure_records"].append(
+                    {
+                        "id": fid,
+                        "status": f_status,
+                        "formatted": fmt_fig,
+                        "text": desc,
+                        "caption": aux_caption,
+                        "anchors": _dedup_nonempty_strs(
+                            _yaml_field_to_list(rec.get("manuscript_anchors"))
+                            + _yaml_field_to_list(rec.get("anchors"))
+                            + _yaml_field_to_list(rec.get("anchor"))
+                            + _yaml_field_to_list(rec.get("block_ids"))
+                            + _yaml_field_to_list(rec.get("block_id"))
+                            + _yaml_field_to_list(rec.get("locator"))
+                        ),
+                        "section": _dedup_nonempty_strs(
+                            _yaml_field_to_list(rec.get("section"))
+                            + _yaml_field_to_list(rec.get("section_role"))
+                            + _yaml_field_to_list(rec.get("scope_roles"))
+                        ),
+                        "displays": _dedup_nonempty_strs(
+                            _yaml_field_to_list(rec.get("display"))
+                            + _yaml_field_to_list(rec.get("displays"))
+                        ),
+                        "supports_claims": _dedup_nonempty_strs(
+                            _yaml_field_to_list(rec.get("supports_claims"))
+                            + _yaml_field_to_list(rec.get("claims"))
+                        ),
+                    }
+                )
+
+    external_memory["state_locks"] = _dedup_nonempty_strs(external_memory["state_locks"])
+    external_memory["paper_claim_records"] = _dedup_claim_records(external_memory["paper_claim_records"])
+    external_memory["paper_claims"] = [r["formatted"] for r in external_memory["paper_claim_records"]]
+    external_memory["paper_figure_records"] = _dedup_figure_records(external_memory["paper_figure_records"])
+    external_memory["paper_figures"] = [r["formatted"] for r in external_memory["paper_figure_records"]]
 
     def dedup(items: list[str]) -> list[str]:
         seen: set[str] = set()
@@ -4400,6 +4523,703 @@ def _compute_envelope_inputs_sha256(
     return sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
+_EXT_MEMORY_STOPWORDS = frozenset({
+    "about", "above", "across", "after", "against", "also", "among", "around",
+    "because", "before", "below", "between", "both", "cannot", "could", "does",
+    "during", "each", "either", "figure", "figures", "first", "found", "from",
+    "further", "given", "have", "having", "however", "into", "more", "most",
+    "neither", "only", "other", "others", "over", "paper", "result", "results",
+    "same", "section", "sections", "show", "showed", "shown", "shows", "since",
+    "some", "study", "such", "table", "tables", "than", "that", "their", "them",
+    "then", "there", "these", "they", "this", "those", "through", "under",
+    "using", "very", "were", "what", "when", "where", "which", "while", "with",
+    "within", "without", "would",
+})
+
+_KNOWN_SECTION_ROLES = frozenset({
+    "abstract", "highlights", "introduction", "methods", "results",
+    "discussion", "limitations", "conclusion", "supplement", "displays",
+    "response_letter", "cover_letter",
+})
+
+_GENERIC_SECTION_HEADING_PHRASES = _KNOWN_SECTION_ROLES | frozenset({
+    "result",
+    "finding",
+    "findings",
+    "method",
+    "methodology",
+    "background",
+    "motivation",
+    "literature review",
+    "related work",
+    "conclusions",
+    "concluding remarks",
+    "limitation",
+    "study limitations",
+    "materials and methods",
+    "data and methods",
+    "results and discussion",
+    "discussion and conclusions",
+    "supporting information",
+    "supplementary material",
+    "supplementary materials",
+    "supplementary information",
+    "appendix",
+    "appendices",
+    "figures",
+    "tables",
+    "figure captions",
+    "key points",
+    "highlight",
+})
+
+
+def _extract_ext_memory_terms(text: str, extra_words: set[str] | None = None) -> set[str]:
+    words = {
+        w.lower()
+        for w in re.findall(r"[A-Za-z]{4,}", text)
+        if w.lower() not in _EXT_MEMORY_STOPWORDS
+    }
+    if extra_words:
+        words |= {w.lower() for w in extra_words if w.lower() not in _EXT_MEMORY_STOPWORDS}
+    acronyms = {
+        w.lower()
+        for w in re.findall(r"\b(?:[A-Z][A-Z0-9-]{1,9}|(?:RQ|SQ|H)\d+[a-z]?)\b", text)
+        if len(w) >= 2 and w.lower() not in _EXT_MEMORY_STOPWORDS
+    }
+    cjk_tokens: set[str] = set()
+    for run in re.findall(r"[\u3400-\u9fff]{2,}", text):
+        if len(run) <= 4:
+            cjk_tokens.add(run)
+        for k in range(len(run) - 1):
+            cjk_tokens.add(run[k : k + 2])
+    return words | acronyms | cjk_tokens
+
+
+def _extract_ext_memory_numbers(text: str) -> set[str]:
+    """Extract one canonical key per distinct numeric magnitude (no triple-counting negative percentages)."""
+    nums: set[str] = set()
+    for sign_raw, mag_raw in re.findall(
+        r"(?<![A-Za-z0-9_])([+−-]?)(\d[\d,]*(?:\.\d+)?%?)(?![A-Za-z0-9_])",
+        text,
+    ):
+        mag = mag_raw.replace(",", "")
+        sign = "-" if sign_raw in {"-", "−"} else ""
+        bare = mag.rstrip("%")
+        if "." in bare or len(bare) >= 2:
+            nums.add(bare)
+        elif mag.endswith("%"):
+            nums.add(f"{bare}%")
+        elif sign == "-":
+            nums.add(f"-{bare}")
+    return nums
+
+
+def _strip_matching_outer_wrappers(raw: str) -> str:
+    s = raw.strip()
+    while len(s) >= 2 and (
+        (s[0] == "[" and s[-1] == "]" and _is_balanced_outer(s, "[", "]"))
+        or (s[0] == "(" and s[-1] == ")" and _is_balanced_outer(s, "(", ")"))
+    ):
+        s = s[1:-1].strip()
+    return s
+
+
+def _norm_ext_display_num(num_part: str) -> set[str]:
+    clean = _strip_matching_outer_wrappers(num_part).upper()
+    if not clean:
+        return set()
+    m = re.fullmatch(r"([A-Z]*)0*(\d+)([A-Z]?)", clean)
+    if not m:
+        return {clean}
+    prefix, digits, panel = m.group(1), m.group(2), m.group(3)
+    out = {f"{prefix}{digits}{panel}"}
+    if panel:
+        out.add(f"{prefix}{digits}")
+    return out
+
+
+def _canonical_display_tokens_from_id(raw_id: str) -> set[str]:
+    s = _strip_matching_outer_wrappers(raw_id)
+    if not s:
+        return set()
+    m_emb_tbl = re.fullmatch(r"Table\s+\((T0*(\d+))\)", s, re.IGNORECASE)
+    if m_emb_tbl:
+        return {f"TAB:{m_emb_tbl.group(1).upper()}", f"TAB:{int(m_emb_tbl.group(2))}"}
+    m_fig = re.fullmatch(
+        r"(?:(?:figures?|figs\.?)[_\s.-]+|(?:figure|fig\.?|f)[_\s.-]*)([A-Za-z]{0,3}\d+[A-Za-z]?)",
+        s,
+        re.IGNORECASE,
+    )
+    if m_fig:
+        return {f"FIG:{n}" for n in _norm_ext_display_num(m_fig.group(1))}
+    m_tab = re.fullmatch(
+        r"(?:(?:tables?|tabs\.?)[_\s.-]+|(?:table|tab\.?|t)[_\s.-]*)([A-Za-z]{0,3}\d+[A-Za-z]?)",
+        s,
+        re.IGNORECASE,
+    )
+    if m_tab:
+        return {f"TAB:{n}" for n in _norm_ext_display_num(m_tab.group(1))}
+    m_eq = re.fullmatch(
+        r"(?:(?:equations?|eqs\.?)[_\s.-]+|(?:equation|eq\.?)[_\s.-]*)\(?([A-Za-z]{0,3}\d+[A-Za-z]?)\)?",
+        s,
+        re.IGNORECASE,
+    )
+    if m_eq:
+        return {f"EQ:{n}" for n in _norm_ext_display_num(m_eq.group(1))}
+    return set()
+
+
+def _extract_ext_display_tokens_from_prose(
+    text: str,
+    relevant_displays: list[tuple[str, str]] | None = None,
+) -> set[str]:
+    out: set[str] = set()
+    for dkey, _ in (relevant_displays or []):
+        out |= _canonical_display_tokens_from_id(str(dkey))
+    for m in DISPLAY_REF_RE.finditer(text):
+        dkey = _normalize_display_key(m.group(1), m.group(2))
+        out |= _canonical_display_tokens_from_id(dkey)
+    for cm in re.finditer(
+        r"\b(Figures?|Figs?\.|Tables?|Tabs?\.|Equations?|Eqs?\.)\s*\(?("
+        r"[A-Za-z]{0,3}\d+[A-Za-z]?(?:\s*(?:,\s*(?:and\s+|or\s+)?|\s+(?:and|or|to|through)\s+|[–-])\s*[A-Za-z]{0,3}\d+[A-Za-z]?)+"
+        r")\)?",
+        text,
+        re.IGNORECASE,
+    ):
+        head = cm.group(1).lower()
+        prefix = "FIG" if head.startswith("fig") else ("TAB" if head.startswith("tab") else "EQ")
+        tail = cm.group(2)
+        for rm in re.finditer(r"\b(\d+)\s*(?:[–-]|to|through)\s*(\d+)\b", tail, re.IGNORECASE):
+            lo, hi = int(rm.group(1)), int(rm.group(2))
+            if 0 < hi - lo <= 12:
+                for val in range(lo, hi + 1):
+                    out.add(f"{prefix}:{val}")
+        for tok in re.findall(r"[A-Za-z]{0,3}\d+[A-Za-z]?", tail):
+            if tok.lower() in {"and", "or", "to"}:
+                continue
+            for n in _norm_ext_display_num(tok):
+                out.add(f"{prefix}:{n}")
+    for sm in re.finditer(
+        r"\b(Fig(?:ure)?|Tab(?:le)?|Eq(?:uation)?)[_-]?([A-Za-z]{0,2}\d+[A-Za-z]?)\b",
+        text,
+        re.IGNORECASE,
+    ):
+        head_s = sm.group(1).lower()
+        prefix = "FIG" if head_s.startswith("fig") else ("TAB" if head_s.startswith("tab") else "EQ")
+        for n in _norm_ext_display_num(sm.group(2)):
+            out.add(f"{prefix}:{n}")
+    for bm in re.finditer(
+        r"(?<![A-Za-z0-9_-])(F|T)(S?\d+[A-Za-z]?)(?![A-Za-z0-9_])",
+        text,
+    ):
+        after = text[bm.end() : bm.end() + 12]
+        if bm.group(1) == "F" and bm.group(2) == "1" and re.match(r"^\s*[-–]?\s*scores?\b", after, re.IGNORECASE):
+            continue
+        prefix = "FIG" if bm.group(1) == "F" else "TAB"
+        for n in _norm_ext_display_num(bm.group(2)):
+            out.add(f"{prefix}:{n}")
+    return out
+
+
+def _extract_ext_item_id(formatted_line: str, fallback_prefix: str, idx: int) -> str:
+    m = re.match(r"^\[([^\]]+)\]", formatted_line.strip())
+    if not m:
+        return f"{fallback_prefix}{idx + 1}"
+    head = m.group(1).strip()
+    if head.upper().startswith(("TERM:", "FACT:")):
+        return head
+    if ":" in head:
+        return head.split(":", 1)[0].strip() or head
+    return head
+
+
+def _dedup_claim_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    by_fmt: dict[str, dict[str, Any]] = {}
+    for rec in records:
+        fmt = str(rec.get("formatted") or "").strip()
+        if not fmt:
+            continue
+        if fmt not in by_fmt:
+            by_fmt[fmt] = {
+                "id": str(rec.get("id") or "").strip(),
+                "status": str(rec.get("status") or "").strip(),
+                "formatted": fmt,
+                "text": str(rec.get("text") or fmt).strip(),
+                "sentence": str(rec.get("sentence") or "").strip(),
+                "anchors": _as_str_list(rec.get("anchors")),
+                "section": _as_str_list(rec.get("section")),
+                "displays": _as_str_list(rec.get("displays")),
+            }
+        else:
+            existing = by_fmt[fmt]
+            if not existing["sentence"] and rec.get("sentence"):
+                existing["sentence"] = str(rec.get("sentence")).strip()
+            for list_key in ("anchors", "section", "displays"):
+                existing[list_key] = _dedup_nonempty_strs(existing[list_key] + _as_str_list(rec.get(list_key)))
+    return list(by_fmt.values())
+
+
+def _dedup_figure_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    by_fmt: dict[str, dict[str, Any]] = {}
+    for rec in records:
+        fmt = str(rec.get("formatted") or "").strip()
+        if not fmt:
+            continue
+        if fmt not in by_fmt:
+            by_fmt[fmt] = {
+                "id": str(rec.get("id") or "").strip(),
+                "status": str(rec.get("status") or "").strip(),
+                "formatted": fmt,
+                "text": str(rec.get("text") or fmt).strip(),
+                "caption": str(rec.get("caption") or "").strip(),
+                "anchors": _as_str_list(rec.get("anchors")),
+                "section": _as_str_list(rec.get("section")),
+                "displays": _as_str_list(rec.get("displays")),
+                "supports_claims": _as_str_list(rec.get("supports_claims")),
+            }
+        else:
+            existing = by_fmt[fmt]
+            extra_cap = str(rec.get("caption") or "").strip()
+            if extra_cap and extra_cap not in existing["caption"]:
+                existing["caption"] = f"{existing['caption']}; {extra_cap}".strip("; ")
+            for list_key in ("anchors", "section", "displays", "supports_claims"):
+                existing[list_key] = _dedup_nonempty_strs(existing[list_key] + _as_str_list(rec.get(list_key)))
+    return list(by_fmt.values())
+
+
+def _parse_claim_records_from_ext(ext: dict[str, Any]) -> list[dict[str, Any]]:
+    raw_recs = ext.get("paper_claim_records")
+    if isinstance(raw_recs, list) and raw_recs:
+        out: list[dict[str, Any]] = []
+        for idx, rec in enumerate(raw_recs):
+            if not isinstance(rec, dict):
+                continue
+            fmt = str(rec.get("formatted") or "").strip()
+            txt = str(rec.get("text") or "").strip()
+            cid = str(rec.get("id") or "").strip() or _extract_ext_item_id(fmt, "C", idx)
+            status = str(rec.get("status") or "").strip()
+            if not fmt and txt:
+                fmt = f"[{cid}{':' + status if status else ''}] {txt}"
+            if fmt:
+                out.append(
+                    {
+                        "id": cid,
+                        "status": status,
+                        "formatted": fmt,
+                        "text": txt or fmt,
+                        "sentence": str(rec.get("sentence") or "").strip(),
+                        "anchors": _as_str_list(rec.get("anchors")),
+                        "section": _as_str_list(rec.get("section")),
+                        "displays": _as_str_list(rec.get("displays")),
+                    }
+                )
+        if out:
+            return _dedup_claim_records(out)
+    fallback: list[dict[str, Any]] = []
+    for idx, raw_line in enumerate(ext.get("paper_claims") or []):
+        line = str(raw_line).strip()
+        if not line:
+            continue
+        m = re.match(r"^\[([^:\]]+)(?::([^\]]*))?\]\s*(.*)$", line)
+        if m:
+            cid, status, txt = m.group(1).strip(), (m.group(2) or "").strip(), m.group(3).strip()
+        else:
+            cid, status, txt = f"C{idx + 1}", "", line
+        fallback.append(
+            {
+                "id": cid,
+                "status": status,
+                "formatted": line,
+                "text": txt,
+                "sentence": "",
+                "anchors": [],
+                "section": [],
+                "displays": [],
+            }
+        )
+    return _dedup_claim_records(fallback)
+
+
+def _parse_figure_records_from_ext(ext: dict[str, Any]) -> list[dict[str, Any]]:
+    raw_recs = ext.get("paper_figure_records")
+    if isinstance(raw_recs, list) and raw_recs:
+        out: list[dict[str, Any]] = []
+        for idx, rec in enumerate(raw_recs):
+            if not isinstance(rec, dict):
+                continue
+            fmt = str(rec.get("formatted") or "").strip()
+            txt = str(rec.get("text") or "").strip()
+            fid = str(rec.get("id") or "").strip() or _extract_ext_item_id(fmt, "F", idx)
+            if not fmt and txt:
+                fmt = f"[{fid}] {txt}"
+            if fmt:
+                out.append(
+                    {
+                        "id": fid,
+                        "status": str(rec.get("status") or "").strip(),
+                        "formatted": fmt,
+                        "text": txt or fmt,
+                        "caption": str(rec.get("caption") or "").strip(),
+                        "anchors": _as_str_list(rec.get("anchors")),
+                        "section": _as_str_list(rec.get("section")),
+                        "displays": _as_str_list(rec.get("displays")),
+                        "supports_claims": _as_str_list(rec.get("supports_claims")),
+                    }
+                )
+        if out:
+            return _dedup_figure_records(out)
+    fallback: list[dict[str, Any]] = []
+    for idx, raw_line in enumerate(ext.get("paper_figures") or []):
+        line = str(raw_line).strip()
+        if not line:
+            continue
+        m = re.match(r"^\[([^\]]+)\]\s*(.*)$", line)
+        if m:
+            fid, txt = m.group(1).strip(), m.group(2).strip()
+        else:
+            fid, txt = f"F{idx + 1}", line
+        fallback.append(
+            {
+                "id": fid,
+                "status": "",
+                "formatted": line,
+                "text": txt,
+                "caption": "",
+                "anchors": [],
+                "section": [],
+                "displays": [],
+                "supports_claims": [],
+            }
+        )
+    return _dedup_figure_records(fallback)
+
+
+def _extract_roles_from_strings(values: list[str]) -> set[str]:
+    roles: set[str] = set()
+    for raw in values:
+        s = raw.strip()
+        if not s:
+            continue
+        low = s.casefold()
+        if low in _KNOWN_SECTION_ROLES:
+            roles.add(low)
+        for tok in re.split(r"[,;/|]+", low):
+            t = tok.strip()
+            if t in _KNOWN_SECTION_ROLES:
+                roles.add(t)
+        classified = classify_section_role(s)
+        if classified != "other":
+            roles.add(classified)
+    return roles
+
+
+def _extract_dotted_section_nums(values: list[str]) -> set[str]:
+    found: set[str] = set()
+    for val in values:
+        for m in re.finditer(r"(?<![0-9.])([1-9]\d?(?:\.[1-9]\d?)+)(?![0-9.%])", val):
+            found.add(m.group(1))
+    return found
+
+
+def _normalize_heading_phrase_for_anchor(raw_heading: str) -> str:
+    cleaned_h = re.sub(r"^#{1,6}\s*", "", raw_heading.strip())
+    cleaned_h = re.sub(
+        r"^(?:(?:section|subsection|chapter|part)\s+(?:\d+(?:\.\d+)*|(?-i:[IVXLCDM]+))\b[\s.:—–-]*"
+        r"|\d+(?:\.\d+)*(?:$|\.|[\s:—–-]+)[\s:—–-]*"
+        r"|(?-i:[IVXLCDM]+)(?:\.[\s:—–-]*|:\s*|\s+(?:[—–-]\s+)?))",
+        "",
+        cleaned_h,
+        flags=re.IGNORECASE,
+    ).strip()
+    return re.sub(r"\s+", " ", cleaned_h).strip().rstrip(":.").strip().casefold()
+
+
+def _select_target_external_memory(
+    ext: dict[str, Any],
+    *,
+    target_block_objs: list[dict[str, Any]],
+    target_roles: list[str],
+    target_text: str,
+    target_words: set[str] | None = None,
+    relevant_displays: list[tuple[str, str]] | None = None,
+    target_locator: str | None = None,
+    ultra_compact: bool = False,
+) -> tuple[list[str], list[str]]:
+    """Rank and allocate quota-protected state locks, .paper claims, and .paper figures for Section 4."""
+    state_locks = _dedup_nonempty_strs(ext.get("state_locks") or [])
+    claim_records = _parse_claim_records_from_ext(ext)
+    figure_records = _parse_figure_records_from_ext(ext)
+    if not state_locks and not claim_records and not figure_records:
+        return [], []
+
+    target_block_ids = {
+        str(b.get("id")).strip().upper()
+        for b in target_block_objs
+        if b.get("id") and str(b.get("id")).strip()
+    }
+    target_role_set = {
+        r.strip().casefold()
+        for r in target_roles
+        if r and r.strip() and r.strip().casefold() != "other"
+    }
+    target_terms = _extract_ext_memory_terms(target_text, extra_words=target_words)
+    target_numbers = _extract_ext_memory_numbers(target_text)
+    target_display_tokens = _extract_ext_display_tokens_from_prose(target_text, relevant_displays=relevant_displays)
+    target_text_norm = re.sub(r"\s+", " ", target_text).strip().casefold()
+
+    target_sec_nums: set[str] = set()
+    target_heading_phrases: set[str] = set()
+    heading_sources = [str(target_locator or "")]
+    for b in target_block_objs:
+        if b.get("section_heading"):
+            heading_sources.append(str(b["section_heading"]))
+        if b.get("is_heading") and b.get("text"):
+            heading_sources.append(str(b["text"]))
+    for hsrc in heading_sources:
+        for sm in re.findall(r"\b([1-9]\d?(?:\.[1-9]\d?)+)\b", hsrc):
+            target_sec_nums.add(sm)
+        ch_norm = _normalize_heading_phrase_for_anchor(hsrc)
+        if (
+            len(ch_norm) >= 5
+            and ch_norm not in _GENERIC_SECTION_HEADING_PHRASES
+            and not re.fullmatch(r"[PT]\d{2,5}(?:\.\.[PT]\d{2,5})?", ch_norm, re.IGNORECASE)
+        ):
+            target_heading_phrases.add(ch_norm)
+
+    def _has_subsec_conflict(values: list[str]) -> bool:
+        if not target_sec_nums:
+            return False
+        rec_sec_nums = _extract_dotted_section_nums(values)
+        if not rec_sec_nums:
+            return False
+        for rnum in rec_sec_nums:
+            if any(
+                rnum == tnum or rnum.startswith(tnum + ".") or tnum.startswith(rnum + ".")
+                for tnum in target_sec_nums
+            ):
+                return False
+        return True
+
+    def _matches_anchor_or_locator(values: list[str]) -> bool:
+        for val in values:
+            v_up = val.upper()
+            for bid in target_block_ids:
+                if re.search(rf"\b{re.escape(bid)}\b", v_up):
+                    return True
+            for snum in target_sec_nums:
+                if re.search(rf"(?<![0-9.]){re.escape(snum)}(?![0-9.])", val):
+                    return True
+            v_low = val.casefold()
+            for hphrase in target_heading_phrases:
+                if hphrase in v_low:
+                    return True
+        return False
+
+    # 1. Rank state_locks
+    scored_state: list[tuple[tuple[int, int, int, int, int], str, str, int, int]] = []
+    for idx, sl in enumerate(state_locks):
+        sl_id = _extract_ext_item_id(sl, "LOCK", idx)
+        scope_m = re.search(r"\[scope:\s*([^\]]+)\]", sl, re.IGNORECASE)
+        lock_roles = (
+            {r.strip().casefold() for r in scope_m.group(1).split(",") if r.strip()}
+            if scope_m
+            else set()
+        )
+        has_explicit_role = bool(lock_roles and target_role_set and (lock_roles & target_role_set))
+        has_role_mismatch = bool(lock_roles and target_role_set and not (lock_roles & target_role_set))
+
+        body = re.sub(r"^\[[^\]]+\]\s*", "", sl)
+        body = re.sub(r"\[scope:\s*[^\]]+\]\s*", "", body, flags=re.IGNORECASE)
+        forb_m = re.search(r"\((?:forbid|prohibit):\s*([^)]*)\)\s*$", body, re.IGNORECASE)
+        canon_part = body[: forb_m.start()].strip() if forb_m else body.strip()
+        forb_variants = [v.strip() for v in forb_m.group(1).split(",") if v.strip()] if forb_m else []
+
+        phrase_hit = 0
+        for cand_phrase in [canon_part, *forb_variants]:
+            cp_low = cand_phrase.casefold()
+            if len(cp_low) >= 4 and cp_low in target_text_norm:
+                phrase_hit += 1
+        clean_for_terms = f"{canon_part} {' '.join(forb_variants)}"
+        term_hits = len(_extract_ext_memory_terms(clean_for_terms) & target_terms)
+        num_hits = len(_extract_ext_memory_numbers(canon_part) & target_numbers)
+        overlap_score = term_hits + 2 * num_hits
+        has_term_match = (phrase_hit > 0) or (overlap_score > 0)
+
+        if has_explicit_role and has_term_match:
+            tier = 3
+        elif has_explicit_role or (not has_role_mismatch and has_term_match):
+            tier = 2
+        elif not has_role_mismatch:
+            tier = 1
+        else:
+            tier = 0
+        relevance = (10 if has_explicit_role else 0) + 4 * phrase_hit + overlap_score
+        if has_role_mismatch and not has_explicit_role:
+            relevance = 0
+        sort_key = (-tier, -int(has_explicit_role), -phrase_hit, -overlap_score, idx)
+        scored_state.append((sort_key, sl, sl_id, relevance, idx))
+    scored_state.sort(key=lambda item: item[0])
+
+    # 2. Rank paper_figures (and collect claims backed by cited figures via supports_claims)
+    claims_backed_by_cited_figures: set[str] = set()
+    scored_figures: list[tuple[tuple[int, int, int, int], str, str, int, int]] = []
+    for idx, frec in enumerate(figure_records):
+        fid = frec["id"]
+        fig_disp_tokens = set(_canonical_display_tokens_from_id(fid))
+        for d_raw in frec.get("displays", []):
+            fig_disp_tokens |= _canonical_display_tokens_from_id(d_raw)
+        if frec.get("caption"):
+            for dm in DISPLAY_REF_RE.finditer(frec["caption"]):
+                fig_disp_tokens |= _canonical_display_tokens_from_id(_normalize_display_key(dm.group(1), dm.group(2)))
+
+        exact_id_in_target = bool(
+            len(fid) >= 2
+            and re.match(r"^[A-Za-z]+\d", fid)
+            and re.search(rf"(?<![A-Za-z0-9_-]){re.escape(fid)}(?![A-Za-z0-9_])", target_text)
+        )
+        cited_in_target = bool(fig_disp_tokens & target_display_tokens) or exact_id_in_target
+        if cited_in_target:
+            for sup_cid in frec.get("supports_claims", []):
+                claims_backed_by_cited_figures.add(sup_cid.strip().upper())
+
+        fig_loc_vals = frec.get("anchors", []) + frec.get("section", [])
+        fig_subsec_conflict = _has_subsec_conflict(fig_loc_vals)
+        anchor_or_role_hit = _matches_anchor_or_locator(fig_loc_vals) or (
+            not fig_subsec_conflict
+            and bool(_extract_roles_from_strings(fig_loc_vals) & target_role_set)
+        )
+        display_tier = 2 if cited_in_target else (1 if anchor_or_role_hit else 0)
+        fig_blob = f"{frec['text']} {frec.get('caption', '')}".strip()
+        num_hits = len(_extract_ext_memory_numbers(fig_blob) & target_numbers)
+        word_hits = len(_extract_ext_memory_terms(fig_blob) & target_terms)
+        relevance = (20 if cited_in_target else (6 if anchor_or_role_hit else 0)) + 3 * num_hits + word_hits
+        sort_key_f = (-display_tier, -num_hits, -word_hits, idx)
+        scored_figures.append((sort_key_f, frec["formatted"], fid, relevance, idx))
+    scored_figures.sort(key=lambda item: item[0])
+
+    # 3. Rank paper_claims
+    scored_claims: list[tuple[tuple[int, int, int, int], str, str, int, int]] = []
+    for idx, crec in enumerate(claim_records):
+        cid = crec["id"]
+        status_low = crec.get("status", "").strip().casefold()
+        is_gap = status_low == "gap"
+        is_rejected = status_low == "rejected"
+
+        anchors_and_sec = crec.get("anchors", []) + crec.get("section", [])
+        exact_unit_match = _matches_anchor_or_locator(anchors_and_sec)
+        sent_raw = re.sub(r"^\.+|\.+$", "", crec.get("sentence", "").strip()).strip().casefold()
+        if not exact_unit_match and len(sent_raw) >= 20 and sent_raw in target_text_norm:
+            exact_unit_match = True
+
+        claim_disp_tokens: set[str] = set()
+        for d_raw in crec.get("displays", []):
+            claim_disp_tokens |= _canonical_display_tokens_from_id(d_raw)
+        claim_disp_tokens |= _extract_ext_display_tokens_from_prose(
+            f"{crec['text']} {' '.join(crec.get('anchors', []))}"
+        )
+        display_match = bool(claim_disp_tokens & target_display_tokens) or (
+            cid.strip().upper() in claims_backed_by_cited_figures
+        )
+
+        subsec_mismatch = not exact_unit_match and _has_subsec_conflict(anchors_and_sec)
+        sec_roles = _extract_roles_from_strings(crec.get("section", []))
+        anchor_roles = _extract_roles_from_strings(crec.get("anchors", []))
+        all_claim_roles = sec_roles | anchor_roles
+        role_match = (
+            not subsec_mismatch
+            and bool(all_claim_roles and target_role_set and (all_claim_roles & target_role_set))
+        )
+        role_mismatch = bool(sec_roles and target_role_set and not (sec_roles & target_role_set))
+
+        claim_blob = " ".join(
+            part for part in (crec["text"], crec.get("sentence", ""), *crec.get("anchors", [])) if part
+        )
+        num_hits = len(_extract_ext_memory_numbers(claim_blob) & target_numbers)
+        word_hits = len(_extract_ext_memory_terms(claim_blob) & target_terms)
+
+        base_score = 0
+        if exact_unit_match:
+            base_score += 8
+        if display_match:
+            base_score += 6
+        base_score += 3 * min(num_hits, 3)
+        base_score += min(word_hits, 6)
+        if role_match:
+            base_score += 3
+        if role_mismatch and not exact_unit_match and not display_match:
+            base_score -= 4
+
+        strong_target_match = (
+            exact_unit_match
+            or display_match
+            or num_hits > 0
+            or (role_match and word_hits >= 1)
+            or (word_hits >= 2 and not role_mismatch and not subsec_mismatch)
+        )
+        gap_boost = 0
+        if is_gap and base_score > 0:
+            gap_boost = 4 if strong_target_match else 1
+        rejected_penalty = -2 if is_rejected else 0
+        total_score = base_score + gap_boost + rejected_penalty
+        positive_rel = max(0, total_score)
+        sort_key_c = (-total_score, -int(is_gap and base_score > 0), -base_score, idx)
+        scored_claims.append((sort_key_c, crec["formatted"], cid, positive_rel, idx))
+    scored_claims.sort(key=lambda item: item[0])
+
+    # 4. Reserve category quotas within ext_cap and backfill unused slots (claims -> figures -> state_locks)
+    ext_cap = 4 if ultra_compact else 10
+    q_state, q_claims, q_figs = (2, 1, 1) if ultra_compact else (5, 3, 2)
+
+    n_state = min(len(scored_state), q_state)
+    n_claims = min(len(scored_claims), q_claims)
+    n_figs = min(len(scored_figures), q_figs)
+    remaining = max(0, ext_cap - (n_state + n_claims + n_figs))
+
+    if remaining > 0 and len(scored_claims) > n_claims:
+        add = min(remaining, len(scored_claims) - n_claims)
+        n_claims += add
+        remaining -= add
+    if remaining > 0 and len(scored_figures) > n_figs:
+        add = min(remaining, len(scored_figures) - n_figs)
+        n_figs += add
+        remaining -= add
+    if remaining > 0 and len(scored_state) > n_state:
+        add = min(remaining, len(scored_state) - n_state)
+        n_state += add
+        remaining -= add
+
+    selected_lines = (
+        [item[1] for item in scored_state[:n_state]]
+        + [item[1] for item in scored_claims[:n_claims]]
+        + [item[1] for item in scored_figures[:n_figs]]
+    )
+    selected_id_set = {
+        item[2]
+        for item in (*scored_state[:n_state], *scored_claims[:n_claims], *scored_figures[:n_figs])
+    }
+
+    omitted_entries: list[tuple[int, int, int, str]] = []
+    for pool_idx, (pool_items, keep_n) in enumerate(
+        ((scored_state, n_state), (scored_claims, n_claims), (scored_figures, n_figs))
+    ):
+        for rank_pos, item in enumerate(pool_items[keep_n:]):
+            _, _, item_id, rel_score, orig_idx = item
+            # Surface any omitted items with positive target relevance first, then original order per category
+            order_pos = rank_pos if rel_score > 0 else orig_idx
+            omitted_entries.append((0 if rel_score > 0 else 1, -rel_score, pool_idx * 10000 + order_pos, item_id))
+    omitted_entries.sort(key=lambda x: (x[0], x[1], x[2]))
+
+    seen_omitted_ids: set[str] = set()
+    omitted_ids: list[str] = []
+    for _, _, _, item_id in omitted_entries:
+        if item_id in selected_id_set or item_id in seen_omitted_ids:
+            continue
+        seen_omitted_ids.add(item_id)
+        omitted_ids.append(item_id)
+    return selected_lines, omitted_ids
+
+
 def build_scoped_context_envelope(
     blocks: list[dict[str, Any]],
     spine: dict[str, Any],
@@ -4532,6 +5352,34 @@ def build_scoped_context_envelope(
         for j in manifest_indices
     ]
 
+    ext_mem_obj = spine.get("external_memory", {})
+    has_ext_memory = bool(
+        isinstance(ext_mem_obj, dict)
+        and (
+            ext_mem_obj.get("state_locks")
+            or ext_mem_obj.get("paper_claims")
+            or ext_mem_obj.get("paper_figures")
+            or ext_mem_obj.get("paper_claim_records")
+            or ext_mem_obj.get("paper_figure_records")
+        )
+    )
+    ext_selection_cache: dict[bool, tuple[list[str], list[str]]] = {}
+
+    def _get_selected_ext_memory(is_ultra: bool) -> tuple[list[str], list[str]]:
+        flag = bool(is_ultra)
+        if flag not in ext_selection_cache:
+            ext_selection_cache[flag] = _select_target_external_memory(
+                ext_mem_obj,
+                target_block_objs=target_block_objs,
+                target_roles=target_roles,
+                target_text=target_text,
+                target_words=target_words,
+                relevant_displays=relevant_displays,
+                target_locator=target_locator,
+                ultra_compact=flag,
+            )
+        return ext_selection_cache[flag]
+
     def render(
         m_limit: int,
         nc_limit: int,
@@ -4572,12 +5420,18 @@ def build_scoped_context_envelope(
         for item in methods_locks[:m_limit]:
             lines.append(f"  - {item}")
 
-        ext = spine.get("external_memory", {})
-        if ext.get("state_locks") or ext.get("paper_claims") or ext.get("paper_figures"):
-            lines.append("\n4. PROJECT STATE & .PAPER MEMORY LOCKS (READ-ONLY):")
-            ext_cap = 4 if ultra_compact else 10
-            for item in (ext.get("state_locks", []) + ext.get("paper_claims", []) + ext.get("paper_figures", []))[:ext_cap]:
-                lines.append(f"  - {item}")
+        if has_ext_memory:
+            selected_ext, omitted_ext_ids = _get_selected_ext_memory(ultra_compact)
+            if selected_ext:
+                lines.append("\n4. PROJECT STATE & .PAPER MEMORY LOCKS (READ-ONLY):")
+                for item in selected_ext:
+                    lines.append(f"  - {item}")
+                if omitted_ext_ids:
+                    preview_ids = ", ".join(omitted_ext_ids[:8])
+                    ellipsis = ", ..." if len(omitted_ext_ids) > 8 else ""
+                    lines.append(
+                        f"  - [Note] +{len(omitted_ext_ids)} lower-relevance locks/claims/figures omitted for budget ({preview_ids}{ellipsis})"
+                    )
 
         if relevant_displays or supp_cited or supp_other[:supp_other_limit]:
             lines.append("\n5. VERIFIED DISPLAY & SUPPLEMENTARY EVIDENCE SLICE:")
@@ -4826,6 +5680,9 @@ def load_or_build_spine(
                 and cached.get("source_sha256") == digest
                 and cached_digest == inputs_digest
                 and cached.get("schema") == "manuscript_architecture_spine.v2"
+                and isinstance(cached.get("external_memory"), dict)
+                and "paper_claim_records" in cached["external_memory"]
+                and "paper_figure_records" in cached["external_memory"]
             ):
                 annotate_manuscript_blocks(blocks)
                 _register_runtime_style_context(cached, style_profile, ledger_obj, eff_ledger_path)
