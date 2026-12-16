@@ -89,6 +89,10 @@ UNSUPPORTED_MEMORY_CLAIM_RE = re.compile(
     r"^\s*(?:[-*+]\s+)?\[[^:\]]+:(?:gap|unsupported|unverified|open|pending|todo|draft|refuted|rejected|contradicted|hypothes(?:is|ized)|speculative)\][^\n]*$",
     re.IGNORECASE | re.MULTILINE,
 )
+ENVELOPE_BUDGET_NOTE_RE = re.compile(
+    r"^\s*(?:[-*+]\s+)?\[Note\]\s+\+\d+\s+lower-relevance\s+locks/claims/figures\s+omitted\s+for\s+budget\b[^\r\n]*\r?$",
+    re.IGNORECASE | re.MULTILINE,
+)
 BLOCK_PREFIX_RE = re.compile(
     r"^(?:\[(?:[PT]\d{2,5}(?:\|[^\]]*)?|[^\]]*\b[PT]\d{2,5}|Companion\s+[^\]]+|Note\s+\d+)\]\s*)+",
     re.IGNORECASE,
@@ -1576,7 +1580,8 @@ def _extract_envelope_authoritative_slice(env_str: str) -> str:
     if start_m:
         s = s[start_m.start(1):]
     cut_m = re.search(r"(?:^|\r?\n)8\.\s+IMMEDIATE NEIGHBORING CONTEXT\b", s)
-    return s[:cut_m.start()] if cut_m else s
+    sliced = s[:cut_m.start()] if cut_m else s
+    return ENVELOPE_BUDGET_NOTE_RE.sub("", sliced)
 
 
 def _extract_envelope_downstream_deps(env_str: str) -> list[dict[str, Any]]:
@@ -2210,9 +2215,13 @@ def build_available_displays(
         if isinstance(ext, dict):
             for pf in ext.get("paper_figures", []):
                 pf_s = str(pf)
+                if UNSUPPORTED_MEMORY_CLAIM_RE.search(pf_s):
+                    continue
                 fm = re.match(r"^\[([^\]]+)\]\s*(.*)$", pf_s, flags=re.DOTALL)
                 if fm:
-                    fid = fm.group(1).strip()
+                    fid = fm.group(1).split(":", 1)[0].strip()
+                    if not fid:
+                        continue
                     _merge_display_text(displays, fid, pf_s)
                     fnum_m = re.fullmatch(r"(?:Fig(?:ure)?[_\s-]*)?([A-Za-z]{0,3}\d+[A-Za-z]?)", fid, re.IGNORECASE)
                     if fnum_m:
