@@ -2215,9 +2215,13 @@ def build_available_displays(
         if isinstance(ext, dict):
             for pf in ext.get("paper_figures", []):
                 pf_s = str(pf)
+                if UNSUPPORTED_MEMORY_CLAIM_RE.search(pf_s):
+                    continue
                 fm = re.match(r"^\[([^\]]+)\]\s*(.*)$", pf_s, flags=re.DOTALL)
                 if fm:
-                    fid = fm.group(1).strip()
+                    fid = fm.group(1).split(":", 1)[0].strip()
+                    if not fid:
+                        continue
                     _merge_display_text(displays, fid, pf_s)
                     fnum_m = re.fullmatch(r"(?:Fig(?:ure)?[_\s-]*)?([A-Za-z]{0,3}\d+[A-Za-z]?)", fid, re.IGNORECASE)
                     if fnum_m:

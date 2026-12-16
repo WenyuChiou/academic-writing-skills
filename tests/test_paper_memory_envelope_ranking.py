@@ -875,4 +875,263 @@ def test_r2_roman_numeral_heading_stripper_preserves_initial_roman_letters() -> 
     assert sel_crp[0].startswith("[C_CRP_TARGET:supported]")
 
 
+def test_pr66_non_authoritative_figure_status_filtered_and_supported_suffix_preserved(
+    tmp_path: Path,
+) -> None:
+    ms = tmp_path / "ms.md"
+    ms.write_text(
+        "# Title\n\n## 1. Introduction\n\nRQ1: Question?\n\n## 2. Results\n\n### 2.1 Main\n\n"
+        "Figure 7 shows retention changed by -14.2%.\n",
+        encoding="utf-8",
+    )
+    pdir = tmp_path / ".paper"
+    pdir.mkdir()
+    (pdir / "figures.yml").write_text(
+        "figures:\n"
+        "  - id: F_ONLY_MS_CAP\n"
+        '    caption_in_manuscript: "Figure 9. Unverified draft manuscript caption 99.1%."\n'
+        "  - id: F_DRAFT\n"
+        '    status: "draft"\n'
+        '    key_numbers: "unverified draft figure value 77.3%"\n'
+        "  - id: F_GAP\n"
+        '    status: "gap"\n'
+        '    key_numbers: "unresolved gap figure value 66.4%"\n'
+        "  - id: Fig7\n"
+        '    status: "supported"\n'
+        '    key_numbers: "verified retention -14.2%"\n',
+        encoding="utf-8",
+    )
 
+    _, spine = bce.load_or_build_spine(ms, paper_dir=pdir)
+    pfigs = spine["external_memory"]["paper_figures"]
+    # caption_in_manuscript alone (without key_numbers/caption/summary) must not enter authoritative paper_figures
+    assert not any("F_ONLY_MS_CAP" in entry for entry in pfigs)
+    assert "[F_DRAFT:draft] unverified draft figure value 77.3%" in pfigs
+    assert "[F_GAP:gap] unresolved gap figure value 66.4%" in pfigs
+    assert "[Fig7:supported] verified retention -14.2%" in pfigs
+
+    auth_texts = "\n".join(vdn.extract_authoritative_spine_texts(spine))
+    assert "77.3%" not in auth_texts
+    assert "66.4%" not in auth_texts
+    assert "-14.2%" in auth_texts
+
+    avail_displays = vdn.build_available_displays(spine=spine)
+    assert "F_DRAFT" not in avail_displays
+    assert "F_GAP" not in avail_displays
+    assert "Fig7" in avail_displays
+    assert "Figure 7" in avail_displays
+    assert "Fig7:supported" not in avail_displays
+
+
+def test_pr66_caption_cross_references_do_not_pollute_figure_identity_tokens() -> None:
+    target_blocks = [
+        {
+            "id": "P020",
+            "text": "As shown in Figure 7, coastal subgroup retention dropped.",
+            "is_heading": False,
+            "section_role": "results",
+            "section_heading": "3.2 Subgroup Retention",
+        }
+    ]
+    ext = {
+        "state_locks": ["[L1:lock] Lock 1", "[L2:lock] Lock 2"],
+        "paper_claim_records": [
+            {
+                "id": "C1",
+                "status": "supported",
+                "formatted": "[C1:supported] Subgroup retention dropped.",
+                "text": "Subgroup retention dropped.",
+                "sentence": "",
+                "anchors": [],
+                "section": [],
+                "displays": [],
+            }
+        ],
+        "paper_figure_records": [
+            {
+                "id": "F1",
+                "status": "supported",
+                "formatted": "[F1:supported] overview map",
+                "text": "overview map",
+                "caption": "Figure 1. Study area overview (see Figure 7 for subgroup breakdowns).",
+                "anchors": [],
+                "section": [],
+                "displays": [],
+                "supports_claims": [],
+            },
+            {
+                "id": "F7",
+                "status": "supported",
+                "formatted": "[F7:supported] subgroup trajectories",
+                "text": "subgroup trajectories",
+                "caption": "Figure 7. Subgroup trajectories.",
+                "anchors": [],
+                "section": [],
+                "displays": [],
+                "supports_claims": [],
+            },
+        ],
+    }
+    selected_ultra, _ = bce._select_target_external_memory(
+        ext,
+        target_block_objs=target_blocks,
+        target_roles=["results"],
+        target_text=target_blocks[0]["text"],
+        ultra_compact=True,
+    )
+    assert "[F7:supported] subgroup trajectories" in selected_ultra
+    assert "[F1:supported] overview map" not in selected_ultra
+
+
+def test_pr66_f1_score_and_macro_micro_f1_do_not_trigger_figure_1_match() -> None:
+    target_blocks = [
+        {
+            "id": "P025",
+            "text": "Classifier macro-F1, macro F1, micro–F1, weighted F1, and F1-score improved across folds (Figure 4).",
+            "is_heading": False,
+            "section_role": "results",
+            "section_heading": "3.4 Classifier Evaluation",
+        }
+    ]
+    ext = {
+        "state_locks": ["[L1:lock] Lock 1", "[L2:lock] Lock 2"],
+        "paper_claim_records": [
+            {
+                "id": "C1",
+                "status": "supported",
+                "formatted": "[C1:supported] Architecture claim.",
+                "text": "Architecture claim.",
+                "sentence": "",
+                "anchors": [],
+                "section": [],
+                "displays": [],
+            }
+        ],
+        "paper_figure_records": [
+            {
+                "id": "F1",
+                "status": "supported",
+                "formatted": "[F1:supported] conceptual framework diagram",
+                "text": "conceptual framework diagram",
+                "caption": "",
+                "anchors": [],
+                "section": [],
+                "displays": [],
+                "supports_claims": [],
+            },
+            {
+                "id": "F4",
+                "status": "supported",
+                "formatted": "[F4:supported] fold evaluation distribution",
+                "text": "fold evaluation distribution",
+                "caption": "",
+                "anchors": [],
+                "section": [],
+                "displays": [],
+                "supports_claims": [],
+            },
+        ],
+    }
+    selected_ultra, _ = bce._select_target_external_memory(
+        ext,
+        target_block_objs=target_blocks,
+        target_roles=["results"],
+        target_text=target_blocks[0]["text"],
+        ultra_compact=True,
+    )
+    assert "[F4:supported] fold evaluation distribution" in selected_ultra
+    assert "[F1:supported] conceptual framework diagram" not in selected_ultra
+
+    # Mixed mention: "macro F1" metric + explicit "[F1]" figure reference MUST still detect F1
+    mixed_blocks = [
+        {
+            "id": "P026",
+            "text": "Classifier macro F1 reached 0.88 across folds (see [F1] for architecture).",
+            "is_heading": False,
+            "section_role": "results",
+            "section_heading": "3.4 Classifier Evaluation",
+        }
+    ]
+    selected_mixed, _ = bce._select_target_external_memory(
+        ext,
+        target_block_objs=mixed_blocks,
+        target_roles=["results"],
+        target_text=mixed_blocks[0]["text"],
+        ultra_compact=True,
+    )
+    assert "[F1:supported] conceptual framework diagram" in selected_mixed
+
+
+def test_pr66_oversized_section_4_trims_to_fit_max_tokens_budget(tmp_path: Path) -> None:
+    ms = tmp_path / "ms_budget.md"
+    ms.write_text(
+        "# Study\n\n## 1. Introduction\n\nRQ1: Test?\n\n## 2. Results\n\n### 2.1 Core\n\n"
+        "Figure 1 reports -8.4% shift.\n",
+        encoding="utf-8",
+    )
+    long_tail = " ".join(f"terminology_clause_{k}" for k in range(700))
+    state_path = tmp_path / "state.json"
+    state_path.write_text(
+        json.dumps(
+            {
+                "semantic_locks": [
+                    {"id": f"L{i}", "kind": "lock", "canonical": f"Oversized lock {i} {long_tail}"}
+                    for i in range(1, 7)
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    pdir = tmp_path / ".paper"
+    pdir.mkdir()
+    (pdir / "claims.yml").write_text(
+        "claims:\n"
+        + "\n".join(
+            f'  - id: C{i}\n    text: "Oversized claim {i} -8.4% {long_tail}"\n    status: "supported"'
+            for i in range(1, 5)
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (pdir / "figures.yml").write_text(
+        "figures:\n"
+        + "\n".join(
+            f'  - id: F{j}\n    key_numbers: "Oversized figure {j} -8.4% {long_tail}"'
+            for j in range(1, 3)
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    blocks, spine = bce.load_or_build_spine(ms, state_path=state_path, paper_dir=pdir)
+    env_4500, meta_4500 = bce.build_scoped_context_envelope(
+        blocks,
+        spine,
+        target_locator="2.1",
+        max_tokens=4500,
+    )
+    assert meta_4500["within_budget"] is True
+    assert meta_4500["est_tokens"] <= 4500
+    sec4_4500 = _extract_section_4(env_4500)
+    assert " ..." in sec4_4500
+
+    # Tight ceiling forcing (0, 0) Section 4 trim: Section 4 header + [Note] +12 omitted must still appear
+    _, meta_floor = bce.build_scoped_context_envelope(
+        blocks,
+        spine,
+        target_locator="2.1",
+        max_tokens=1,
+    )
+    tight_cap = meta_floor["est_tokens"] + 15
+    env_tight, meta_tight = bce.build_scoped_context_envelope(
+        blocks,
+        spine,
+        target_locator="2.1",
+        max_tokens=tight_cap,
+    )
+    assert meta_tight["within_budget"] is True
+    assert meta_tight["est_tokens"] <= tight_cap < 4500
+    sec4_tight = _extract_section_4(env_tight)
+    sec4_tight_bullets = [ln for ln in sec4_tight.splitlines() if ln.startswith("  - ")]
+    assert len(sec4_tight_bullets) == 1
+    assert "[Note] +12 lower-relevance locks/claims/figures omitted for budget (" in sec4_tight

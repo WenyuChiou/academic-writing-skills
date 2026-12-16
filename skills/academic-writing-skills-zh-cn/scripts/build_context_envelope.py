@@ -4153,15 +4153,12 @@ def build_architecture_spine(
             desc = (
                 _yaml_field_to_text(rec.get("key_numbers"))
                 or _yaml_field_to_text(rec.get("caption"))
-                or _yaml_field_to_text(rec.get("caption_in_manuscript"))
                 or _yaml_field_to_text(rec.get("summary"))
-                or _yaml_field_to_text(rec.get("description"))
-                or _yaml_field_to_text(rec.get("text"))
             )
             if desc:
-                fmt_fig = f"[{fid}] {desc}"
                 raw_f_status = rec.get("status")
                 f_status = _yaml_field_to_text(raw_f_status) if raw_f_status is not None else ""
+                fmt_fig = f"[{fid}{':' + f_status if f_status else ''}] {desc}"
                 cap_extra = (
                     _yaml_field_to_text(rec.get("caption"))
                     or _yaml_field_to_text(rec.get("caption_in_manuscript"))
@@ -4670,6 +4667,16 @@ def _canonical_display_tokens_from_id(raw_id: str) -> set[str]:
     return set()
 
 
+def _is_f1_metric_mention(text: str, start: int, end: int) -> bool:
+    before = text[max(0, start - 20) : start]
+    after = text[end : end + 16]
+    if re.match(r"^\s*[-–]?\s*scores?\b", after, re.IGNORECASE):
+        return True
+    if re.search(r"(?:macro|micro|weighted)\s*[-–]?\s*$", before, re.IGNORECASE):
+        return True
+    return False
+
+
 def _extract_ext_display_tokens_from_prose(
     text: str,
     relevant_displays: list[tuple[str, str]] | None = None,
@@ -4713,8 +4720,7 @@ def _extract_ext_display_tokens_from_prose(
         r"(?<![A-Za-z0-9_-])(F|T)(S?\d+[A-Za-z]?)(?![A-Za-z0-9_])",
         text,
     ):
-        after = text[bm.end() : bm.end() + 12]
-        if bm.group(1) == "F" and bm.group(2) == "1" and re.match(r"^\s*[-–]?\s*scores?\b", after, re.IGNORECASE):
+        if bm.group(1) == "F" and bm.group(2) == "1" and _is_f1_metric_mention(text, bm.start(), bm.end()):
             continue
         prefix = "FIG" if bm.group(1) == "F" else "TAB"
         for n in _norm_ext_display_num(bm.group(2)):
@@ -4851,13 +4857,14 @@ def _parse_figure_records_from_ext(ext: dict[str, Any]) -> list[dict[str, Any]]:
             fmt = str(rec.get("formatted") or "").strip()
             txt = str(rec.get("text") or "").strip()
             fid = str(rec.get("id") or "").strip() or _extract_ext_item_id(fmt, "F", idx)
+            f_status = str(rec.get("status") or "").strip()
             if not fmt and txt:
-                fmt = f"[{fid}] {txt}"
+                fmt = f"[{fid}{':' + f_status if f_status else ''}] {txt}"
             if fmt:
                 out.append(
                     {
                         "id": fid,
-                        "status": str(rec.get("status") or "").strip(),
+                        "status": f_status,
                         "formatted": fmt,
                         "text": txt or fmt,
                         "caption": str(rec.get("caption") or "").strip(),
@@ -4874,15 +4881,15 @@ def _parse_figure_records_from_ext(ext: dict[str, Any]) -> list[dict[str, Any]]:
         line = str(raw_line).strip()
         if not line:
             continue
-        m = re.match(r"^\[([^\]]+)\]\s*(.*)$", line)
+        m = re.match(r"^\[([^:\]]+)(?::([^\]]*))?\]\s*(.*)$", line)
         if m:
-            fid, txt = m.group(1).strip(), m.group(2).strip()
+            fid, f_status, txt = m.group(1).strip(), (m.group(2) or "").strip(), m.group(3).strip()
         else:
-            fid, txt = f"F{idx + 1}", line
+            fid, f_status, txt = f"F{idx + 1}", "", line
         fallback.append(
             {
                 "id": fid,
-                "status": "",
+                "status": f_status,
                 "formatted": line,
                 "text": txt,
                 "caption": "",
@@ -5070,14 +5077,22 @@ def _select_target_external_memory(
         for d_raw in frec.get("displays", []):
             fig_disp_tokens |= _canonical_display_tokens_from_id(d_raw)
         if frec.get("caption"):
-            for dm in DISPLAY_REF_RE.finditer(frec["caption"]):
-                fig_disp_tokens |= _canonical_display_tokens_from_id(_normalize_display_key(dm.group(1), dm.group(2)))
+            cap_m = DISPLAY_CAPTION_START_RE.match(frec["caption"].strip())
+            if cap_m:
+                cap_parts = cap_m.group(1).split(None, 1)
+                if len(cap_parts) == 2:
+                    fig_disp_tokens |= _canonical_display_tokens_from_id(
+                        _normalize_display_key(cap_parts[0], cap_parts[1])
+                    )
 
-        exact_id_in_target = bool(
-            len(fid) >= 2
-            and re.match(r"^[A-Za-z]+\d", fid)
-            and re.search(rf"(?<![A-Za-z0-9_-]){re.escape(fid)}(?![A-Za-z0-9_])", target_text)
-        )
+        exact_id_in_target = False
+        if len(fid) >= 2 and re.match(r"^[A-Za-z]+\d", fid):
+            fid_is_f1 = fid.upper() == "F1"
+            for id_m in re.finditer(rf"(?<![A-Za-z0-9_-]){re.escape(fid)}(?![A-Za-z0-9_])", target_text):
+                if fid_is_f1 and _is_f1_metric_mention(target_text, id_m.start(), id_m.end()):
+                    continue
+                exact_id_in_target = True
+                break
         cited_in_target = bool(fig_disp_tokens & target_display_tokens) or exact_id_in_target
         if cited_in_target:
             for sup_cid in frec.get("supports_claims", []):
@@ -5395,6 +5410,8 @@ def build_scoped_context_envelope(
         supp_char_cap: int | None = None,
         display_char_cap: int | None = None,
         include_style_hints: bool = True,
+        ext_item_limit: int | None = None,
+        ext_char_cap: int | None = None,
     ) -> str:
         lines: list[str] = [
             "=== SCOPED MANUSCRIPT CONTEXT ENVELOPE (manuscript_architecture_spine.v2) ===",
@@ -5421,11 +5438,38 @@ def build_scoped_context_envelope(
             lines.append(f"  - {item}")
 
         if has_ext_memory:
-            selected_ext, omitted_ext_ids = _get_selected_ext_memory(ultra_compact)
-            if selected_ext:
+            base_selected_ext, base_omitted_ids = _get_selected_ext_memory(ultra_compact)
+            selected_ext = list(base_selected_ext)
+            omitted_ext_ids = list(base_omitted_ids)
+            if ext_item_limit is not None and len(selected_ext) > ext_item_limit:
+                kept_ext = selected_ext[:ext_item_limit]
+                dropped_ext = selected_ext[ext_item_limit:]
+                kept_ids = {
+                    _extract_ext_item_id(it, "EXT", idx_k)
+                    for idx_k, it in enumerate(kept_ext)
+                }
+                dropped_ids = [
+                    _extract_ext_item_id(it, "EXT", ext_item_limit + idx_d)
+                    for idx_d, it in enumerate(dropped_ext)
+                ]
+                merged_omitted: list[str] = []
+                seen_om: set[str] = set()
+                for oid in [*omitted_ext_ids, *dropped_ids]:
+                    if oid in kept_ids or oid in seen_om:
+                        continue
+                    seen_om.add(oid)
+                    merged_omitted.append(oid)
+                selected_ext = kept_ext
+                omitted_ext_ids = merged_omitted
+            if selected_ext or omitted_ext_ids:
                 lines.append("\n4. PROJECT STATE & .PAPER MEMORY LOCKS (READ-ONLY):")
                 for item in selected_ext:
-                    lines.append(f"  - {item}")
+                    rendered_ext_item = (
+                        (item[:ext_char_cap] + " ...")
+                        if (ext_char_cap is not None and ext_char_cap > 0 and len(item) > ext_char_cap)
+                        else item
+                    )
+                    lines.append(f"  - {rendered_ext_item}")
                 if omitted_ext_ids:
                     preview_ids = ", ".join(omitted_ext_ids[:8])
                     ellipsis = ", ..." if len(omitted_ext_ids) > 8 else ""
@@ -5567,6 +5611,20 @@ def build_scoped_context_envelope(
                 supp_char_cap=row_cap * 120,
                 display_char_cap=char_cap,
                 include_style_hints=False,
+            )
+            if estimate_tokens(envelope_text) <= max_tokens:
+                break
+    if estimate_tokens(envelope_text) > max_tokens:
+        include_hints_final = False
+        for ext_lim, ext_ccap in ((4, 600), (2, 360), (1, 220), (0, 0)):
+            envelope_text = render(
+                1, 1, 0, 0, 6, True, 2, True, True, True,
+                display_row_cap=2,
+                supp_char_cap=240,
+                display_char_cap=260,
+                include_style_hints=False,
+                ext_item_limit=ext_lim,
+                ext_char_cap=ext_ccap,
             )
             if estimate_tokens(envelope_text) <= max_tokens:
                 break
