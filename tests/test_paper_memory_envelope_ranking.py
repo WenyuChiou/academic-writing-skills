@@ -1264,3 +1264,85 @@ def test_pr66_greptile_whole_record_fits_above_600_chars_under_remaining_budget(
     assert "[C_700:supported]" in env
     assert "77.7%" in env
     assert "C_700" not in meta["omitted_external_memory_ids"]
+
+
+def test_v212_supp_display_range_span_blanking_no_bare_endpoint_leak() -> None:
+    # 1. Figures S1–3 emits FIG:S1..S3 and NEVER leaks bare FIG:3
+    tokens_fig_s = bce._extract_ext_display_tokens_from_prose(
+        "Figures S1–3 summarize sensitivity curves."
+    )
+    assert tokens_fig_s == {"FIG:S1", "FIG:S2", "FIG:S3"}
+    assert "FIG:3" not in tokens_fig_s
+
+    # 2. Tables S2–4 and Tables S2-4 emit TAB:S2..S4 and NEVER leak bare TAB:4
+    for dash in ("–", "-"):
+        tokens_tab_s = bce._extract_ext_display_tokens_from_prose(
+            f"Tables S2{dash}4 report subgroup regressions."
+        )
+        assert tokens_tab_s == {"TAB:S2", "TAB:S3", "TAB:S4"}
+        assert "TAB:4" not in tokens_tab_s
+
+    # 3. Main-text numeric ranges (Figures 1–3 and Figures 1 to 3) still emit FIG:1..3
+    for phrase in ("Figures 1–3 show baseline trends.", "Figures 1 to 3 show baseline trends."):
+        tokens_main = bce._extract_ext_display_tokens_from_prose(phrase)
+        assert tokens_main == {"FIG:1", "FIG:2", "FIG:3"}
+
+    # 4. Mixed range + standalone item: Figures S1–3 and 5 emits FIG:S1..S3 and FIG:5 without FIG:3
+    tokens_mixed = bce._extract_ext_display_tokens_from_prose(
+        "Figures S1–3 and 5 contrast seasonal dynamics."
+    )
+    assert tokens_mixed == {"FIG:S1", "FIG:S2", "FIG:S3", "FIG:5"}
+    assert "FIG:3" not in tokens_mixed
+
+    # 4b. Large supplementary range (>12 span cap): Figures S1–14 emits endpoints FIG:S1 and FIG:S14 without bare FIG:14
+    tokens_large_supp = bce._extract_ext_display_tokens_from_prose(
+        "Figures S1–14 archive full sensitivity runs."
+    )
+    assert tokens_large_supp == {"FIG:S1", "FIG:S14"}
+    assert "FIG:14" not in tokens_large_supp
+
+    # 5. End-to-end ranking check: Figures S1–3 must NOT boost decoy Figure 3 over interior Figure S2
+    ext = {
+        "state_locks": [],
+        "paper_claim_records": [],
+        "paper_figure_records": [
+            {
+                "id": "F3",
+                "status": "supported",
+                "formatted": "[F3:supported] Unrelated main Figure 3",
+                "text": "Unrelated main Figure 3",
+                "caption": "Figure 3. Main experiment.",
+                "anchors": [],
+                "section": [],
+                "displays": ["Figure 3"],
+                "supports_claims": [],
+            },
+            {
+                "id": "FS2",
+                "status": "supported",
+                "formatted": "[FS2:supported] Supplement S2 sensitivity",
+                "text": "Supplement S2 sensitivity",
+                "caption": "Figure S2. Sensitivity.",
+                "anchors": [],
+                "section": [],
+                "displays": ["Figure S2"],
+                "supports_claims": [],
+            },
+        ],
+    }
+    selected, _ = bce._select_target_external_memory(
+        ext,
+        target_block_objs=[
+            {
+                "id": "B10",
+                "section_heading": "3.1 Sensitivity",
+                "section_role": "results",
+                "text": "Figures S1–3 summarize sensitivity curves.",
+            }
+        ],
+        target_roles=["results"],
+        target_text="Figures S1–3 summarize sensitivity curves.",
+        ultra_compact=True,
+        max_items_override=1,
+    )
+    assert selected == ["[FS2:supported] Supplement S2 sensitivity"]

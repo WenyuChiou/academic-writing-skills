@@ -24,7 +24,7 @@ from typing import Any
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
-TOOL_VERSION = "2.1.1"
+TOOL_VERSION = "2.1.2"
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
@@ -4697,16 +4697,26 @@ def _extract_ext_display_tokens_from_prose(
         head = cm.group(1).lower()
         prefix = "FIG" if head.startswith("fig") else ("TAB" if head.startswith("tab") else "EQ")
         tail = cm.group(2)
+        range_spans: list[tuple[int, int]] = []
         for rm in re.finditer(r"\b([A-Za-z]{0,3})(\d+)\s*(?:[–-]|to|through)\s*([A-Za-z]{0,3})(\d+)\b", tail, re.IGNORECASE):
             pfx1, lo_s, pfx2, hi_s = rm.group(1), rm.group(2), rm.group(3), rm.group(4)
             if pfx2 and pfx2.upper() != pfx1.upper():
                 continue
             lo, hi = int(lo_s), int(hi_s)
-            if 0 < hi - lo <= 12:
-                for val in range(lo, hi + 1):
+            if hi > lo:
+                range_spans.append((rm.start(), rm.end()))
+                vals = range(lo, hi + 1) if hi - lo <= 12 else (lo, hi)
+                for val in vals:
                     for n in _norm_ext_display_num(f"{pfx1}{val}"):
                         out.add(f"{prefix}:{n}")
-        for tok in re.findall(r"[A-Za-z]{0,3}\d+[A-Za-z]?", tail):
+        if range_spans:
+            tail_chars = list(tail)
+            for s_idx, e_idx in range_spans:
+                tail_chars[s_idx:e_idx] = [" "] * (e_idx - s_idx)
+            tail_for_singles = "".join(tail_chars)
+        else:
+            tail_for_singles = tail
+        for tok in re.findall(r"[A-Za-z]{0,3}\d+[A-Za-z]?", tail_for_singles):
             if tok.lower() in {"and", "or", "to"}:
                 continue
             for n in _norm_ext_display_num(tok):
