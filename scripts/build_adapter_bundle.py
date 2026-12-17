@@ -49,7 +49,7 @@ PUBLIC_EXTRAS = {
 }
 CACHE_PARTS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 SECRET_PARTS = {"secrets", "credentials", "private", "id_rsa", "id_ed25519"}
-PUBLIC_SUFFIXES = {".md", ".py", ".json", ".yaml", ".yml", ".svg", ".png", ".jpg", ".txt"}
+PUBLIC_SUFFIXES = {".md", ".py", ".json", ".yaml", ".yml", ".svg", ".png", ".jpg", ".txt", ".mplstyle"}
 RESERVED_NAMES = {"con", "prn", "aux", "nul"} | {
     f"{prefix}{number}" for prefix in ("com", "lpt") for number in range(1, 10)
 }

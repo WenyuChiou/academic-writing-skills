@@ -23,8 +23,13 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: .github/workflows/test.yml
+      - name: Install CJK fonts for figure render tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-wqy-zenhei
+          fc-cache -f
       - name: Install test deps
-        run: pip install pytest pyyaml
+        run: pip install pytest pyyaml matplotlib
       - name: Run skill-integrity tests
         run: python -m pytest tests/ -q
 

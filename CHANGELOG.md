@@ -11,6 +11,14 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-17
+
+### Added
+
+- **Publication Plotting Stylesheet & Helper Template (`assets/publication_clean.mplstyle` & `assets/publication_figure_template.py`):** clean-room MIT stylesheet and reusable helpers implementing minimalist Open L-axes (`axes.spines.top: False`, `axes.spines.right: False`, `axes.grid: False`), outward ticks, generous `13–15 pt` typography, safe trilingual font stacks (`en`, `zh-tw`, `zh-cn`), direct `A`/`B` + group/facet tags (`add_panel_label`), translucent CI bands with white-haloed markers (`plot_trajectory_with_band`), and tight export (`export_publication_figure`).
+- **Automated Micro-Text & Bar-Label Lints (`audit_figure_style.py` `FIG008`–`FIG009`):** AST diagnostics flagging `< 11 pt` font sizes and small named sizes (`xx-small`, `x-small`, `small`) in Matplotlib calls/`rcParams` (`FIG008`) and `.bar_label()` clutter (`FIG009`), with `# intentional-small-text` / `# intentional-bar-label` escape hatches plus `.mplstyle` / `apply_publication_style()` recognition for `FIG003`.
+- **Deterministic Example Figure Generator & Re-Rendered Showcase (`scripts/generate_example_figures.py` & `docs/images/examples/ex{1..3}_*`):** regenerated all 18 quantitative Before/After examples across English, Traditional Chinese, and Simplified Chinese (`test_v220_publication_figures.py` + regression test #42), synced `.mplstyle` bundle support (`build_adapter_bundle.py`), flat host shim assets (`install_flat_host_shims.py`), trilingual docs, and references (`figures4papers` and `SciencePlots` as external design inspiration).
+
 ## [2.1.2] - 2026-12-16
 
 ### Fixed

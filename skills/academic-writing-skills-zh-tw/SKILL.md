@@ -128,7 +128,7 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 - `scripts/audit_docx_structure.py`：依精確 OOXML 標籤檢查修訂追蹤、修訂者、批註、父項回覆連結、功能變數與預留位置
 - `scripts/audit_citations.py`：針對 `.docx` 與 `.md` 稿件執行正文引文與參考文獻雙向對帳（支援作者年份制與編號制）
 - `scripts/audit_companion_limits.py`：檢查 Highlights（`<= 85` 字元）、Abstract 字數、圖說同步、`-$40K` 符號、CSV `available`/`NA`、子量表步長與 `COMP007`–`COMP010`
-- `scripts/audit_figure_style.py`：檢查 Matplotlib 繪圖碼與 PNG 寬度，偵測圖內標題／圖例、字形陷阱、刻度碰撞、軸尺度漂移，以及圖內 `Note:` 與 `Panel A/B` 標籤（`FIG007`）
+- `scripts/audit_figure_style.py`：檢查 Matplotlib 繪圖碼與 PNG 寬度，偵測圖內標題／圖例、字形陷阱、刻度碰撞、軸尺度漂移、圖內 `Note:` 與 `Panel A/B` 標籤（`FIG007`）、`< 11 pt` 微小文字（`FIG008`）與 `.bar_label()` 柱頂雜訊（`FIG009`）
 - `scripts/run_regression_tests.py`：以隨附失敗案例驗證各審查指令碼
 
 <a id="gate-the-exact-candidate-and-run-four-passes"></a>

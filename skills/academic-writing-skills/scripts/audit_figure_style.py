@@ -721,6 +721,120 @@ GENERIC_PANEL_LABEL_RE = re.compile(
     re.IGNORECASE,
 )
 FIG007_TEXT_METHODS = frozenset({"text", "figtext", "annotate", "set_title", "suptitle", "title"})
+FIG008_MIN_FONT_PT = 11.0
+FIG008_SMALL_SIZE_NAMES = frozenset({"xx-small", "x-small", "small"})
+FIG008_TEXT_SIZE_CALLS = frozenset({
+    "text", "figtext", "annotate", "set_xlabel", "set_ylabel", "xlabel", "ylabel",
+    "set_title", "title", "suptitle", "set_xticklabels", "set_yticklabels",
+    "xticks", "yticks", "legend", "figlegend",
+})
+FIG008_RCPARAM_FONT_KEYS = frozenset({
+    "font.size", "axes.labelsize", "axes.titlesize",
+    "xtick.labelsize", "ytick.labelsize", "legend.fontsize", "figure.titlesize",
+})
+
+
+def _is_micro_font_value(node: ast.AST) -> str | None:
+    """Return a human-readable descriptor if *node* specifies micro-text (< 11 pt)."""
+    if isinstance(node, ast.Constant):
+        val = node.value
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and float(val) < FIG008_MIN_FONT_PT:
+            return f"{val:g} pt (< {FIG008_MIN_FONT_PT:g} pt)"
+        if isinstance(val, str) and val.strip().lower() in FIG008_SMALL_SIZE_NAMES:
+            return f"{val.strip()!r} (< {FIG008_MIN_FONT_PT:g} pt)"
+    return None
+
+
+def _lint_micro_text_and_bar_labels(tree: ast.AST, lines: list[str], artifact: str) -> list[dict[str, Any]]:
+    """Detect FIG008 micro-text (< 11 pt / small named sizes) and FIG009 .bar_label() clutter."""
+    findings: list[dict[str, Any]] = []
+    seen: set[tuple[int, str, str]] = set()
+
+    def span_text(node: ast.AST) -> str:
+        start_ln = max(1, getattr(node, "lineno", 1))
+        end_ln = min(len(lines), getattr(node, "end_lineno", start_ln))
+        return "\n".join(lines[start_ln - 1:end_ln]) if lines else ""
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            call_name, _receiver = _call_name(node)
+            call_text = span_text(node)
+            if call_name == "bar_label" and "# intentional-bar-label" not in call_text:
+                sig = (node.lineno, "FIG009", "bar_label")
+                if sig not in seen:
+                    seen.add(sig)
+                    findings.append({
+                        "code": "FIG009",
+                        "artifact": artifact,
+                        "line": node.lineno,
+                        "message": "bar-top .bar_label() call detected; move exact bar values to a companion three-line table or caption",
+                    })
+            if "# intentional-small-text" in call_text:
+                continue
+            for kw in node.keywords:
+                if kw.arg is None:
+                    continue
+                check_kw = kw.arg in {"fontsize", "labelsize", "titlesize"} or (
+                    kw.arg == "size" and call_name in FIG008_TEXT_SIZE_CALLS
+                )
+                if not check_kw:
+                    continue
+                desc = _is_micro_font_value(kw.value)
+                if desc is not None:
+                    sig = (node.lineno, "FIG008", kw.arg)
+                    if sig not in seen:
+                        seen.add(sig)
+                        findings.append({
+                            "code": "FIG008",
+                            "artifact": artifact,
+                            "line": node.lineno,
+                            "message": f"micro-text {kw.arg}={desc} in .{call_name}(); use >= {FIG008_MIN_FONT_PT:g} pt for figure readability",
+                        })
+        elif isinstance(node, ast.Assign):
+            assign_text = span_text(node)
+            if "# intentional-small-text" in assign_text:
+                continue
+            for target in node.targets:
+                if (
+                    isinstance(target, ast.Subscript)
+                    and isinstance(target.slice, ast.Constant)
+                    and isinstance(target.slice.value, str)
+                    and target.slice.value in FIG008_RCPARAM_FONT_KEYS
+                ):
+                    desc = _is_micro_font_value(node.value)
+                    if desc is not None:
+                        sig = (node.lineno, "FIG008", target.slice.value)
+                        if sig not in seen:
+                            seen.add(sig)
+                            findings.append({
+                                "code": "FIG008",
+                                "artifact": artifact,
+                                "line": node.lineno,
+                                "message": f"micro-text rcParams[{target.slice.value!r}]={desc}; use >= {FIG008_MIN_FONT_PT:g} pt",
+                            })
+        elif isinstance(node, ast.Dict):
+            dict_text = span_text(node)
+            if "# intentional-small-text" in dict_text:
+                continue
+            for key_node, val_node in zip(node.keys, node.values):
+                if (
+                    isinstance(key_node, ast.Constant)
+                    and isinstance(key_node.value, str)
+                    and key_node.value in FIG008_RCPARAM_FONT_KEYS
+                ):
+                    desc = _is_micro_font_value(val_node)
+                    if desc is not None:
+                        ln = getattr(key_node, "lineno", node.lineno)
+                        sig = (ln, "FIG008", key_node.value)
+                        if sig not in seen:
+                            seen.add(sig)
+                            findings.append({
+                                "code": "FIG008",
+                                "artifact": artifact,
+                                "line": ln,
+                                "message": f"micro-text font setting {key_node.value!r}={desc}; use >= {FIG008_MIN_FONT_PT:g} pt",
+                            })
+    return findings
 
 
 def _lint_infigure_notes_and_panel_labels(tree: ast.AST, lines: list[str], artifact: str) -> list[dict[str, Any]]:
@@ -770,6 +884,34 @@ def _lint_infigure_notes_and_panel_labels(tree: ast.AST, lines: list[str], artif
     return findings
 
 
+def _applies_publication_clean_style(tree: ast.AST) -> bool:
+    """Return True only if *tree* actually invokes apply_publication_style() or style.use/context(...publication_clean.mplstyle)."""
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        call_name, _ = _call_name(node)
+        if call_name == "apply_publication_style":
+            return True
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"use", "context"}
+            and (
+                (isinstance(node.func.value, ast.Name) and node.func.value.id == "style")
+                or (isinstance(node.func.value, ast.Attribute) and node.func.value.attr == "style")
+            )
+        ):
+            candidates = list(node.args) + [
+                kw.value for kw in node.keywords if kw.arg in {"style", "styles"}
+            ]
+            for arg in candidates:
+                for sub in ast.walk(arg):
+                    if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and "publication_clean.mplstyle" in sub.value:
+                        return True
+                    if isinstance(sub, ast.Name) and sub.id == "STYLE_PATH":
+                        return True
+    return False
+
+
 def lint_python_script(path: Path) -> list[dict[str, Any]]:
     """Inspect a Python plotting script AST for baked-in titles, inside legends, glyph traps, and paired y-axis drift."""
     source = path.read_text(encoding="utf-8")
@@ -782,7 +924,7 @@ def lint_python_script(path: Path) -> list[dict[str, Any]]:
         r"|[\"']axes\.unicode_minus[\"']\s*:\s*False"
         r"|unicode_minus\s*=\s*False",
         source,
-    ))
+    )) or _applies_publication_clean_style(tree)
     has_plt_plot = ".savefig(" in source or "plt.subplots" in source or "plt.figure" in source
 
     if has_plt_plot and not has_unicode_minus_false:
@@ -810,6 +952,7 @@ def lint_python_script(path: Path) -> list[dict[str, Any]]:
 
     findings.extend(_lint_titles_in_scope(tree.body, lines, str(path)))
     findings.extend(_lint_infigure_notes_and_panel_labels(tree, lines, str(path)))
+    findings.extend(_lint_micro_text_and_bar_labels(tree, lines, str(path)))
     findings.extend(_lint_ticks_in_scope(tree.body, lines, str(path)))
     findings.extend(_lint_legends_in_scope(tree.body, lines, str(path)))
     findings.extend(_check_paired_ylim_in_scope(tree.body, lines, str(path)))

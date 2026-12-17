@@ -1,0 +1,58 @@
+# Publication-grade minimalist Open L-axes Matplotlib stylesheet (MIT, clean-room).
+# Designed for print and screen legibility without micro-text or chart junk.
+
+figure.facecolor: FFFFFF
+figure.edgecolor: FFFFFF
+figure.titlesize: 15.0
+figure.autolayout: False
+
+axes.facecolor: FFFFFF
+axes.edgecolor: 2D3136
+axes.linewidth: 1.2
+axes.grid: False
+axes.spines.top: False
+axes.spines.right: False
+axes.labelsize: 14.5
+axes.labelpad: 8.0
+axes.labelcolor: 1A1D21
+axes.titlesize: 14.5
+axes.titlepad: 10.0
+axes.unicode_minus: False
+axes.prop_cycle: cycler('color', ['2D3136', '0072B2', 'D55E00', '009E73', '7A5195', '6C757D'])
+
+font.family: sans-serif
+font.sans-serif: Arial, DejaVu Sans, Liberation Sans
+font.size: 13.5
+
+xtick.direction: out
+ytick.direction: out
+xtick.top: False
+ytick.right: False
+xtick.labelsize: 13.0
+ytick.labelsize: 13.0
+xtick.color: 2D3136
+ytick.color: 2D3136
+xtick.major.size: 4.5
+ytick.major.size: 4.5
+xtick.major.width: 1.2
+ytick.major.width: 1.2
+xtick.major.pad: 6.0
+ytick.major.pad: 6.0
+
+lines.linewidth: 2.3
+lines.markersize: 7.0
+lines.markeredgewidth: 1.3
+lines.markeredgecolor: FFFFFF
+
+errorbar.capsize: 3.5
+
+legend.frameon: False
+legend.fontsize: 13.0
+legend.handlelength: 2.0
+legend.columnspacing: 1.4
+legend.borderaxespad: 0.4
+
+savefig.dpi: 300
+savefig.facecolor: FFFFFF
+savefig.bbox: tight
+savefig.pad_inches: 0.14
