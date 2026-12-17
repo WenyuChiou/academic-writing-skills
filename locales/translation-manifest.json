@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "source_revision": "573b20c80f5f1f39128083bb46c2fc1cd80e3449",
+  "source_revision": "95f3295a206d5cff797005ba5fcd1efba056a0d3",
   "locales": [
     "zh-TW",
     "zh-CN"
   ],
-  "review_state": "v2.1.2 supplementary display range span blanking (build_context_envelope.py), v2.1.1 target-aware .paper external memory ranking, and TOOL_VERSION sync across EN, zh-TW, and zh-CN",
+  "review_state": "v2.2.0 publication Open L-axes stylesheet/template, FIG008-FIG009 figure linters, and regenerated trilingual example figures",
   "method": "Antigravity draft; parent located repairs; OpenCC tw2s with bounded locale glossary; not semantic approval",
   "translations": [
     {
@@ -61,8 +61,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/figures-tables-and-supplements.md",
       "target": "skills/academic-writing-skills-zh-tw/references/figures-tables-and-supplements.md",
-      "source_sha256": "330d153021d565cae5d5f657d6e2fcb2b96bc4d1a7a82f5bc7ed2459b71b3c1f",
-      "target_sha256": "31b5882ab8a1fff419c94800e442d167092bfaf4402e9c7e4607378b910426e3"
+      "source_sha256": "ea0c47552ffb8e641264ad72a8a86befb942405d1daccf2b07a8b6f633429de9",
+      "target_sha256": "29f61b39b2e0538ac38c9ba58b9b93641f902e01197dcc761d46b4b24e905a40"
     },
     {
       "locale": "zh-TW",
@@ -285,8 +285,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/figures-tables-and-supplements.md",
       "target": "skills/academic-writing-skills-zh-cn/references/figures-tables-and-supplements.md",
-      "source_sha256": "330d153021d565cae5d5f657d6e2fcb2b96bc4d1a7a82f5bc7ed2459b71b3c1f",
-      "target_sha256": "45e341035089ca7c8cdb8e1768cb0e68bc4140eb67870b2710642d8f87aee554"
+      "source_sha256": "ea0c47552ffb8e641264ad72a8a86befb942405d1daccf2b07a8b6f633429de9",
+      "target_sha256": "12a47c9407437c308b37958ddd33a2a10f5b9921b326c44b04720df906839a0c"
     },
     {
       "locale": "zh-CN",
@@ -465,5 +465,5 @@
     "receipt_sha256": "997d6c1c18b4c75099e5ab4bb249eb9b3e59a72fe64704b757fd367b83712c0a",
     "limit": "Source-unit comparison plus targeted current-field confirmation, not a fresh whole64-file reread or scientific verification of original guidance."
   },
-  "source_version": "2.1.2"
+  "source_version": "2.2.0"
 }

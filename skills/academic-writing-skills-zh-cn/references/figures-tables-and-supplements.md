@@ -179,28 +179,39 @@ SM 应与「方法」及「结果」同步撰写发展。将核心方法逻辑�
 
 ### 默认量化数据图标准
 
-除非有效的[期刊规范档](overlay-contract.md)另有明确要求，否则默认套用下列规范：
+除非有效的[期刊规范档](overlay-contract.md)另有明确要求，否则默认套用内置纯净 MIT 样式表 `assets/publication_clean.mplstyle` 与辅助模块 `assets/publication_figure_template.py`（参考 [figures4papers](https://github.com/ChenLiu-1996/figures4papers) 与 [SciencePlots](https://github.com/garrettj403/SciencePlots) 展示的极简开放坐标轴与版面构图理念）：
 
 1. **图内零标题、零副标题与图内 `Note:`：** 绘图档内不放主标题（如 `Model ...`）与说明性 `Note:` 文字，将标题、数据说明与结论重点留给正文图注与主文，让绘图区保留给数据呈现。
 2. **直接标示 `A`、`B`、`C` 并附上组别／子图标签：** 于各子图外框左上角之外统一放置粗体 `A`、`B`、`C`（仅当期刊规范明订时改用 `(a)`、`(b)`、`(c)`），避免使用泛用的 `Panel A`／`Panel B` 字样；当子图比较不同区域、组别或指标时，紧邻字母附上精简组别标签（例如：**A** 北区／**B** 南区，或 **A** 各波轨迹／**B** 波间变化）。
-3. **大字号与宽松排版：** 依印刷阅读尺寸放大字号（双栏宽度时坐标轴标签约 `14–16 pt`、刻度与图例约 `13–15 pt`），并拉宽子图间距（`wspace >= 0.35`），避免画面拥挤。
+3. **极简开放式 L 型坐标轴、大字号与零微小文字（`< 11 pt`）：** 移除多余顶侧与右侧框线及背景网格（`top=False`、`right=False`、`grid=False`）并搭配向外刻度，双栏宽度时维持坐标轴标签 `14–16 pt`、刻度与图例 `13–15 pt` 及宽松子图间距（`wspace >= 0.35`），并以 `FIG008` 检查杜绝小于 `< 11 pt` 的难读标签。
 4. **图例一律置于坐标轴外：** 多子图共用单一图例置于图上方或下方（`frameon=False`），绝不放入绘图框内遮挡柱状、曲线或误差棒。
-5. **图内不放柱顶／点旁数值文字与悬浮阈值注字：** 精确数值改由三线表或图注呈现。评估阈值改以虚线搭配**坐标轴专属阈值刻度**（并删除紧邻会撞在一起的刻度，例如保留 `0.08` 时移除 `0.10`），同时于坐标轴标签括号标明，例如 `RMSEA (threshold <= 0.08)`（对应简中为 RMSEA（阈值 ≤ 0.08））。
+5. **图内不放 `.bar_label()` 柱顶／点旁数值文字与悬浮阈值注字：** 通过 `FIG009` 拦截柱顶数字杂讯，精确数值改由三线表或图注呈现。评估阈值改以虚线搭配**坐标轴专属阈值刻度**（并删除紧邻会撞在一起的刻度，例如保留 `0.08` 时移除 `0.10`），同时于坐标轴标签括号标明，例如 `RMSEA (threshold <= 0.08)`（对应简中为 RMSEA（阈值 ≤ 0.08））。
 6. **依数据兼容性决定多类别版面：** 当 `>10` 个情景、重复运行或细项具备兼容底层观测值与明确分组依据时，改用水平箱线图叠加抖动散点呈现分布，并将细项数字列于附表；若各类别仅有单一独立估计值且无合理合并结构，则改用点图（dot plot）、小多图（small multiples）或表格保留各类别身份，切勿强行合并异质构念。
-7. **配色、负号与货币符号、检验与摘要统计说明及三语字体：** 采用色盲友善高对比配色（观测或人类基准 `#333333`、蓝 `#0072B2`、橘红 `#D55E00`）；负金额负号必须在货币符号前（`-$40K`，不可写 `$-40K`）；确认显著标记 `*` 忠实反映统计检验实际比较的目标量，若图中摘要量与检验比较对象不同，须于图注同时载明；并依语系配置安全字体（英文 `Arial`、繁中 `Microsoft JhengHei` 搭配数学符号 `$\leq$` 以防缺字、简中 `Microsoft YaHei` 或 `SimHei`，并设置 `axes.unicode_minus = False`）。
+7. **配色、半透明误差带与白框标记点、负号与货币符号、检验与摘要统计说明及三语字体：** 采用色盲友善高对比配色（观测或人类基准 `#333333` / `#2D3136`、蓝 `#0072B2`、橘红 `#D55E00`），搭配半透明置信区间带与白边外框标记点让折线清晰不互遮；负金额负号必须在货币符号前（`-$40K`，不可写 `$-40K`）；确认显著标记 `*` 忠实反映统计检验实际比较的目标量，若图中摘要量与检验比较对象不同，须于图注同时载明；并依语系配置安全字体（英文 `Arial`、繁中 `Microsoft JhengHei` 搭配数学符号 `$\leq$` 以防缺字、简中 `Microsoft YaHei` 或 `SimHei`，并设置 `axes.unicode_minus = False`）。
 
 ### 默认科学三线表标准
 
 默认采用顶线 `1 pt`、表头底线 `0.5 pt` 与底线 `1 pt` 之三线表且**不使用竖线**；跨页时于 Word 启用重复标题行 `tblHeader=1`，避免表格最后单行落单或页底只起头一行；**表注默认保持精简、仅列必要数据信息**（例如样本数 `N`、数据来源、单位、`95% CI` 括号说明或表头尚未标明的范围标记），研究发现、量表差异与指标解读请直接写在**正文**，避免在表格下方堆叠冗长说明句。
 
 ```python
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.6))
-fig.subplots_adjust(wspace=0.38, top=0.80, bottom=0.16)
-# No fig.suptitle(...); put title and takeaway in caption only.
-ax2.axhline(0.08, color="#333333", linestyle="--", linewidth=1.6)
+from assets.publication_figure_template import (
+    PALETTE, add_panel_label, apply_publication_style,
+    export_publication_figure, plot_trajectory_with_band, style_open_axes,
+)
+
+apply_publication_style("en")
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.4, 4.7))
+fig.subplots_adjust(wspace=0.35, top=0.80, bottom=0.16)
+style_open_axes(ax1)
+style_open_axes(ax2)
+add_panel_label(ax1, "A", "Adoption Trajectory")
+add_panel_label(ax2, "B", "Wave 6 Outcome")
+plot_trajectory_with_band(ax1, waves, current_mean, ci_low=ci_lo, ci_high=ci_hi, color=PALETTE["blue"], label="Current")
+ax2.axhline(0.08, color=PALETTE["charcoal"], linestyle="--", linewidth=1.5)
 ax2.set_yticks([0.00, 0.04, 0.08, 0.12])  # omit 0.10 so 0.08 never collides
-ax2.set_ylabel("RMSEA (threshold <= 0.08)", fontsize=15)
-fig.legend(loc="upper center", bbox_to_anchor=(0.5, 0.99), ncol=3, frameon=False, fontsize=14)
+ax2.set_ylabel(r"RMSEA (threshold $\leq$ 0.08)")
+fig.legend(loc="upper center", bbox_to_anchor=(0.5, 0.98), ncol=3, frameon=False)
+export_publication_figure(fig, "figure_out.png")
 ```
 
 ### 交付格式支持：LaTeX、Word 与 Markdown

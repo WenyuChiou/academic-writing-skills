@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""Deterministic clean-room MIT generator for README Before/After example figures (ex1-ex3)."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+ASSETS_DIR = REPO_ROOT / "skills" / "academic-writing-skills" / "assets"
+OUT_DIR = REPO_ROOT / "docs" / "images" / "examples"
+
+sys.path.insert(0, str(ASSETS_DIR))
+from publication_figure_template import (  # noqa: E402
+    PALETTE,
+    add_panel_label,
+    apply_publication_style,
+    export_publication_figure,
+    plot_trajectory_with_band,
+    style_open_axes,
+)
+
+
+LABELS = {
+    "en": {
+        "waves": ["W1", "W2", "W3", "W4", "W5", "W6"],
+        "observed": "Observed",
+        "current": "Current",
+        "history": "History",
+        "panel_a": "Adoption Trajectory",
+        "panel_b": "Wave 6 Outcome",
+        "rate": "Adoption Rate",
+        "wave": "Survey Wave",
+        "districts": ["North District", "South District"],
+        "before_ex1_title": "Model Comparison & Wave Trends",
+        "before_ex1_note": "Note: Model A adds history memory; bars show final wave mean.",
+        "before_ex2_title": "RMSEA Fit Error (Cutoff <= 0.08)",
+        "ex2_ylabel": r"RMSEA (threshold $\leq$ 0.08)",
+        "ex2_models": ["Model A", "Model B"],
+        "ex2_conds": ["Current", "History"],
+        "before_ex3_title": "Net Annual Impact Across 15 Tiered Scenarios ($K)",
+        "ex3_xlabel": "Net Annual Impact ($K)",
+        "ex3_tiers": ["Low Risk", "Moderate Risk", "High Risk"],
+    },
+    "zh-TW": {
+        "waves": ["W1", "W2", "W3", "W4", "W5", "W6"],
+        "observed": "實測值",
+        "current": "基準模型",
+        "history": "歷史記憶模型",
+        "panel_a": "採納軌跡",
+        "panel_b": "第六波結果",
+        "rate": "採納率",
+        "wave": "調查波次",
+        "districts": ["北區", "南區"],
+        "before_ex1_title": "模型比較與波次趨勢",
+        "before_ex1_note": "註：歷史記憶模型納入前期經驗；長條為第六波平均值。",
+        "before_ex2_title": "RMSEA 擬合誤差（門檻 <= 0.08）",
+        "ex2_ylabel": r"RMSEA（門檻 $\leq$ 0.08）",
+        "ex2_models": ["模型 A", "模型 B"],
+        "ex2_conds": ["基準組", "歷史組"],
+        "before_ex3_title": "15 項分級情境之年度淨影響（千元）",
+        "ex3_xlabel": "年度淨影響（$K）",
+        "ex3_tiers": ["低風險", "中風險", "高風險"],
+    },
+    "zh-CN": {
+        "waves": ["W1", "W2", "W3", "W4", "W5", "W6"],
+        "observed": "实测值",
+        "current": "基准模型",
+        "history": "历史记忆模型",
+        "panel_a": "采纳轨迹",
+        "panel_b": "第六波结果",
+        "rate": "采纳率",
+        "wave": "调查波次",
+        "districts": ["北区", "南区"],
+        "before_ex1_title": "模型比较与波次趋势",
+        "before_ex1_note": "注：历史记忆模型纳入前期经验；柱状为第六波均值。",
+        "before_ex2_title": "RMSEA 拟合误差（阈值 <= 0.08）",
+        "ex2_ylabel": r"RMSEA（阈值 $\leq$ 0.08）",
+        "ex2_models": ["模型 A", "模型 B"],
+        "ex2_conds": ["基准组", "历史组"],
+        "before_ex3_title": "15 项分级情景之年度净影响（千元）",
+        "ex3_xlabel": "年度净影响（$K）",
+        "ex3_tiers": ["低风险", "中风险", "高风险"],
+    },
+}
+
+FONTS = {
+    "en": ["Arial", "DejaVu Sans"],
+    "zh-TW": ["Microsoft JhengHei", "Noto Sans TC", "DejaVu Sans"],
+    "zh-CN": ["Microsoft YaHei", "SimHei", "DejaVu Sans"],
+}
+
+
+def _configure_before_fonts(locale: str) -> None:
+    plt.rcdefaults()
+    plt.rcParams["font.family"] = "sans-serif"
+    plt.rcParams["font.sans-serif"] = FONTS[locale]
+    plt.rcParams["axes.unicode_minus"] = False
+
+
+def render_ex1_before(locale: str, out_path: Path) -> None:
+    t = LABELS[locale]
+    _configure_before_fonts(locale)
+    x = np.arange(6)
+    obs = np.array([0.14, 0.22, 0.34, 0.45, 0.56, 0.64])
+    cur = np.array([0.12, 0.17, 0.23, 0.30, 0.37, 0.43])
+    his = np.array([0.13, 0.21, 0.32, 0.43, 0.53, 0.60])
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.4))
+    fig.subplots_adjust(wspace=0.22, top=0.82, bottom=0.20)
+    fig.suptitle(t["before_ex1_title"], fontsize=13, fontweight="bold")  # intentional-title
+
+    ax1.grid(True, linestyle=":", alpha=0.6)
+    ax1.plot(x, obs, "k-o", label=t["observed"])
+    ax1.plot(x, cur, "b-s", label=t["current"])
+    ax1.plot(x, his, "r--^", label=t["history"])
+    ax1.set_title(f"Panel A: {t['panel_a']}", fontsize=10)  # intentional-title # intentional-panel-label # intentional-small-text
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(t["waves"], fontsize=9)  # intentional-small-text
+    ax1.set_ylabel(t["rate"], fontsize=10)  # intentional-small-text
+    ax1.set_ylim(0.0, 0.80)
+    ax1.legend(loc="upper left", fontsize=8.5, frameon=True)  # intentional-legend # intentional-small-text
+
+    bars = ax2.bar([0, 1], [0.64, 0.43], color=["#888888", "#1f77b4"], width=0.55)
+    ax2.bar_label(bars, fmt="%.2f", fontsize=9, padding=2)  # intentional-bar-label # intentional-small-text
+    ax2.set_title(f"Panel B: {t['panel_b']}", fontsize=10)  # intentional-title # intentional-panel-label # intentional-small-text
+    ax2.set_xticks([0, 1])
+    ax2.set_xticklabels([t["observed"], t["current"]], fontsize=9)  # intentional-small-text
+    ax2.set_ylim(0.0, 0.85)  # intentional-ylim-diff
+    ax2.grid(True, axis="y", linestyle=":", alpha=0.6)
+
+    fig.text(0.5, 0.04, t["before_ex1_note"], ha="center", fontsize=8.5, style="italic")  # intentional-note # intentional-small-text
+    export_publication_figure(fig, out_path, dpi=180)
+    plt.close(fig)
+
+
+def render_ex1_after(locale: str, out_path: Path) -> None:
+    apply_publication_style(locale.lower())
+    t = LABELS[locale]
+    x = np.arange(6)
+    obs = np.array([0.14, 0.22, 0.34, 0.45, 0.56, 0.64])
+    cur = np.array([0.12, 0.17, 0.23, 0.30, 0.37, 0.43])
+    cur_se = np.array([0.025, 0.030, 0.034, 0.038, 0.040, 0.042])
+    his = np.array([0.13, 0.21, 0.32, 0.43, 0.53, 0.61])
+    his_se = np.array([0.024, 0.028, 0.032, 0.035, 0.036, 0.037])
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.4, 4.7), gridspec_kw={"width_ratios": [1.18, 1.0]})
+    fig.subplots_adjust(wspace=0.34, top=0.80, bottom=0.16)
+
+    style_open_axes(ax1)
+    add_panel_label(ax1, "A", t["panel_a"], x=-0.13, y=1.06)
+    plot_trajectory_with_band(
+        ax1, x, obs, label=t["observed"], color=PALETTE["charcoal"], marker="o", linestyle="-", markersize=7.5, zorder=4
+    )
+    plot_trajectory_with_band(
+        ax1, x, cur, ci_low=cur - 1.96 * cur_se, ci_high=cur + 1.96 * cur_se,
+        label=t["current"], color=PALETTE["blue"], marker="s", linestyle="-", markersize=7.0, zorder=3
+    )
+    plot_trajectory_with_band(
+        ax1, x, his, ci_low=his - 1.96 * his_se, ci_high=his + 1.96 * his_se,
+        label=t["history"], color=PALETTE["vermilion"], marker="D", linestyle="--", markersize=6.8, zorder=3
+    )
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(t["waves"])
+    ax1.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8])
+    ax1.set_ylim(0.0, 0.84)
+    ax1.set_xlabel(t["wave"])
+    ax1.set_ylabel(t["rate"])
+
+    style_open_axes(ax2)
+    add_panel_label(ax2, "B", t["panel_b"], x=-0.14, y=1.06)
+    rng = np.random.default_rng(2026)
+    group_x = np.array([0.0, 1.05])
+    width = 0.23
+    means = {
+        "observed": np.array([0.64, 0.56]),
+        "current": np.array([0.43, 0.36]),
+        "history": np.array([0.61, 0.54]),
+    }
+    cis = {
+        "observed": np.array([0.055, 0.050]),
+        "current": np.array([0.048, 0.045]),
+        "history": np.array([0.044, 0.042]),
+    }
+    specs = [
+        ("observed", -width, PALETTE["charcoal"]),
+        ("current", 0.0, PALETTE["blue"]),
+        ("history", width, PALETTE["vermilion"]),
+    ]
+    for key, offset, color in specs:
+        xs = group_x + offset
+        ys = means[key]
+        errs = cis[key]
+        ax2.bar(
+            xs, ys, width=width * 0.88, color=color, alpha=0.80,
+            edgecolor=color, linewidth=1.1, zorder=2
+        )
+        ax2.errorbar(
+            xs, ys, yerr=errs, fmt="none", ecolor=PALETTE["ink"], elinewidth=1.4, capsize=3.5, zorder=4
+        )
+        for gx, mean_v in zip(xs, ys):
+            pts = mean_v + rng.normal(0.0, 0.022, size=5)
+            jitter = rng.uniform(-width * 0.20, width * 0.20, size=5)
+            ax2.scatter(
+                gx + jitter, pts, s=26, color=color, edgecolors="#FFFFFF", linewidths=0.9, alpha=0.92, zorder=5
+            )
+
+    ax2.set_xticks(group_x)
+    ax2.set_xticklabels(t["districts"])
+    ax2.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8])
+    ax2.set_ylim(0.0, 0.84)
+    ax2.set_ylabel(t["rate"])
+
+    handles, labels = ax1.get_legend_handles_labels()
+    fig.legend(
+        handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.98),
+        ncol=3, frameon=False, fontsize=13.5, columnspacing=2.0
+    )
+    export_publication_figure(fig, out_path, dpi=220)
+    plt.close(fig)
+
+
+def render_ex2_before(locale: str, out_path: Path) -> None:
+    t = LABELS[locale]
+    _configure_before_fonts(locale)
+    fig, ax = plt.subplots(figsize=(8.6, 4.4))
+    fig.subplots_adjust(top=0.86, bottom=0.26)
+    vals = [0.068, 0.064, 0.094, 0.106]
+    errs = [0.008, 0.007, 0.008, 0.009]
+    x_labels = [
+        f"{t['ex2_models'][0]} ({t['ex2_conds'][0]})",
+        f"{t['ex2_models'][0]} ({t['ex2_conds'][1]})",
+        f"{t['ex2_models'][1]} ({t['ex2_conds'][0]})",
+        f"{t['ex2_models'][1]} ({t['ex2_conds'][1]})",
+    ]
+    bars = ax.bar(np.arange(4), vals, yerr=errs, capsize=4, color=["#ff3b30", "#ff958e", "#18a018", "#74c974"], width=0.62)
+    ax.bar_label(bars, fmt="%.3f", fontsize=9, padding=2)  # intentional-bar-label # intentional-small-text
+    ax.axhline(0.08, color="red", linestyle="--", linewidth=1.6)
+    ax.text(0.55, 0.083, "Threshold <= 0.08", color="red", fontsize=10, fontweight="bold")  # intentional-small-text
+    ax.set_xticks(np.arange(4))
+    ax.set_xticklabels(x_labels, rotation=28, ha="right", fontsize=9.5)  # intentional-small-text
+    ax.set_yticks([0.00, 0.04, 0.08, 0.10, 0.12])  # intentional-ticks
+    ax.set_ylim(0.0, 0.13)
+    ax.set_ylabel("RMSEA", fontsize=11)
+    ax.set_title(t["before_ex2_title"], fontsize=13, fontweight="bold")  # intentional-title
+    export_publication_figure(fig, out_path, dpi=180)
+    plt.close(fig)
+
+
+def render_ex2_after(locale: str, out_path: Path) -> None:
+    apply_publication_style(locale.lower())
+    t = LABELS[locale]
+    fig, ax = plt.subplots(figsize=(8.6, 4.8))
+    fig.subplots_adjust(top=0.84, bottom=0.16)
+    style_open_axes(ax)
+
+    rng = np.random.default_rng(77)
+    x_pos = np.array([0.0, 1.0])
+    width = 0.28
+    cur_vals = np.array([0.068, 0.094])
+    cur_ci = np.array([0.008, 0.008])
+    his_vals = np.array([0.064, 0.106])
+    his_ci = np.array([0.007, 0.009])
+
+    ax.axhline(0.08, color=PALETTE["charcoal"], linestyle="--", linewidth=1.5, zorder=1)
+
+    ax.bar(
+        x_pos - width / 2, cur_vals, width=width * 0.90,
+        color=PALETTE["slate"], alpha=0.78, label=t["ex2_conds"][0], zorder=2
+    )
+    ax.bar(
+        x_pos + width / 2, his_vals, width=width * 0.90,
+        color=PALETTE["blue"], alpha=0.86, label=t["ex2_conds"][1], zorder=2
+    )
+
+    ax.errorbar(
+        x_pos - width / 2, cur_vals, yerr=cur_ci, fmt="none",
+        ecolor=PALETTE["ink"], elinewidth=1.4, capsize=4, zorder=4
+    )
+    ax.errorbar(
+        x_pos + width / 2, his_vals, yerr=his_ci, fmt="none",
+        ecolor=PALETTE["ink"], elinewidth=1.4, capsize=4, zorder=4
+    )
+
+    for gx, mv in zip(x_pos - width / 2, cur_vals):
+        pts = mv + rng.normal(0.0, 0.004, size=6)
+        jit = rng.uniform(-width * 0.20, width * 0.20, size=6)
+        ax.scatter(gx + jit, pts, s=34, color=PALETTE["slate"], edgecolors="#FFFFFF", linewidths=1.0, zorder=5)
+
+    for gx, mv in zip(x_pos + width / 2, his_vals):
+        pts = mv + rng.normal(0.0, 0.004, size=6)
+        jit = rng.uniform(-width * 0.20, width * 0.20, size=6)
+        ax.scatter(gx + jit, pts, s=34, color=PALETTE["blue"], edgecolors="#FFFFFF", linewidths=1.0, zorder=5)
+
+    ax.set_xticks(x_pos)
+    ax.set_xticklabels(t["ex2_models"])
+    ax.set_xlim(-0.48, 1.48)
+    ax.set_yticks([0.00, 0.04, 0.08, 0.12])
+    ax.set_ylim(0.0, 0.13)
+    ax.set_ylabel(t["ex2_ylabel"])
+    fig.legend(loc="upper center", bbox_to_anchor=(0.52, 0.96), ncol=2, frameon=False, fontsize=13.5, columnspacing=2.0)
+    export_publication_figure(fig, out_path, dpi=220)
+    plt.close(fig)
+
+
+def render_ex3_before(locale: str, out_path: Path) -> None:
+    t = LABELS[locale]
+    _configure_before_fonts(locale)
+    names = [
+        "L1", "L2", "L3", "L4", "L5",
+        "M1", "M2", "M3", "M4", "M5",
+        "H1", "H2", "H3", "H4", "H5",
+    ]
+    vals = [-18, -15, -12, -9, -6, -35, -30, -26, -22, -19, -58, -52, -47, -42, -37]
+    fig, ax = plt.subplots(figsize=(8.8, 5.2))
+    fig.subplots_adjust(left=0.12, right=0.96, top=0.90, bottom=0.14)
+    y = np.arange(len(names))
+    ax.barh(y, vals, color="#5698d4", height=0.68)
+    ax.axvline(0, color="#333333", linewidth=1.0)
+    for yi, v in zip(y, vals):
+        ax.text(v - 1.5, yi, f"${v}K", va="center", ha="right", fontsize=8.5)  # allow-raw-cur # intentional-small-text
+    ax.set_yticks(y)
+    ax.set_yticklabels(names, fontsize=9)  # intentional-small-text
+    ax.set_xticks([-60, -40, -20, 0])
+    ax.set_xticklabels([f"{'$'}-60K", f"{'$'}-40K", f"{'$'}-20K", "$0"])
+    ax.set_xlim(-69, 4)
+    ax.set_xlabel(t["ex3_xlabel"], fontsize=11)
+    ax.set_title(t["before_ex3_title"], fontsize=12.5, fontweight="bold")  # intentional-title
+    export_publication_figure(fig, out_path, dpi=180)
+    plt.close(fig)
+
+
+def render_ex3_after(locale: str, out_path: Path) -> None:
+    apply_publication_style(locale.lower())
+    t = LABELS[locale]
+    groups = [
+        np.array([-18.0, -15.0, -12.0, -9.0, -6.0]),
+        np.array([-35.0, -30.0, -26.0, -22.0, -19.0]),
+        np.array([-58.0, -52.0, -47.0, -42.0, -37.0]),
+    ]
+    colors = [PALETTE["teal"], PALETTE["blue"], PALETTE["vermilion"]]
+
+    fig, ax = plt.subplots(figsize=(8.8, 4.6))
+    fig.subplots_adjust(left=0.22, right=0.96, top=0.92, bottom=0.17)
+    style_open_axes(ax)
+
+    positions = np.array([1.0, 2.0, 3.0])
+    bp = ax.boxplot(
+        groups,
+        positions=positions,
+        vert=False,
+        widths=0.38,
+        patch_artist=True,
+        showfliers=False,
+        medianprops={"color": PALETTE["ink"], "linewidth": 2.2},
+        whiskerprops={"color": PALETTE["charcoal"], "linewidth": 1.3},
+        capprops={"color": PALETTE["charcoal"], "linewidth": 1.3},
+    )
+    for patch, color in zip(bp["boxes"], colors):
+        patch.set_facecolor(color)
+        patch.set_alpha(0.24)
+        patch.set_edgecolor(color)
+        patch.set_linewidth(1.5)
+
+    jitter_offsets = np.array([-0.10, -0.04, 0.02, 0.07, 0.11])
+    for pos, vals, color in zip(positions, groups, colors):
+        ax.scatter(
+            vals,
+            np.full_like(vals, pos) + jitter_offsets,
+            s=76,
+            color=color,
+            edgecolors="#FFFFFF",
+            linewidths=1.3,
+            zorder=4,
+        )
+
+    ax.axvline(0.0, color=PALETTE["charcoal"], linestyle="--", linewidth=1.3, zorder=1)
+    ax.set_yticks(positions)
+    ax.set_yticklabels(t["ex3_tiers"])
+    ax.set_ylim(0.45, 3.55)
+    ax.set_xticks([-60, -40, -20, 0])
+    ax.set_xticklabels(["-$60K", "-$40K", "-$20K", "$0K"])
+    ax.set_xlim(-65, 5)
+    ax.set_xlabel(t["ex3_xlabel"])
+    export_publication_figure(fig, out_path, dpi=220)
+    plt.close(fig)
+
+
+def main() -> int:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    for locale in ("en", "zh-TW", "zh-CN"):
+        render_ex1_before(locale, OUT_DIR / f"ex1_multipanel_before_{locale}.png")
+        render_ex1_after(locale, OUT_DIR / f"ex1_multipanel_after_{locale}.png")
+        render_ex2_before(locale, OUT_DIR / f"ex2_threshold_before_{locale}.png")
+        render_ex2_after(locale, OUT_DIR / f"ex2_threshold_after_{locale}.png")
+        render_ex3_before(locale, OUT_DIR / f"ex3_distribution_before_{locale}.png")
+        render_ex3_after(locale, OUT_DIR / f"ex3_distribution_after_{locale}.png")
+    print(f"Generated 18 quantitative example figures in {OUT_DIR}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

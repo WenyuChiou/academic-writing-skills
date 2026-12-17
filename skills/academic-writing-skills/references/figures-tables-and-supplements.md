@@ -163,28 +163,39 @@ Do **not** draw conceptual frameworks, system architectures, or workflow flowcha
 
 ### Default Quantitative Data Figure Standard
 
-Unless an active [venue profile](overlay-contract.md) requires otherwise:
+Unless an active [venue profile](overlay-contract.md) requires otherwise, use our built-in clean-room MIT stylesheet `assets/publication_clean.mplstyle` and helper module `assets/publication_figure_template.py` (modeled after minimalist open-axes journal conventions highlighted in [figures4papers](https://github.com/ChenLiu-1996/figures4papers) and [SciencePlots](https://github.com/garrettj403/SciencePlots)):
 
 1. **Zero baked-in titles or subtitles inside the figure image (and zero in-figure `Note:` lines):** omit main figure titles (e.g., `Model ...`) and explanatory `Note:` text from the plotted image so the canvas maximizes data legibility; place titles, data notes, and interpretive takeaways in the manuscript caption and main text.
 2. **Direct `A`, `B`, `C` panel tags with concise group or facet labels:** place bold `A`, `B`, `C` (or `(a)`, `(b)`, `(c)` when required by the active venue style) consistently above-left outside each plotting frame—never generic `Panel A` / `Panel B` headers—and pair each tag with a concise group, region, or outcome label (e.g., **A** North District / **B** South District or **A** Adoption Trajectory / **B** Wave-to-Wave Change) whenever panels contrast distinct groups, regions, or outcomes.
-3. **Generous typography and spacious composition:** size labels for print readability (`14–16 pt` axis labels, `13–15 pt` tick/legend text at standard two-panel figure width) with wide inter-panel gaps (`wspace >= 0.35`) rather than cramped panels.
+3. **Minimalist Open L-axes, generous typography, and zero micro-text (`< 11 pt`):** drop unnecessary top/right box spines and busy background gridlines (`top=False`, `right=False`, `grid=False`) with crisp outward ticks, enforce `14–16 pt` axis labels and `13–15 pt` tick/legend text at standard two-panel figure width with wide inter-panel gaps (`wspace >= 0.35`), and avoid `< 11 pt` labels checked by `FIG008`.
 4. **External non-overlapping legends:** place shared multi-panel legends outside the axes (centered above or below with `frameon=False`), never inside the plotting box covering bars, curves, or error bars.
-5. **No value labels printed on bars/points and no floating threshold text inside axes:** keep exact numbers in companion three-line tables or captions. Represent evaluation cutoffs with a dashed reference line, a **dedicated cutoff tick** on the axis (omitting colliding neighbor ticks such as `0.10` beside `0.08`), and an axis-label parenthetical such as `RMSEA (threshold <= 0.08)`.
+5. **No `.bar_label()` clutter on bars/points and no floating threshold text inside axes:** avoid bar-top numeric clutter checked by `FIG009` and keep exact numbers in companion three-line tables or captions. Represent evaluation cutoffs with a dashed reference line, a **dedicated cutoff tick** on the axis (omitting colliding neighbor ticks such as `0.10` beside `0.08`), and an axis-label parenthetical such as `RMSEA (threshold <= 0.08)`.
 6. **Many-category layout conditioned on compatible source data:** when `>10` scenarios, runs, or items share compatible underlying observations and an explicit grouping rationale, summarize them with horizontal boxplots and jittered points while reporting item-level numbers in a companion table; when each category has only a single distinct point estimate without a justified pooling structure, preserve individual category identities with a dot plot, small multiples, or a table rather than pooling unrelated constructs.
-7. **Accessible palette, currency signs, test–summary clarity, and trilingual fonts:** use a high-contrast colorblind-safe palette (`#333333` observed/human benchmark, `#0072B2` blue, `#D55E00` vermilion); place the minus sign before currency symbols (`-$40K`, never `$-40K`); ensure significance markers (`*`) reflect what the statistical test actually compares and state both the plotted summary and the test target in the caption whenever they differ; and configure safe font stacks (`Arial` for English, `Microsoft JhengHei` with math `$\leq$` for Traditional Chinese, `Microsoft YaHei` or `SimHei` for Simplified Chinese, plus `axes.unicode_minus = False`).
+7. **Accessible palette, translucent uncertainty bands, white-haloed markers, currency signs, test–summary clarity, and trilingual fonts:** use a high-contrast colorblind-safe palette (`#333333` / `#2D3136` observed/human benchmark, `#0072B2` blue, `#D55E00` vermilion), soft uncertainty ribbons with white-haloed markers so curves stay distinct, place the minus sign before currency symbols (`-$40K`, never `$-40K`), ensure significance markers (`*`) reflect what the statistical test actually compares and state both the plotted summary and the test target in the caption whenever they differ, and configure safe font stacks (`Arial` for English, `Microsoft JhengHei` with math `$\leq$` for Traditional Chinese, `Microsoft YaHei` or `SimHei` for Simplified Chinese, plus `axes.unicode_minus = False`).
 
 ### Default Three-Line Data Table Standard
 
 Use horizontal top rule (`1 pt`), header-bottom rule (`0.5 pt`), and bottom rule (`1 pt`) with **no vertical rules**, enable `tblHeader=1` on continuation pages, prevent single-row orphan table starts at page bottoms, align decimal columns, keep table notes concise by default—stating only essential data metadata (`N`, data source, units, `95% CI` / abbreviation key, or brief scope marker not already clear from headers)—and explain patterns, construct contrasts, and metric interpretations in the **main text** rather than writing verbose multi-sentence prose in a table note.
 
 ```python
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.6))
-fig.subplots_adjust(wspace=0.38, top=0.80, bottom=0.16)
-# No fig.suptitle(...); put title and takeaway in caption only.
-ax2.axhline(0.08, color="#333333", linestyle="--", linewidth=1.6)
+from assets.publication_figure_template import (
+    PALETTE, add_panel_label, apply_publication_style,
+    export_publication_figure, plot_trajectory_with_band, style_open_axes,
+)
+
+apply_publication_style("en")
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.4, 4.7))
+fig.subplots_adjust(wspace=0.35, top=0.80, bottom=0.16)
+style_open_axes(ax1)
+style_open_axes(ax2)
+add_panel_label(ax1, "A", "Adoption Trajectory")
+add_panel_label(ax2, "B", "Wave 6 Outcome")
+plot_trajectory_with_band(ax1, waves, current_mean, ci_low=ci_lo, ci_high=ci_hi, color=PALETTE["blue"], label="Current")
+ax2.axhline(0.08, color=PALETTE["charcoal"], linestyle="--", linewidth=1.5)
 ax2.set_yticks([0.00, 0.04, 0.08, 0.12])  # omit 0.10 so 0.08 never collides
-ax2.set_ylabel("RMSEA (threshold <= 0.08)", fontsize=15)
-fig.legend(loc="upper center", bbox_to_anchor=(0.5, 0.99), ncol=3, frameon=False, fontsize=14)
+ax2.set_ylabel(r"RMSEA (threshold $\leq$ 0.08)")
+fig.legend(loc="upper center", bbox_to_anchor=(0.5, 0.98), ncol=3, frameon=False)
+export_publication_figure(fig, "figure_out.png")
 ```
 
 ### Deliverable Formats: LaTeX, Word, and Markdown

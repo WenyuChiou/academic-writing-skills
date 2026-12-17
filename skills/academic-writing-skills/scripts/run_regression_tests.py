@@ -5500,6 +5500,31 @@ def main() -> int:
 
         tests.append("v2.1.0 bidirectional .docx/.md citation audit, FIG007 Note/Panel lint, and COMP010 verbose table-note diagnostic")
 
+        # v2.2.0: FIG008 micro-text (<11pt), FIG009 .bar_label() clutter, and template FIG003 exemption
+        bad_fig_v220 = root / "bad_fig_v220.py"
+        bad_fig_v220.write_text(
+            "from assets.publication_figure_template import apply_publication_style\n"
+            "import numpy as np\n"
+            "import matplotlib.pyplot as plt\n"
+            "apply_publication_style('en')\n"
+            "vals = np.random.normal(0.0, 1.0, size=5)\n"
+            "fig, ax = plt.subplots()\n"
+            "bars = ax.bar([0, 1], [0.4, 0.6])\n"
+            "ax.bar_label(bars, fontsize=8.5)\n"
+            "ax.set_xlabel('Wave', fontsize='small')\n"
+            "plt.rcParams['xtick.labelsize'] = 9\n",
+            encoding="utf-8",
+        )
+        fig_v220_hits = _lint_fig_py(bad_fig_v220)
+        fig_v220_codes = [f["code"] for f in fig_v220_hits]
+        require(
+            fig_v220_codes.count("FIG008") == 3
+            and fig_v220_codes.count("FIG009") == 1
+            and "FIG003" not in fig_v220_codes,
+            f"v2.2.0 FIG008/FIG009 regression failed: {fig_v220_hits}",
+        )
+        tests.append("v2.2.0 FIG008 micro-text (<11pt), FIG009 .bar_label() clutter, and template style FIG003 recognition")
+
     print(json.dumps({"status": "PASS", "tests": tests}, indent=2))
     return 0
 

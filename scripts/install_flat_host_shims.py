@@ -52,7 +52,11 @@ DELEGATE_REQUIRED_REFERENCES = (
     "figures-tables-and-supplements.md",
     "overlay-contract.md",
 )
-DELEGATE_REQUIRED_ASSETS = ("manuscript_state_template.json",)
+DELEGATE_REQUIRED_ASSETS = (
+    "manuscript_state_template.json",
+    "publication_clean.mplstyle",
+    "publication_figure_template.py",
+)
 MARKER_NAME = ".flat_shim_origin.json"
 
 DELEGATE_SKILL_MD = """---

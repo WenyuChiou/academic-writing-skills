@@ -1,0 +1,114 @@
+"""Regression tests for v2.2.0 publication figure stylesheet, template, and lints."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS_DIR = ROOT / "skills" / "academic-writing-skills" / "assets"
+SCRIPTS_DIR = ROOT / "skills" / "academic-writing-skills" / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from audit_figure_style import lint_png_file, lint_python_script  # noqa: E402
+
+
+def test_publication_assets_exist_and_avoid_hash_comments_in_hex_values() -> None:
+    mplstyle = ASSETS_DIR / "publication_clean.mplstyle"
+    template = ASSETS_DIR / "publication_figure_template.py"
+    assert mplstyle.is_file()
+    assert template.is_file()
+    text = mplstyle.read_text(encoding="utf-8")
+    for required in (
+        "axes.spines.top: False",
+        "axes.spines.right: False",
+        "axes.grid: False",
+        "axes.unicode_minus: False",
+        "legend.frameon: False",
+    ):
+        assert required in text
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        assert "#" not in stripped, f"unquoted '#' in mplstyle value gets truncated as comment: {raw_line!r}"
+    assert lint_python_script(template) == []
+
+
+def test_fig008_and_fig009_ast_lint_and_escapes(tmp_path: Path) -> None:
+    script = tmp_path / "sample_fig.py"
+    script.write_text(
+        "from assets.publication_figure_template import apply_publication_style\n"
+        "import numpy as np\n"
+        "import matplotlib.pyplot as plt\n"
+        "apply_publication_style('en')\n"
+        "vals = np.random.normal(0.0, 1.0, size=5)\n"
+        "fig, ax = plt.subplots()\n"
+        "bars = ax.bar([0, 1], [0.5, 0.7])\n"
+        "ax.bar_label(bars, fmt='%.2f', fontsize=9)\n"
+        "ax.text(0.1, 0.2, 'hi', size=10)\n"
+        "ax.tick_params(labelsize='x-small')\n"
+        "plt.rcParams['axes.labelsize'] = 10.5\n"
+        "plt.rcParams.update({'legend.fontsize': 9.5})\n",
+        encoding="utf-8",
+    )
+    findings = lint_python_script(script)
+    codes = [f["code"] for f in findings]
+    assert codes.count("FIG008") == 5
+    assert codes.count("FIG009") == 1
+    assert "FIG003" not in codes
+
+    escaped = tmp_path / "escaped_fig.py"
+    escaped.write_text(
+        "import matplotlib.pyplot as plt\n"
+        "plt.rcParams['axes.unicode_minus'] = False\n"
+        "fig, ax = plt.subplots()\n"
+        "bars = ax.bar([0, 1], [0.5, 0.7])\n"
+        "ax.bar_label(bars, fontsize=9)  # intentional-bar-label # intentional-small-text\n"
+        "ax.set_xlabel('X', fontsize=14)\n",
+        encoding="utf-8",
+    )
+    assert lint_python_script(escaped) == []
+
+
+@pytest.mark.parametrize("locale", ["en", "zh-tw", "zh-cn"])
+def test_publication_template_live_render(tmp_path: Path, locale: str) -> None:
+    matplotlib = pytest.importorskip("matplotlib")
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    if str(ASSETS_DIR) not in sys.path:
+        sys.path.insert(0, str(ASSETS_DIR))
+    from publication_figure_template import (
+        PALETTE,
+        add_panel_label,
+        apply_publication_style,
+        export_publication_figure,
+        plot_trajectory_with_band,
+        style_open_axes,
+    )
+
+    apply_publication_style(locale)
+    fig, ax = plt.subplots(figsize=(6.4, 4.2))
+    style_open_axes(ax)
+    assert not ax.spines["top"].get_visible()
+    assert not ax.spines["right"].get_visible()
+    assert ax.spines["bottom"].get_visible()
+    assert ax.spines["left"].get_visible()
+    add_panel_label(ax, "A", "North District")
+    plot_trajectory_with_band(
+        ax,
+        [1, 2, 3],
+        [0.2, 0.4, 0.6],
+        ci_low=[0.15, 0.34, 0.52],
+        ci_high=[0.25, 0.46, 0.68],
+        color=PALETTE["blue"],
+        label="Current",
+    )
+    out = export_publication_figure(fig, tmp_path / f"render_{locale}.png", dpi=220)
+    plt.close(fig)
+    assert out.is_file()
+    assert lint_png_file(out, min_width=900) == []
