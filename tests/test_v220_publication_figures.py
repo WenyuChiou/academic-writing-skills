@@ -76,6 +76,24 @@ def test_fig008_and_fig009_ast_lint_and_escapes(tmp_path: Path) -> None:
     )
     assert lint_python_script(escaped) == []
 
+    comment_only = tmp_path / "comment_only.py"
+    comment_only.write_text(
+        "# TODO: mirror publication_clean.mplstyle defaults later\n"
+        "import matplotlib.pyplot as plt\n"
+        "fig, ax = plt.subplots()\n",
+        encoding="utf-8",
+    )
+    assert [f["code"] for f in lint_python_script(comment_only)] == ["FIG003"]
+
+    style_use = tmp_path / "style_use.py"
+    style_use.write_text(
+        "import matplotlib.pyplot as plt\n"
+        "plt.style.use('publication_clean.mplstyle')\n"
+        "fig, ax = plt.subplots()\n",
+        encoding="utf-8",
+    )
+    assert lint_python_script(style_use) == []
+
 
 _LOCALE_TEXT = {
     "en": ("North District", "Current", r"RMSEA (threshold $\leq$ 0.08)"),

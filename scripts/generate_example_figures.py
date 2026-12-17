@@ -90,9 +90,9 @@ LABELS = {
 }
 
 FONTS = {
-    "en": ["Arial", "DejaVu Sans"],
-    "zh-TW": ["Microsoft JhengHei", "Noto Sans TC", "DejaVu Sans"],
-    "zh-CN": ["Microsoft YaHei", "SimHei", "DejaVu Sans"],
+    "en": ["Arial", "DejaVu Sans", "Liberation Sans"],
+    "zh-TW": ["Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", "Noto Sans CJK JP", "WenQuanYi Zen Hei", "PingFang TC", "DejaVu Sans"],
+    "zh-CN": ["Microsoft YaHei", "SimHei", "Noto Sans SC", "Noto Sans CJK SC", "Noto Sans CJK JP", "WenQuanYi Zen Hei", "DejaVu Sans"],
 }
 
 

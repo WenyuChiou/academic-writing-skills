@@ -884,6 +884,34 @@ def _lint_infigure_notes_and_panel_labels(tree: ast.AST, lines: list[str], artif
     return findings
 
 
+def _applies_publication_clean_style(tree: ast.AST) -> bool:
+    """Return True only if *tree* actually invokes apply_publication_style() or style.use/context(...publication_clean.mplstyle)."""
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        call_name, _ = _call_name(node)
+        if call_name == "apply_publication_style":
+            return True
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"use", "context"}
+            and (
+                (isinstance(node.func.value, ast.Name) and node.func.value.id == "style")
+                or (isinstance(node.func.value, ast.Attribute) and node.func.value.attr == "style")
+            )
+        ):
+            candidates = list(node.args) + [
+                kw.value for kw in node.keywords if kw.arg in {"style", "styles"}
+            ]
+            for arg in candidates:
+                for sub in ast.walk(arg):
+                    if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and "publication_clean.mplstyle" in sub.value:
+                        return True
+                    if isinstance(sub, ast.Name) and sub.id == "STYLE_PATH":
+                        return True
+    return False
+
+
 def lint_python_script(path: Path) -> list[dict[str, Any]]:
     """Inspect a Python plotting script AST for baked-in titles, inside legends, glyph traps, and paired y-axis drift."""
     source = path.read_text(encoding="utf-8")
@@ -894,11 +922,9 @@ def lint_python_script(path: Path) -> list[dict[str, Any]]:
     has_unicode_minus_false = bool(re.search(
         r"unicode_minus[\"']?\s*\]\s*=\s*False"
         r"|[\"']axes\.unicode_minus[\"']\s*:\s*False"
-        r"|unicode_minus\s*=\s*False"
-        r"|publication_clean\.mplstyle"
-        r"|apply_publication_style\(",
+        r"|unicode_minus\s*=\s*False",
         source,
-    ))
+    )) or _applies_publication_clean_style(tree)
     has_plt_plot = ".savefig(" in source or "plt.subplots" in source or "plt.figure" in source
 
     if has_plt_plot and not has_unicode_minus_false:

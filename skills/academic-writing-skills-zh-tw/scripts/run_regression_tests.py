@@ -5519,10 +5519,26 @@ def main() -> int:
         )
         fig_v220_hits = _lint_fig_py(bad_fig_v220)
         fig_v220_codes = [f["code"] for f in fig_v220_hits]
+        comment_only_fig = root / "comment_only_v220.py"
+        comment_only_fig.write_text(
+            "# TODO: mirror publication_clean.mplstyle defaults later\n"
+            "import matplotlib.pyplot as plt\n"
+            "fig, ax = plt.subplots()\n",
+            encoding="utf-8",
+        )
+        style_use_fig = root / "style_use_v220.py"
+        style_use_fig.write_text(
+            "import matplotlib.pyplot as plt\n"
+            "plt.style.use('assets/publication_clean.mplstyle')\n"
+            "fig, ax = plt.subplots()\n",
+            encoding="utf-8",
+        )
         require(
             fig_v220_codes.count("FIG008") == 4
             and fig_v220_codes.count("FIG009") == 1
-            and "FIG003" not in fig_v220_codes,
+            and "FIG003" not in fig_v220_codes
+            and any(f["code"] == "FIG003" for f in _lint_fig_py(comment_only_fig))
+            and "FIG003" not in [f["code"] for f in _lint_fig_py(style_use_fig)],
             f"v2.2.0 FIG008/FIG009 regression failed: {fig_v220_hits}",
         )
         tests.append("v2.2.0 FIG008 micro-text (<11pt), FIG009 .bar_label() clutter, and template style FIG003 recognition")
