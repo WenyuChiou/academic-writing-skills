@@ -28,8 +28,8 @@ PALETTE: dict[str, str] = {
 
 _LOCALE_FONTS: dict[str, list[str]] = {
     "en": ["Arial", "DejaVu Sans", "Liberation Sans"],
-    "zh-tw": ["Microsoft JhengHei", "Noto Sans TC", "PingFang TC", "DejaVu Sans"],
-    "zh-cn": ["Microsoft YaHei", "SimHei", "Noto Sans SC", "DejaVu Sans"],
+    "zh-tw": ["Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", "Noto Sans CJK JP", "WenQuanYi Zen Hei", "PingFang TC", "DejaVu Sans"],
+    "zh-cn": ["Microsoft YaHei", "SimHei", "Noto Sans SC", "Noto Sans CJK SC", "Noto Sans CJK JP", "WenQuanYi Zen Hei", "DejaVu Sans"],
 }
 
 

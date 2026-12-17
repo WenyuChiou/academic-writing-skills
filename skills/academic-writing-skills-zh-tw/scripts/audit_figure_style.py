@@ -725,7 +725,8 @@ FIG008_MIN_FONT_PT = 11.0
 FIG008_SMALL_SIZE_NAMES = frozenset({"xx-small", "x-small", "small"})
 FIG008_TEXT_SIZE_CALLS = frozenset({
     "text", "figtext", "annotate", "set_xlabel", "set_ylabel", "xlabel", "ylabel",
-    "set_title", "title", "suptitle", "tick_params", "legend", "set_tick_params",
+    "set_title", "title", "suptitle", "set_xticklabels", "set_yticklabels",
+    "xticks", "yticks", "legend", "figlegend",
 })
 FIG008_RCPARAM_FONT_KEYS = frozenset({
     "font.size", "axes.labelsize", "axes.titlesize",

@@ -179,7 +179,7 @@ SM 應與「方法」及「結果」同步撰寫發展。將核心方法邏輯�
 
 ### 預設量化數據圖標準
 
-除非有效的[期刊規範檔](overlay-contract.md)另有明確要求，否則預設套用內建純淨 MIT 樣式表 `assets/publication_clean.mplstyle` 與輔助模組 `assets/publication_figure_template.py`（參考 [figures4papers](https://github.com/ChenLiu-1996/figures4papers) 與 [SciencePlots](https://github.com/garrettj403/SciencePlots) 所示範的極簡開放座標軸與版面構圖概念）：
+除非有效的[期刊規範檔](overlay-contract.md)另有明確要求，否則預設套用內建純淨 MIT 樣式表 `assets/publication_clean.mplstyle` 與輔助模組 `assets/publication_figure_template.py`（參考 [figures4papers](https://github.com/ChenLiu-1996/figures4papers) 與 [SciencePlots](https://github.com/garrettj403/SciencePlots) 所示範的極簡開放座標軸與版面構圖概念）；請將這兩個檔案複製到繪圖腳本同層資料夾，或將 `skills/academic-writing-skills/assets` 加入 `sys.path`：
 
 1. **圖內零標題、零副標題與圖內 `Note:`：** 繪圖檔內不放主標題（如 `Model ...`）與說明性 `Note:` 文字，將標題、資料說明與結論重點留給正文圖說與主文，讓繪圖區保留給數據呈現。
 2. **直接標示 `A`、`B`、`C` 並附上組別／子圖標籤：** 於各子圖外框左上角之外統一放置粗體 `A`、`B`、`C`（僅當期刊規範明訂時改用 `(a)`、`(b)`、`(c)`），避免使用泛用的 `Panel A`／`Panel B` 字樣；當子圖比較不同區域、組別或指標時，緊鄰字母附上精簡組別標籤（例如：**A** 北區／**B** 南區，或 **A** 各波軌跡／**B** 波間變化）。
@@ -194,7 +194,15 @@ SM 應與「方法」及「結果」同步撰寫發展。將核心方法邏輯�
 預設採用頂線 `1 pt`、欄頭底線 `0.5 pt` 與底線 `1 pt` 之三線表且**不使用垂直格線**；跨頁時於 Word 啟用重複標題列 `tblHeader=1`，避免表格最後單列落單或頁底只起頭一列；**表註預設保持精簡、僅列必要資料資訊**（例如樣本數 `N`、資料來源、單位、`95% CI` 括號說明或欄頭尚未標明的範圍標記），研究發現、量表差異與指標解讀請直接寫在**正文**，避免在表格下方堆疊冗長說明句。
 
 ```python
-from assets.publication_figure_template import (
+import sys
+from pathlib import Path
+import matplotlib.pyplot as plt
+
+# Copy publication_clean.mplstyle + publication_figure_template.py beside your script,
+# or point ASSETS_DIR at skills/academic-writing-skills/assets:
+ASSETS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(ASSETS_DIR))
+from publication_figure_template import (
     PALETTE, add_panel_label, apply_publication_style,
     export_publication_figure, plot_trajectory_with_band, style_open_axes,
 )

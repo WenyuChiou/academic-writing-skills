@@ -163,7 +163,7 @@ Do **not** draw conceptual frameworks, system architectures, or workflow flowcha
 
 ### Default Quantitative Data Figure Standard
 
-Unless an active [venue profile](overlay-contract.md) requires otherwise, use our built-in clean-room MIT stylesheet `assets/publication_clean.mplstyle` and helper module `assets/publication_figure_template.py` (modeled after minimalist open-axes journal conventions highlighted in [figures4papers](https://github.com/ChenLiu-1996/figures4papers) and [SciencePlots](https://github.com/garrettj403/SciencePlots)):
+Unless an active [venue profile](overlay-contract.md) requires otherwise, use our built-in clean-room MIT stylesheet `assets/publication_clean.mplstyle` and helper module `assets/publication_figure_template.py` (modeled after minimalist open-axes journal conventions highlighted in [figures4papers](https://github.com/ChenLiu-1996/figures4papers) and [SciencePlots](https://github.com/garrettj403/SciencePlots)); copy both files beside your plotting script or add `skills/academic-writing-skills/assets` to `sys.path`:
 
 1. **Zero baked-in titles or subtitles inside the figure image (and zero in-figure `Note:` lines):** omit main figure titles (e.g., `Model ...`) and explanatory `Note:` text from the plotted image so the canvas maximizes data legibility; place titles, data notes, and interpretive takeaways in the manuscript caption and main text.
 2. **Direct `A`, `B`, `C` panel tags with concise group or facet labels:** place bold `A`, `B`, `C` (or `(a)`, `(b)`, `(c)` when required by the active venue style) consistently above-left outside each plotting frame—never generic `Panel A` / `Panel B` headers—and pair each tag with a concise group, region, or outcome label (e.g., **A** North District / **B** South District or **A** Adoption Trajectory / **B** Wave-to-Wave Change) whenever panels contrast distinct groups, regions, or outcomes.
@@ -178,7 +178,15 @@ Unless an active [venue profile](overlay-contract.md) requires otherwise, use ou
 Use horizontal top rule (`1 pt`), header-bottom rule (`0.5 pt`), and bottom rule (`1 pt`) with **no vertical rules**, enable `tblHeader=1` on continuation pages, prevent single-row orphan table starts at page bottoms, align decimal columns, keep table notes concise by default—stating only essential data metadata (`N`, data source, units, `95% CI` / abbreviation key, or brief scope marker not already clear from headers)—and explain patterns, construct contrasts, and metric interpretations in the **main text** rather than writing verbose multi-sentence prose in a table note.
 
 ```python
-from assets.publication_figure_template import (
+import sys
+from pathlib import Path
+import matplotlib.pyplot as plt
+
+# Copy publication_clean.mplstyle + publication_figure_template.py beside your script,
+# or point ASSETS_DIR at skills/academic-writing-skills/assets:
+ASSETS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(ASSETS_DIR))
+from publication_figure_template import (
     PALETTE, add_panel_label, apply_publication_style,
     export_publication_figure, plot_trajectory_with_band, style_open_axes,
 )

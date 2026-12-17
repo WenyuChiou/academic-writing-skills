@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -47,9 +48,11 @@ def test_fig008_and_fig009_ast_lint_and_escapes(tmp_path: Path) -> None:
         "apply_publication_style('en')\n"
         "vals = np.random.normal(0.0, 1.0, size=5)\n"
         "fig, ax = plt.subplots()\n"
+        "ax.tick_params(size=4.5, labelsize=13)\n"
         "bars = ax.bar([0, 1], [0.5, 0.7])\n"
         "ax.bar_label(bars, fmt='%.2f', fontsize=9)\n"
         "ax.text(0.1, 0.2, 'hi', size=10)\n"
+        "ax.set_xticklabels(['A', 'B'], size=9)\n"
         "ax.tick_params(labelsize='x-small')\n"
         "plt.rcParams['axes.labelsize'] = 10.5\n"
         "plt.rcParams.update({'legend.fontsize': 9.5})\n",
@@ -57,7 +60,7 @@ def test_fig008_and_fig009_ast_lint_and_escapes(tmp_path: Path) -> None:
     )
     findings = lint_python_script(script)
     codes = [f["code"] for f in findings]
-    assert codes.count("FIG008") == 5
+    assert codes.count("FIG008") == 6
     assert codes.count("FIG009") == 1
     assert "FIG003" not in codes
 
@@ -72,6 +75,13 @@ def test_fig008_and_fig009_ast_lint_and_escapes(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert lint_python_script(escaped) == []
+
+
+_LOCALE_TEXT = {
+    "en": ("North District", "Current", r"RMSEA (threshold $\leq$ 0.08)"),
+    "zh-tw": ("北區", "基準模型", r"RMSEA（門檻 $\leq$ 0.08）"),
+    "zh-cn": ("北区", "基准模型", r"RMSEA（阈值 $\leq$ 0.08）"),
+}
 
 
 @pytest.mark.parametrize("locale", ["en", "zh-tw", "zh-cn"])
@@ -91,24 +101,32 @@ def test_publication_template_live_render(tmp_path: Path, locale: str) -> None:
         style_open_axes,
     )
 
-    apply_publication_style(locale)
-    fig, ax = plt.subplots(figsize=(6.4, 4.2))
-    style_open_axes(ax)
-    assert not ax.spines["top"].get_visible()
-    assert not ax.spines["right"].get_visible()
-    assert ax.spines["bottom"].get_visible()
-    assert ax.spines["left"].get_visible()
-    add_panel_label(ax, "A", "North District")
-    plot_trajectory_with_band(
-        ax,
-        [1, 2, 3],
-        [0.2, 0.4, 0.6],
-        ci_low=[0.15, 0.34, 0.52],
-        ci_high=[0.25, 0.46, 0.68],
-        color=PALETTE["blue"],
-        label="Current",
-    )
-    out = export_publication_figure(fig, tmp_path / f"render_{locale}.png", dpi=220)
-    plt.close(fig)
+    facet_label, series_label, y_label = _LOCALE_TEXT[locale]
+    out_path = tmp_path / f"render_{locale}.png"
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        apply_publication_style(locale)
+        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        style_open_axes(ax)
+        assert not ax.spines["top"].get_visible()
+        assert not ax.spines["right"].get_visible()
+        assert ax.spines["bottom"].get_visible()
+        assert ax.spines["left"].get_visible()
+        add_panel_label(ax, "A", facet_label)
+        plot_trajectory_with_band(
+            ax,
+            [1, 2, 3],
+            [0.2, 0.4, 0.6],
+            ci_low=[0.15, 0.34, 0.52],
+            ci_high=[0.25, 0.46, 0.68],
+            color=PALETTE["blue"],
+            label=series_label,
+        )
+        ax.set_ylabel(y_label)
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.02), frameon=False)
+        out = export_publication_figure(fig, out_path, dpi=220)
+        plt.close(fig)
+    glyph_warnings = [str(w.message) for w in caught if "missing from font" in str(w.message).lower()]
+    assert not glyph_warnings, f"Missing glyphs for locale {locale}: {glyph_warnings}"
     assert out.is_file()
     assert lint_png_file(out, min_width=900) == []

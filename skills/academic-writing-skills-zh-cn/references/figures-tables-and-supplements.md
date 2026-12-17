@@ -179,7 +179,7 @@ SM 应与「方法」及「结果」同步撰写发展。将核心方法逻辑�
 
 ### 默认量化数据图标准
 
-除非有效的[期刊规范档](overlay-contract.md)另有明确要求，否则默认套用内置纯净 MIT 样式表 `assets/publication_clean.mplstyle` 与辅助模块 `assets/publication_figure_template.py`（参考 [figures4papers](https://github.com/ChenLiu-1996/figures4papers) 与 [SciencePlots](https://github.com/garrettj403/SciencePlots) 展示的极简开放坐标轴与版面构图理念）：
+除非有效的[期刊规范档](overlay-contract.md)另有明确要求，否则默认套用内置纯净 MIT 样式表 `assets/publication_clean.mplstyle` 与辅助模块 `assets/publication_figure_template.py`（参考 [figures4papers](https://github.com/ChenLiu-1996/figures4papers) 与 [SciencePlots](https://github.com/garrettj403/SciencePlots) 展示的极简开放坐标轴与版面构图理念）；请将这两个文件复制到绘图脚本同级目录，或将 `skills/academic-writing-skills/assets` 加入 `sys.path`：
 
 1. **图内零标题、零副标题与图内 `Note:`：** 绘图档内不放主标题（如 `Model ...`）与说明性 `Note:` 文字，将标题、数据说明与结论重点留给正文图注与主文，让绘图区保留给数据呈现。
 2. **直接标示 `A`、`B`、`C` 并附上组别／子图标签：** 于各子图外框左上角之外统一放置粗体 `A`、`B`、`C`（仅当期刊规范明订时改用 `(a)`、`(b)`、`(c)`），避免使用泛用的 `Panel A`／`Panel B` 字样；当子图比较不同区域、组别或指标时，紧邻字母附上精简组别标签（例如：**A** 北区／**B** 南区，或 **A** 各波轨迹／**B** 波间变化）。
@@ -194,7 +194,15 @@ SM 应与「方法」及「结果」同步撰写发展。将核心方法逻辑�
 默认采用顶线 `1 pt`、表头底线 `0.5 pt` 与底线 `1 pt` 之三线表且**不使用竖线**；跨页时于 Word 启用重复标题行 `tblHeader=1`，避免表格最后单行落单或页底只起头一行；**表注默认保持精简、仅列必要数据信息**（例如样本数 `N`、数据来源、单位、`95% CI` 括号说明或表头尚未标明的范围标记），研究发现、量表差异与指标解读请直接写在**正文**，避免在表格下方堆叠冗长说明句。
 
 ```python
-from assets.publication_figure_template import (
+import sys
+from pathlib import Path
+import matplotlib.pyplot as plt
+
+# Copy publication_clean.mplstyle + publication_figure_template.py beside your script,
+# or point ASSETS_DIR at skills/academic-writing-skills/assets:
+ASSETS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(ASSETS_DIR))
+from publication_figure_template import (
     PALETTE, add_panel_label, apply_publication_style,
     export_publication_figure, plot_trajectory_with_band, style_open_axes,
 )
