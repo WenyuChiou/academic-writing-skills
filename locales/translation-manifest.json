@@ -62,7 +62,7 @@
       "source": "skills/academic-writing-skills/references/figures-tables-and-supplements.md",
       "target": "skills/academic-writing-skills-zh-tw/references/figures-tables-and-supplements.md",
       "source_sha256": "657161f0d1fadbd75c4ae0c7ada4d38937ee028071e52fdc386e31ea1f9b7861",
-      "target_sha256": "cf46b06ee2f02e46d30b2f239dbe6bb6a6baf68296ccfe5caee2e3868adaf24b"
+      "target_sha256": "ce2b389873962abf25d6454d37ff79a96c5c280ad6c5166d11dff4b3fb3db732"
     },
     {
       "locale": "zh-TW",
@@ -286,7 +286,7 @@
       "source": "skills/academic-writing-skills/references/figures-tables-and-supplements.md",
       "target": "skills/academic-writing-skills-zh-cn/references/figures-tables-and-supplements.md",
       "source_sha256": "657161f0d1fadbd75c4ae0c7ada4d38937ee028071e52fdc386e31ea1f9b7861",
-      "target_sha256": "a78f0496395a53ab60a2e70f7752ecb1e1c5862c45ce459e5625674f091f5e61"
+      "target_sha256": "3c7a826748a9945865dd9dd248c5e42e11b14d61a89fa2de7005b7ceff8a4030"
     },
     {
       "locale": "zh-CN",

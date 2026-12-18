@@ -190,7 +190,7 @@ SM 应与「方法」及「结果」同步撰写发展。将核心方法逻辑�
 | `earth-hydro-engineering` | AGU *WRR*、Elsevier *JoH*、IEEE | **`(a)`**, **`(b)`**, **`(c)`** ＋分组标签 | Open L-axes（`Variable (SI unit)`）、95% CI 带、`booktabs` + `siunitx` |
 | `cs-ai-ml` | NeurIPS、ICML、ICLR、ACL、CVPR | **`(a)`**, **`(b)`**（会议）；`a`, `b`（*Nature MI*） | 印刷栏宽对齐、Pareto（`↑`/`↓`）、Banded 主表格 |
 | `nature-science-cell` | *Nature*、*Science*、*Cell*、*PNAS* | *Nature*：**`a`**, **`b`**；*Science/Cell*：**`A`**, **`B`** | 严格 Open L-axes（`89 mm` / `183 mm`）、极简三线表 |
-| `social-psychometrics-apa` | 行为科学、SEM、政策、APA 7 | **`(a)`**, **`(b)`** ＋群组标签 | Split-violin、1:1 标准化 `β` 散点、APA 7（`Note.` General -> `^a` -> `*p`） |
+| `social-psychometrics-apa` | 问卷调查、SEM、行为科学、APA 7 | **`(a)`**, **`(b)`** ＋群组标签 | Split-violin、1:1 标准化 `β` 散点、APA 7（`Note.` General -> `^a` -> `*p`） |
 
 1. **图内零标题、零副标题与图内 `Note:`：** 绘图档内不放主标题（如 `Model ...`）与说明性 `Note:` 文字，将标题、数据说明与结论重点留给正文图注与主文，让绘图区保留给数据呈现。
 2. **默认小写括号 `(a)`、`(b)`、`(c)` 并附上精简组别／子图标签：** 于各子图外框左上角之外统一放置粗体 `(a)`、`(b)`、`(c)`，避免使用泛用的 `Panel A`／`Panel B` 字样；仅当期刊规定时切换为无括号的 `a`／`b`（*Nature*）或 `A`／`B`（*Science/Cell/PNAS*），并紧邻标签附上精简组别或结果名称（例如 `(a) North District`／`(b) South District` 或 `(a) Adoption Trajectory`／`(b) Wave 6 Outcome`）。
