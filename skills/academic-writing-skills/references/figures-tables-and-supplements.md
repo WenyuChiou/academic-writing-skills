@@ -167,7 +167,7 @@ Do **not** draw conceptual frameworks, system architectures, or workflow flowcha
 
 ### Default Quantitative Data Figure Standard
 
-Unless an active [venue profile](overlay-contract.md) requires otherwise, use our built-in clean-room MIT stylesheet `assets/publication_clean.mplstyle` (`pdf.fonttype: 42`, `ps.fonttype: 42`, `svg.fonttype: none`) and helper module `assets/publication_figure_template.py` (modeled after clean display craft in [PaperDraw](https://github.com/xzx34/PaperDraw), [figures4papers](https://github.com/ChenLiu-1996/figures4papers), and [SciencePlots](https://github.com/garrettj403/SciencePlots)); copy both files beside your plotting script or add `skills/academic-writing-skills/assets` to `sys.path`:
+Unless an active [venue profile](overlay-contract.md) requires otherwise, use our built-in clean-room MIT stylesheet `assets/publication_clean.mplstyle` (`pdf.fonttype: 42`, `ps.fonttype: 42`, `svg.fonttype: path`) and helper module `assets/publication_figure_template.py` (modeled after clean display craft in [PaperDraw](https://github.com/xzx34/PaperDraw), [figures4papers](https://github.com/ChenLiu-1996/figures4papers), and [SciencePlots](https://github.com/garrettj403/SciencePlots)); copy both files beside your plotting script or add `skills/academic-writing-skills/assets` to `sys.path`:
 
 | Domain Profile | Representative Venues | Panel Tag Default | Frame & Table Convention |
 |---|---|---|---|

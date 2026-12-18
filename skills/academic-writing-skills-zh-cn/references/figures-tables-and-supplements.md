@@ -183,7 +183,7 @@ SM 应与「方法」及「结果」同步撰写发展。将核心方法逻辑�
 
 ### 默认量化数据图标准
 
-除非有效的[期刊规范档](overlay-contract.md)另有明确要求，否则默认套用内置纯净 MIT 样式表 `assets/publication_clean.mplstyle`（含 `pdf.fonttype: 42`、`ps.fonttype: 42`、`svg.fonttype: none`）与辅助模块 `assets/publication_figure_template.py`（参考 [PaperDraw](https://github.com/xzx34/PaperDraw)、[figures4papers](https://github.com/ChenLiu-1996/figures4papers) 与 [SciencePlots](https://github.com/garrettj403/SciencePlots) 展示的版面规范与极简开放坐标轴理念）；请将这两个文件复制到绘图脚本同级目录，或将 `skills/academic-writing-skills/assets` 加入 `sys.path`：
+除非有效的[期刊规范档](overlay-contract.md)另有明确要求，否则默认套用内置纯净 MIT 样式表 `assets/publication_clean.mplstyle`（含 `pdf.fonttype: 42`、`ps.fonttype: 42`、`svg.fonttype: path`）与辅助模块 `assets/publication_figure_template.py`（参考 [PaperDraw](https://github.com/xzx34/PaperDraw)、[figures4papers](https://github.com/ChenLiu-1996/figures4papers) 与 [SciencePlots](https://github.com/garrettj403/SciencePlots) 展示的版面规范与极简开放坐标轴理念）；请将这两个文件复制到绘图脚本同级目录，或将 `skills/academic-writing-skills/assets` 加入 `sys.path`：
 
 | 领域配置 | 代表期刊／会议 | 默认子图标签 | 坐标框线与表格惯例 |
 |---|---|---|---|

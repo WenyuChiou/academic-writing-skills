@@ -17,9 +17,18 @@ NONLINEAR_SCALES = {"log", "symlog", "logit", "function", "functionlog"}
 
 
 CUR_MINUS_RE = re.compile(r"\$-(?=[0-9])")
-VALID_NEGATIVE_MATHTEXT_RE = re.compile(
-    r"(?<!\\)\$-[0-9]+(?:\.[0-9]+)?(?:\\[A-Za-z]+|\s+|[-+*/^_=<>(),.{}\[\]0-9%]|[A-Za-z](?![A-Za-z]))*(?<!\\)\$(?![0-9-])"
+_CLOSED_NEG_DOLLAR_RE = re.compile(r"(?<!\\)\$-([^$\n]{1,200}?)(?<!\\)\$")
+_VALID_NEG_MATH_INNER_RE = re.compile(
+    r"[0-9]+(?:\.[0-9]+)?(?:\\[A-Za-z]+|[A-Za-z](?![A-Za-z])|[-+*/^_=<>(),.{}\[\]0-9% ])*"
 )
+
+
+def _strip_valid_negative_mathtext(text: str) -> str:
+    """Strip complete negative mathtext expressions in linear O(N) time before currency check."""
+    return _CLOSED_NEG_DOLLAR_RE.sub(
+        lambda m: "" if _VALID_NEG_MATH_INNER_RE.fullmatch(m.group(1)) else m.group(0),
+        text,
+    )
 
 
 _SKIP_EXPR_CHILDREN = (
@@ -943,7 +952,7 @@ def lint_python_script(path: Path) -> list[dict[str, Any]]:
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            stripped_math = VALID_NEGATIVE_MATHTEXT_RE.sub("", node.value)
+            stripped_math = _strip_valid_negative_mathtext(node.value)
             if CUR_MINUS_RE.search(stripped_math):
                 findings.append({
                     "code": "FIG003", "artifact": str(path), "line": node.lineno,
@@ -985,6 +994,7 @@ def lint_pdf_file(path: Path, min_pt: float = 4.5) -> list[dict[str, Any]]:
     if not raw.startswith(b"%PDF-"):
         return [{"code": "FIG010", "artifact": str(path), "line": 0, "message": "not a valid PDF file"}]
     has_raw_type3 = b"/Type3" in raw
+    has_eof_and_page = b"%%EOF" in raw and (b"/Page" in raw or b"/Pages" in raw)
     try:
         import pymupdf  # optional print-geometry check
     except ImportError:
@@ -994,6 +1004,13 @@ def lint_pdf_file(path: Path, min_pt: float = 4.5) -> list[dict[str, Any]]:
                 "artifact": str(path),
                 "line": 0,
                 "message": "PDF contains /Type3 fonts; export with pdf.fonttype=42 (TrueType)",
+            })
+        elif not has_eof_and_page:
+            findings.append({
+                "code": "FIG010",
+                "artifact": str(path),
+                "line": 0,
+                "message": "corrupt or truncated PDF (missing %%EOF or /Page dictionary)",
             })
         return findings
     try:

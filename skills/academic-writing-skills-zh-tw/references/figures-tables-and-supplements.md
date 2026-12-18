@@ -183,7 +183,7 @@ SM 應與「方法」及「結果」同步撰寫發展。將核心方法邏輯�
 
 ### 預設量化數據圖標準
 
-除非有效的[期刊規範檔](overlay-contract.md)另有明確要求，否則預設套用內建純淨 MIT 樣式表 `assets/publication_clean.mplstyle`（含 `pdf.fonttype: 42`、`ps.fonttype: 42`、`svg.fonttype: none`）與輔助模組 `assets/publication_figure_template.py`（參考 [PaperDraw](https://github.com/xzx34/PaperDraw)、[figures4papers](https://github.com/ChenLiu-1996/figures4papers) 與 [SciencePlots](https://github.com/garrettj403/SciencePlots) 所示範的版面規範與極簡開放座標軸理念）；請將這兩個檔案複製到繪圖腳本同層資料夾，或將 `skills/academic-writing-skills/assets` 加入 `sys.path`：
+除非有效的[期刊規範檔](overlay-contract.md)另有明確要求，否則預設套用內建純淨 MIT 樣式表 `assets/publication_clean.mplstyle`（含 `pdf.fonttype: 42`、`ps.fonttype: 42`、`svg.fonttype: path`）與輔助模組 `assets/publication_figure_template.py`（參考 [PaperDraw](https://github.com/xzx34/PaperDraw)、[figures4papers](https://github.com/ChenLiu-1996/figures4papers) 與 [SciencePlots](https://github.com/garrettj403/SciencePlots) 所示範的版面規範與極簡開放座標軸理念）；請將這兩個檔案複製到繪圖腳本同層資料夾，或將 `skills/academic-writing-skills/assets` 加入 `sys.path`：
 
 | 領域設定檔 | 代表期刊／會議 | 預設子圖標籤 | 座標框線與表格慣例 |
 |---|---|---|---|

@@ -54,7 +54,7 @@ legend.borderaxespad: 0.4
 
 pdf.fonttype: 42
 ps.fonttype: 42
-svg.fonttype: none
+svg.fonttype: path
 
 savefig.dpi: 300
 savefig.facecolor: FFFFFF

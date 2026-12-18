@@ -12,8 +12,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-tw/SKILL.md",
-      "source_sha256": "bb089f61a89f444703c73c1f3f8d2143145c93bf9bd288780ac3d523ba91577a",
-      "target_sha256": "1bb1cdc1dca1a8b13ef9e6807e4add4927c6e136aa1cb1e24be886f6dde944a3"
+      "source_sha256": "7632e0196d00deb9d2d4195ed08125a451441be0b0aa1e4fa3766e806d9f3f22",
+      "target_sha256": "c68e477820db0a4514dc67fc455d5983ffac4dd41b62b2c5f4fa635543b70fdb"
     },
     {
       "locale": "zh-TW",
@@ -61,8 +61,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/figures-tables-and-supplements.md",
       "target": "skills/academic-writing-skills-zh-tw/references/figures-tables-and-supplements.md",
-      "source_sha256": "8e481140c9e5e532001980c60c60fdb202e5004d81a7518f8e2021b5ccbd6fcc",
-      "target_sha256": "64db0fa82b523289376809018e6e8e4605f8982f6a80c07a93a11263d226a257"
+      "source_sha256": "657161f0d1fadbd75c4ae0c7ada4d38937ee028071e52fdc386e31ea1f9b7861",
+      "target_sha256": "cf46b06ee2f02e46d30b2f239dbe6bb6a6baf68296ccfe5caee2e3868adaf24b"
     },
     {
       "locale": "zh-TW",
@@ -236,8 +236,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-cn/SKILL.md",
-      "source_sha256": "bb089f61a89f444703c73c1f3f8d2143145c93bf9bd288780ac3d523ba91577a",
-      "target_sha256": "0c5e91fc18cbce260c3233e128688ce6b0ee5f070e9a8683c297d7a40afad358"
+      "source_sha256": "7632e0196d00deb9d2d4195ed08125a451441be0b0aa1e4fa3766e806d9f3f22",
+      "target_sha256": "b986ed1a26e765b8f00f3e73f0073fe540f011af2ec3ff06d52bf688924dc00a"
     },
     {
       "locale": "zh-CN",
@@ -285,8 +285,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/figures-tables-and-supplements.md",
       "target": "skills/academic-writing-skills-zh-cn/references/figures-tables-and-supplements.md",
-      "source_sha256": "8e481140c9e5e532001980c60c60fdb202e5004d81a7518f8e2021b5ccbd6fcc",
-      "target_sha256": "80ec1e7e211c4bdb8163d02043b8b59c9b1f0ae42eaf0244dffaa29ba709a443"
+      "source_sha256": "657161f0d1fadbd75c4ae0c7ada4d38937ee028071e52fdc386e31ea1f9b7861",
+      "target_sha256": "a78f0496395a53ab60a2e70f7752ecb1e1c5862c45ce459e5625674f091f5e61"
     },
     {
       "locale": "zh-CN",
@@ -465,5 +465,5 @@
     "receipt_sha256": "997d6c1c18b4c75099e5ab4bb249eb9b3e59a72fe64704b757fd367b83712c0a",
     "limit": "Source-unit comparison plus targeted current-field confirmation, not a fresh whole64-file reread or scientific verification of original guidance."
   },
-  "source_version": "2.2.0"
+  "source_version": "2.3.0"
 }

@@ -5565,25 +5565,32 @@ def main() -> int:
         pdf_buf.extend(f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_p}\n%%EOF\n".encode("ascii"))
         good_pdf_v230 = root / "good_type1_v230.pdf"
         good_pdf_v230.write_bytes(bytes(pdf_buf))
+        trunc_pdf_v230 = root / "trunc_v230.pdf"
+        trunc_pdf_v230.write_bytes(b"%PDF-1.4\n")
         pdf_hits_v230 = _lint_fig_pdf(bad_pdf_v230)
         good_hits_v230 = _lint_fig_pdf(good_pdf_v230)
+        trunc_hits_v230 = _lint_fig_pdf(trunc_pdf_v230)
         require(
-            [h["code"] for h in pdf_hits_v230] == ["FIG010"] and good_hits_v230 == [],
-            f"v2.3.0 FIG010 PDF regression failed: bad={pdf_hits_v230}, good={good_hits_v230}",
+            [h["code"] for h in pdf_hits_v230] == ["FIG010"]
+            and [h["code"] for h in trunc_hits_v230] == ["FIG010"]
+            and good_hits_v230 == [],
+            f"v2.3.0 FIG010 PDF regression failed: bad={pdf_hits_v230}, trunc={trunc_hits_v230}, good={good_hits_v230}",
         )
         sci_math_fig = root / "sci_math_v230.py"
+        padded = "$-40" + (" " * 30) + "K"
         sci_math_fig.write_text(
             "import matplotlib.pyplot as plt\n"
             "plt.rcParams['axes.unicode_minus'] = False\n"
             "fig, ax = plt.subplots()\n"
             "ax.set_xlabel(r'$-1.5\\times 10^{-3}$')\n"
             "ax.set_ylabel(r'$-0.5 \\leq x$')\n"
-            "bad_curr = '$-40 to $-20'\n",
+            "bad_curr = '$-40 to $-20'\n"
+            f"padded_curr = {padded!r}\n",
             encoding="utf-8",
         )
         sci_hits = _lint_fig_py(sci_math_fig)
         require(
-            [(h["line"], h["code"]) for h in sci_hits] == [(6, "FIG003")],
+            [(h["line"], h["code"]) for h in sci_hits] == [(6, "FIG003"), (7, "FIG003")],
             f"v2.3.0 negative scientific mathtext vs currency regression failed: {sci_hits}",
         )
         tests.append("v2.3.0 FIG010 PDF /Type3 check, negative scientific mathtext FIG003 precision, and (a)/(b) panel defaults")

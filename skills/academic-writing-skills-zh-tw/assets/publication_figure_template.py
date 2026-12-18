@@ -37,7 +37,10 @@ DOMAIN_PANEL_STYLES: dict[str, str] = {
     "cs-ai-ml": "paren_lower",
     "social-psychometrics-apa": "paren_lower",
     "nature": "bold_lower",
-    "nature-science-cell": "bold_lower",
+    "nature-mi": "bold_lower",
+    "science": "bold_upper",
+    "cell": "bold_upper",
+    "pnas": "bold_upper",
     "science-cell": "bold_upper",
 }
 
