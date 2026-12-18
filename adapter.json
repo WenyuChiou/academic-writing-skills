@@ -151,7 +151,7 @@
     ".claude-plugin/plugin.json": "1fadcc2f5430317d8ab98f8e7e14c39a86dff6b4d919eda03715d4128e85c2c0",
     "LICENSE": "1e034229fd46b8a7748bce109e3bcc078e180bb05e276e513039e2b9a990c637",
     "docs/workspace-adapter.md": "808999593ccf64bd4984da13fa2c3bdb409c362ecd187224843a196f728183a7",
-    "locales/translation-manifest.json": "7f39c5595238245d05515e74bbd1a3061fb80315a52e5680b732587cf8727d3f",
+    "locales/translation-manifest.json": "4bf15670d73f782105f8b9e73189cb341936c5baae3f39bf0420bb2df6050d68",
     "scripts/build_adapter_bundle.py": "8bfdc85a4af6f5f45cfdedbae9e066bd46032708f9cdd54c2f3a7ab4e1a2c4f8",
     "scripts/check_localizations.py": "ee6a81349e07c8d0ee575064f345c7e948a98aa8c05527a3f9cd7019635ee435",
     "skills/academic-writing-skills-zh-cn/SKILL.md": "b986ed1a26e765b8f00f3e73f0073fe540f011af2ec3ff06d52bf688924dc00a",
