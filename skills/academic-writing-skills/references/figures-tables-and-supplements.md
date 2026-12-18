@@ -173,7 +173,7 @@ Unless an active [venue profile](overlay-contract.md) requires otherwise, use ou
 |---|---|---|---|
 | `earth-hydro-engineering` | AGU *WRR*, Elsevier *JoH*, IEEE | **`(a)`**, **`(b)`**, **`(c)`** + facet label | Open L-axes (`Variable (SI unit)`), 95% CI bands, `booktabs` + `siunitx` |
 | `cs-ai-ml` | NeurIPS, ICML, ICLR, ACL, CVPR | **`(a)`**, **`(b)`** (conferences); `a`, `b` (*Nature MI*) | Printed slot sizing, Pareto (`↑`/`↓`), Banded main tables |
-| `nature-science-cell` | *Nature*, *Science*, *Cell*, *PNAS* | *Nature*: **`a`**, **`b`**; *Science/Cell*: **`A`**, **`B`** | Strict Open L-axes (`89 mm` / `183 mm`), 3-rule borderless tables |
+| `nature` / `science-cell` | *Nature*, *Science*, *Cell*, *PNAS* | *Nature* (`nature`): **`a`**, **`b`**; *Science/Cell* (`science-cell`): **`A`**, **`B`** | Strict Open L-axes (`89 mm` / `183 mm`), 3-rule borderless tables |
 | `social-psychometrics-apa` | Survey, SEM, Behavioral, APA 7 | **`(a)`**, **`(b)`** + group label | Split-violins, 1:1 `β` path scatters, APA 7 (`Note.` General -> `^a` -> `*p`) |
 
 1. **Zero baked-in titles or subtitles inside the figure image (and zero in-figure `Note:` lines):** omit main figure titles (e.g., `Model ...`) and explanatory `Note:` text from the plotted image so the canvas maximizes data legibility; place titles, data notes, and interpretive takeaways in the manuscript caption and main text.

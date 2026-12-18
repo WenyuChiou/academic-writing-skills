@@ -189,7 +189,7 @@ SM 应与「方法」及「结果」同步撰写发展。将核心方法逻辑�
 |---|---|---|---|
 | `earth-hydro-engineering` | AGU *WRR*、Elsevier *JoH*、IEEE | **`(a)`**, **`(b)`**, **`(c)`** ＋分组标签 | Open L-axes（`Variable (SI unit)`）、95% CI 带、`booktabs` + `siunitx` |
 | `cs-ai-ml` | NeurIPS、ICML、ICLR、ACL、CVPR | **`(a)`**, **`(b)`**（会议）；`a`, `b`（*Nature MI*） | 印刷栏宽对齐、Pareto（`↑`/`↓`）、Banded 主表格 |
-| `nature-science-cell` | *Nature*、*Science*、*Cell*、*PNAS* | *Nature*：**`a`**, **`b`**；*Science/Cell*：**`A`**, **`B`** | 严格 Open L-axes（`89 mm` / `183 mm`）、极简三线表 |
+| `nature` / `science-cell` | *Nature*、*Science*、*Cell*、*PNAS* | *Nature*（`nature`）：**`a`**, **`b`**；*Science/Cell*（`science-cell`）：**`A`**, **`B`** | 严格 Open L-axes（`89 mm` / `183 mm`）、极简三线表 |
 | `social-psychometrics-apa` | 问卷调查、SEM、行为科学、APA 7 | **`(a)`**, **`(b)`** ＋群组标签 | Split-violin、1:1 标准化 `β` 散点、APA 7（`Note.` General -> `^a` -> `*p`） |
 
 1. **图内零标题、零副标题与图内 `Note:`：** 绘图档内不放主标题（如 `Model ...`）与说明性 `Note:` 文字，将标题、数据说明与结论重点留给正文图注与主文，让绘图区保留给数据呈现。

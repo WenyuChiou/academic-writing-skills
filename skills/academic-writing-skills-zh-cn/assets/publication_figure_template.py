@@ -89,6 +89,10 @@ def style_open_axes(ax: Any, *, spine_color: str = PALETTE["charcoal"], tick_lab
 def format_panel_tag(tag: str | int, *, style: str = "paren_lower", domain: str | None = None) -> str:
     """Format a panel identifier cleanly; defaults to ``(a)``, ``(b)``, ``(c)``."""
     if domain is not None:
+        if domain == "nature-science-cell":
+            raise ValueError(
+                "Ambiguous domain 'nature-science-cell': pass 'nature' for lowercase a/b or 'science-cell' for uppercase A/B"
+            )
         if domain not in DOMAIN_PANEL_STYLES:
             raise ValueError(f"Unsupported domain {domain!r}; expected one of {sorted(DOMAIN_PANEL_STYLES)}")
         style = DOMAIN_PANEL_STYLES[domain]

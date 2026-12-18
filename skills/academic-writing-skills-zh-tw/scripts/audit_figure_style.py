@@ -987,8 +987,8 @@ def lint_png_file(path: Path, min_width: int = 900) -> list[dict[str, Any]]:
     return []
 
 
-def lint_pdf_file(path: Path, min_pt: float = 4.5) -> list[dict[str, Any]]:
-    """Inspect exported PDF figures for Type 3 fonts and optional PyMuPDF print geometry checks (FIG010)."""
+def lint_pdf_file(path: Path, min_pt: float = 11.0) -> list[dict[str, Any]]:
+    """Inspect exported PDF figures for Type 3 fonts/corruption (FIG010) and optional PyMuPDF < 11 pt micro-text checks (FIG008)."""
     raw = path.read_bytes()
     findings: list[dict[str, Any]] = []
     if not raw.startswith(b"%PDF-"):
@@ -1033,17 +1033,50 @@ def lint_pdf_file(path: Path, min_pt: float = 4.5) -> list[dict[str, Any]]:
                 "message": "PDF contains zero pages",
             })
             return findings
-        page = doc[0]
         saw_type3 = False
-        for font_info in page.get_fonts():
-            if len(font_info) > 3 and str(font_info[2]).lower() == "type3":
-                saw_type3 = True
-                findings.append({
-                    "code": "FIG010",
-                    "artifact": str(path),
-                    "line": 0,
-                    "message": f"embedded Type3 font {font_info[3]!r}; set pdf.fonttype=42",
-                })
+        seen_type3_fonts: set[tuple[int, str]] = set()
+        for page in doc:
+            for font_info in page.get_fonts():
+                if len(font_info) > 3 and str(font_info[2]).lower() == "type3":
+                    saw_type3 = True
+                    font_key = (int(page.number), str(font_info[3]))
+                    if font_key not in seen_type3_fonts:
+                        seen_type3_fonts.add(font_key)
+                        findings.append({
+                            "code": "FIG010",
+                            "artifact": str(path),
+                            "line": 0,
+                            "message": f"embedded Type3 font {font_info[3]!r}; set pdf.fonttype=42",
+                        })
+            page_spans: list[tuple[str, float, tuple[float, float, float, float]]] = []
+            for blk in page.get_text("dict").get("blocks", []):
+                for ln in blk.get("lines", []):
+                    for span in ln.get("spans", []):
+                        txt = span.get("text", "").strip()
+                        if txt:
+                            sz = float(span.get("size", 10.0))
+                            raw_bbox = span.get("bbox", (0.0, 0.0, 0.0, 0.0))
+                            bbox = (float(raw_bbox[0]), float(raw_bbox[1]), float(raw_bbox[2]), float(raw_bbox[3]))
+                            page_spans.append((txt, sz, bbox))
+            base_spans = [item for item in page_spans if item[1] >= min_pt]
+            for txt, sz, (x0, y0, x1, y1) in page_spans:
+                if sz >= min_pt:
+                    continue
+                is_script = False
+                if sz >= min_pt * 0.65 and len(txt) <= 4:
+                    for _, bsz, (bx0, by0, bx1, by1) in base_spans:
+                        dx = max(0.0, x0 - bx1, bx0 - x1)
+                        dy = max(0.0, y0 - by1, by0 - y1)
+                        if (dx <= bsz * 1.5 and dy <= bsz * 0.8) or (dy <= bsz * 1.5 and dx <= bsz * 0.8):
+                            is_script = True
+                            break
+                if not is_script:
+                    findings.append({
+                        "code": "FIG008",
+                        "artifact": str(path),
+                        "line": 0,
+                        "message": f"PDF text {txt!r} size {sz:.1f} pt < {min_pt:.1f} pt floor",
+                    })
         if has_raw_type3 and not saw_type3:
             findings.append({
                 "code": "FIG010",
@@ -1051,17 +1084,6 @@ def lint_pdf_file(path: Path, min_pt: float = 4.5) -> list[dict[str, Any]]:
                 "line": 0,
                 "message": "PDF contains /Type3 fonts; export with pdf.fonttype=42 (TrueType)",
             })
-        blocks = page.get_text("dict").get("blocks", [])
-        for blk in blocks:
-            for ln in blk.get("lines", []):
-                for span in ln.get("spans", []):
-                    if span.get("text", "").strip() and float(span.get("size", 10.0)) < min_pt:
-                        findings.append({
-                            "code": "FIG010",
-                            "artifact": str(path),
-                            "line": 0,
-                            "message": f"PDF text {span['text']!r} size {span['size']:.1f} pt < {min_pt:.1f} pt floor",
-                        })
     finally:
         doc.close()
     return findings

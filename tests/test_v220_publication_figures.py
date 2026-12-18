@@ -77,7 +77,46 @@ def test_v230_panel_defaults_with_matplotlib() -> None:
     assert format_panel_tag(1) == "(b)"
     assert format_panel_tag("a", domain="nature") == "a"
     assert format_panel_tag("a", domain="science-cell") == "A"
+    with pytest.raises(ValueError, match="nature"):
+        format_panel_tag("a", domain="nature-science-cell")
     assert axis_label_with_direction("Latency", "ms", better="low") == "Latency (ms) \u2193"
+
+
+def test_v230_pdf_fig008_small_text_and_superscripts(tmp_path: Path) -> None:
+    matplotlib = pytest.importorskip("matplotlib")
+    pytest.importorskip("pymupdf")
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    if str(ASSETS_DIR) not in sys.path:
+        sys.path.insert(0, str(ASSETS_DIR))
+    from publication_figure_template import (
+        add_panel_label,
+        apply_publication_style,
+        export_publication_figure,
+        style_open_axes,
+    )
+
+    apply_publication_style("en")
+    fig, ax = plt.subplots(figsize=(5.0, 4.0))
+    style_open_axes(ax)
+    add_panel_label(ax, "a", "North District")
+    ax.plot([0, 1], [0, 1])
+    ax.set_xlabel(r"Discharge ($10^{-3}$ m$^3$/s)")
+    ax.set_ylabel(r"Flux ($10^{-4}$ kg m$^{-2}$ s$^{-1}$)")
+    ax.text(0.5, 0.5, r"Item$^{a}$", fontsize=13)
+    clean_pdf = export_publication_figure(fig, tmp_path / "clean_fig.pdf")
+    plt.close(fig)
+    assert lint_pdf_file(clean_pdf) == []
+
+    apply_publication_style("en")
+    fig, ax = plt.subplots(figsize=(5.0, 4.0))
+    style_open_axes(ax)
+    ax.plot([0, 1], [0, 1])
+    ax.text(0.2, 0.2, "6pt micro", fontsize=6)
+    small_pdf = export_publication_figure(fig, tmp_path / "small_fig.pdf")
+    plt.close(fig)
+    assert [f["code"] for f in lint_pdf_file(small_pdf)] == ["FIG008"]
 
 
 def test_fig008_and_fig009_ast_lint_and_escapes(tmp_path: Path) -> None:
