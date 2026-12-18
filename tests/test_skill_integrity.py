@@ -865,7 +865,7 @@ def test_readmes_are_bilingual_user_facing_entrypoints():
         ):
             assert internal_detail not in text
 
-    assert "## From research architecture to submission" in english
+    assert "## What you can do" in english
     assert "argument architecture" in english
     assert "top-down" in english
     assert "bottom-up" in english
@@ -875,7 +875,7 @@ def test_readmes_are_bilingual_user_facing_entrypoints():
     assert "[繁體中文](./README.zh-TW.md)" in english
     assert "[Full usage guide](./docs/USER_GUIDE.md)" in english
 
-    assert "## 從研究架構到最終投稿" in chinese
+    assert "## 可以協助什麼" in chinese
     assert "架構發想" in chinese
     assert "由上而下" in chinese
     assert "由下而上" in chinese

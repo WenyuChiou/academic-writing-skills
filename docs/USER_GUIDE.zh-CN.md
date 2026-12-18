@@ -7,7 +7,7 @@ prompts 开始。以下范例皆采平台中立写法：以一般文字指定 sk
 [English](./USER_GUIDE.md) | [繁體中文](./USER_GUIDE.zh-TW.md)
 
 
-本候选版尚未发布。以下范例使用简中入口 `academic-writing-skills-zh-cn` 与
+以下范例使用简中入口 `academic-writing-skills-zh-cn` 与
 `paper-review-zh-cn`；同一功能择一语言即可。指引语言不决定论文交付语言，
 例如可用简中讨论、保留英文正文。
 
@@ -16,6 +16,8 @@ prompts 开始。以下范例皆采平台中立写法：以一般文字指定 sk
 需要规划、撰写、修改、同步或准备投稿材料时，使用
 `academic-writing-skills-zh-cn`；只需要审查与找出问题时，使用
 `paper-review-zh-cn`。要求 review 默认不代表授权修改文件。
+
+同一项任务选一种语言入口即可，不必同时载入三种版本；手动复制文件夹安装审查入口时，请一并安装同语言的写作入口。中文版翻译的是操作指引而非自动将英文论文翻成中文，且既有的英文词汇扫描仅针对英文散文而非中文语法检查器。
 
 ## 建议提供的资料
 

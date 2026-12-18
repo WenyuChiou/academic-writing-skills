@@ -7,7 +7,7 @@ prompts 開始。以下範例皆採平台中立寫法：以一般文字指定 sk
 [English](./USER_GUIDE.md) | [简体中文](./USER_GUIDE.zh-CN.md)
 
 
-本候選版尚未發布。以下範例使用繁中入口 `academic-writing-skills-zh-tw` 與
+以下範例使用繁中入口 `academic-writing-skills-zh-tw` 與
 `paper-review-zh-tw`；同一功能擇一語言即可。指引語言不決定論文交付語言，
 例如可用繁中討論、保留英文正文。
 
@@ -16,6 +16,8 @@ prompts 開始。以下範例皆採平台中立寫法：以一般文字指定 sk
 需要規劃、撰寫、修改、同步或準備投稿材料時，使用
 `academic-writing-skills-zh-tw`；只需要審查與找出問題時，使用
 `paper-review-zh-tw`。要求 review 預設不代表授權修改檔案。
+
+同一項任務選一種語言入口即可，不必同時載入三種版本；手動複製資料夾安裝審查入口時，請一併安裝同語言的寫作入口。中文版翻譯的是操作指引而非自動將英文論文翻成中文，且既有的英文詞彙掃描僅針對英文散文而非中文文法檢查器。
 
 ## 建議提供的資料
 
