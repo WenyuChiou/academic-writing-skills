@@ -157,17 +157,28 @@ For plots, distinguish axis spines, reference lines, and reading grids from tabl
 
 When the user asks for scientific data figures, data tables, or manuscript illustrations without specifying a conflicting journal rule, follow these defaults across English, Traditional Chinese, and Simplified Chinese deliverables:
 
-### Exclude Flowcharts and Architecture Schematics from Data-Plot Code
+### Exclude Flowcharts and Route Complex Domain Displays (`technical-visual-explainer` + `diagram-design`)
 
-Do **not** draw conceptual frameworks, system architectures, or workflow flowcharts inside Matplotlib data-plotting scripts. Route architecture and workflow schematics to a dedicated diagram workflow such as `diagram-design` (HTML and inline SVG on an aligned pixel grid with orthogonal obstacle-clearing connectors, bounded element count, and automated layout geometry verification). Within `academic-writing-skills`, verify only **text–diagram consistency**: identical construct names, arrow/stage direction, condition labels, and sample/step counts across prose, caption, and diagram.
+Do **not** draw conceptual frameworks, system architectures, or workflow flowcharts inside Matplotlib data-plotting scripts:
+
+- **Quick simple plots (`academic-writing-skills`):** use built-in `assets/publication_clean.mplstyle` and `assets/publication_figure_template.py` for clean 1–2 panel quantitative charts with `(a)` / `(b)` panel defaults, and run `scripts/audit_figure_style.py` (`FIG001`–`FIG010`, including `/Type3` PDF bitmap font detection).
+- **Complex multi-domain figures, publication tables, 4-step hybrid diagrams, and progressive talk visuals:** route to [technical-visual-explainer](https://github.com/WenyuChiou/technical-visual-explainer) (and pair with `diagram-design` for editable HTML/SVG schematics). Keep dataset/split integrity auditing with `research-analysis-verifier`.
+- **Manuscript audit lock:** within `academic-writing-skills`, always verify **text–display consistency**—identical construct names, arrow/stage direction, condition labels, and sample/step counts across prose, caption, and figure/table.
 
 ### Default Quantitative Data Figure Standard
 
-Unless an active [venue profile](overlay-contract.md) requires otherwise, use our built-in clean-room MIT stylesheet `assets/publication_clean.mplstyle` and helper module `assets/publication_figure_template.py` (modeled after minimalist open-axes journal conventions highlighted in [figures4papers](https://github.com/ChenLiu-1996/figures4papers) and [SciencePlots](https://github.com/garrettj403/SciencePlots)); copy both files beside your plotting script or add `skills/academic-writing-skills/assets` to `sys.path`:
+Unless an active [venue profile](overlay-contract.md) requires otherwise, use our built-in clean-room MIT stylesheet `assets/publication_clean.mplstyle` (`pdf.fonttype: 42`, `ps.fonttype: 42`, `svg.fonttype: none`) and helper module `assets/publication_figure_template.py` (modeled after clean display craft in [PaperDraw](https://github.com/xzx34/PaperDraw), [figures4papers](https://github.com/ChenLiu-1996/figures4papers), and [SciencePlots](https://github.com/garrettj403/SciencePlots)); copy both files beside your plotting script or add `skills/academic-writing-skills/assets` to `sys.path`:
+
+| Domain Profile | Representative Venues | Panel Tag Default | Frame & Table Convention |
+|---|---|---|---|
+| `earth-hydro-engineering` | AGU *WRR*, Elsevier *JoH*, IEEE | **`(a)`**, **`(b)`**, **`(c)`** + facet label | Open L-axes (`Variable (SI unit)`), 95% CI bands, `booktabs` + `siunitx` |
+| `cs-ai-ml` | NeurIPS, ICML, ICLR, ACL, CVPR | **`(a)`**, **`(b)`** (conferences); `a`, `b` (*Nature MI*) | Printed slot sizing, Pareto (`↑`/`↓`), Banded main tables |
+| `nature-science-cell` | *Nature*, *Science*, *Cell*, *PNAS* | *Nature*: **`a`**, **`b`**; *Science/Cell*: **`A`**, **`B`** | Strict Open L-axes (`89 mm` / `183 mm`), 3-rule borderless tables |
+| `social-psychometrics-apa` | Survey, SEM, Behavioral, APA 7 | **`(a)`**, **`(b)`** + group label | Split-violins, 1:1 `β` path scatters, APA 7 (`Note.` General -> `^a` -> `*p`) |
 
 1. **Zero baked-in titles or subtitles inside the figure image (and zero in-figure `Note:` lines):** omit main figure titles (e.g., `Model ...`) and explanatory `Note:` text from the plotted image so the canvas maximizes data legibility; place titles, data notes, and interpretive takeaways in the manuscript caption and main text.
-2. **Direct `A`, `B`, `C` panel tags with concise group or facet labels:** place bold `A`, `B`, `C` (or `(a)`, `(b)`, `(c)` when required by the active venue style) consistently above-left outside each plotting frame—never generic `Panel A` / `Panel B` headers—and pair each tag with a concise group, region, or outcome label (e.g., **A** North District / **B** South District or **A** Adoption Trajectory / **B** Wave-to-Wave Change) whenever panels contrast distinct groups, regions, or outcomes.
-3. **Minimalist Open L-axes, generous typography, and zero micro-text (`< 11 pt`):** drop unnecessary top/right box spines and busy background gridlines (`top=False`, `right=False`, `grid=False`) with crisp outward ticks, enforce `14–16 pt` axis labels and `13–15 pt` tick/legend text at standard two-panel figure width with wide inter-panel gaps (`wspace >= 0.35`), and avoid `< 11 pt` labels checked by `FIG008`.
+2. **Parenthesized lowercase `(a)`, `(b)`, `(c)` panel tags by default + concise group or facet labels:** place bold `(a)`, `(b)`, `(c)` consistently above-left outside each plotting frame—never generic `Panel A` / `Panel B` headers, switching to unparenthesized `a` / `b` (*Nature*) or `A` / `B` (*Science/Cell/PNAS*) only when required by the active venue—and pair each tag with a concise group, region, or outcome label (e.g., `(a) North District` / `(b) South District` or `(a) Adoption Trajectory` / `(b) Wave 6 Outcome`).
+3. **Minimalist Open L-axes, generous typography, Type 42 PDF fonts, and zero micro-text (`< 11 pt`):** drop unnecessary top/right box spines and busy background gridlines (`top=False`, `right=False`, `grid=False`) with crisp outward ticks, enforce `14–16 pt` axis labels and `13–15 pt` tick/legend text at standard two-panel figure width with wide inter-panel gaps (`wspace >= 0.35`), verify `FIG008` (`>= 11 pt`) and `FIG010` (`pdf.fonttype = 42` so PDF exports embed TrueType rather than `/Type3` bitmap fonts).
 4. **External non-overlapping legends:** place shared multi-panel legends outside the axes (centered above or below with `frameon=False`), never inside the plotting box covering bars, curves, or error bars.
 5. **No `.bar_label()` clutter on bars/points and no floating threshold text inside axes:** avoid bar-top numeric clutter checked by `FIG009` and keep exact numbers in companion three-line tables or captions. Represent evaluation cutoffs with a dashed reference line, a **dedicated cutoff tick** on the axis (omitting colliding neighbor ticks such as `0.10` beside `0.08`), and an axis-label parenthetical such as `RMSEA (threshold <= 0.08)`.
 6. **Many-category layout conditioned on compatible source data:** when `>10` scenarios, runs, or items share compatible underlying observations and an explicit grouping rationale, summarize them with horizontal boxplots and jittered points while reporting item-level numbers in a companion table; when each category has only a single distinct point estimate without a justified pooling structure, preserve individual category identities with a dot plot, small multiples, or a table rather than pooling unrelated constructs.
@@ -196,8 +207,8 @@ fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.4, 4.7))
 fig.subplots_adjust(wspace=0.35, top=0.80, bottom=0.16)
 style_open_axes(ax1)
 style_open_axes(ax2)
-add_panel_label(ax1, "A", "Adoption Trajectory")
-add_panel_label(ax2, "B", "Wave 6 Outcome")
+add_panel_label(ax1, "a", "Adoption Trajectory")
+add_panel_label(ax2, "b", "Wave 6 Outcome")
 plot_trajectory_with_band(ax1, waves, current_mean, ci_low=ci_lo, ci_high=ci_hi, color=PALETTE["blue"], label="Current")
 ax2.axhline(0.08, color=PALETTE["charcoal"], linestyle="--", linewidth=1.5)
 ax2.set_yticks([0.00, 0.04, 0.08, 0.12])  # omit 0.10 so 0.08 never collides

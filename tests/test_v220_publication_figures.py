@@ -14,7 +14,7 @@ SCRIPTS_DIR = ROOT / "skills" / "academic-writing-skills" / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from audit_figure_style import lint_png_file, lint_python_script  # noqa: E402
+from audit_figure_style import lint_pdf_file, lint_png_file, lint_python_script  # noqa: E402
 
 
 def test_publication_assets_exist_and_avoid_hash_comments_in_hex_values() -> None:
@@ -29,6 +29,9 @@ def test_publication_assets_exist_and_avoid_hash_comments_in_hex_values() -> Non
         "axes.grid: False",
         "axes.unicode_minus: False",
         "legend.frameon: False",
+        "pdf.fonttype: 42",
+        "ps.fonttype: 42",
+        "svg.fonttype: none",
     ):
         assert required in text
     for raw_line in text.splitlines():
@@ -37,6 +40,35 @@ def test_publication_assets_exist_and_avoid_hash_comments_in_hex_values() -> Non
             continue
         assert "#" not in stripped, f"unquoted '#' in mplstyle value gets truncated as comment: {raw_line!r}"
     assert lint_python_script(template) == []
+
+
+def test_v230_panel_defaults_and_pdf_type3_lint(tmp_path: Path) -> None:
+    if str(ASSETS_DIR) not in sys.path:
+        sys.path.insert(0, str(ASSETS_DIR))
+    from publication_figure_template import axis_label_with_direction, format_panel_tag
+
+    assert format_panel_tag("a") == "(a)"
+    assert format_panel_tag(1) == "(b)"
+    assert format_panel_tag("a", domain="nature") == "a"
+    assert format_panel_tag("a", domain="science-cell") == "A"
+    assert axis_label_with_direction("Latency", "ms", better="low") == "Latency (ms) \u2193"
+
+    bad_pdf = tmp_path / "bad_type3.pdf"
+    bad_pdf.write_bytes(b"%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type3 >> endobj\n")
+    assert [f["code"] for f in lint_pdf_file(bad_pdf)] == ["FIG010"]
+
+    sci_math = tmp_path / "sci_math.py"
+    sci_math.write_text(
+        "import matplotlib.pyplot as plt\n"
+        "plt.rcParams['axes.unicode_minus'] = False\n"
+        "fig, ax = plt.subplots()\n"
+        "ax.set_xlabel(r'$-1.5\\times 10^{-3}$')\n"
+        "ax.set_ylabel(r'$-0.5 \\leq x$')\n"
+        "bad = '$-40K'\n",
+        encoding="utf-8",
+    )
+    hits = lint_python_script(sci_math)
+    assert [(h["line"], h["code"]) for h in hits] == [(6, "FIG003")]
 
 
 def test_fig008_and_fig009_ast_lint_and_escapes(tmp_path: Path) -> None:

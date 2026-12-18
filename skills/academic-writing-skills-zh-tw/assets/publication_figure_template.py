@@ -1,8 +1,14 @@
 """Clean-room MIT publication plotting helpers for academic-writing-skills.
 
 Provides minimalist Open L-axes styling, colorblind-safe palette defaults,
-trilingual font stack configuration, external facet/panel tags, translucent
-uncertainty bands with white-haloed markers, and tight print-ready export.
+trilingual font stack configuration, default ``(a)`` / ``(b)`` panel tags with
+domain overrides (``nature`` -> ``a``, ``science-cell`` -> ``A``), translucent
+uncertainty bands with white-haloed markers, and tight Type-42 vector export.
+
+Methodological inspirations: garrettj403/SciencePlots (MIT), ChenLiu-1996/figures4papers
+(CC BY-NC 4.0), and xzx34/PaperDraw (Apache-2.0). For complex multi-domain plots,
+tables, and 4-step hybrid concept/architecture diagrams, pair with
+WenyuChiou/technical-visual-explainer.
 """
 
 from __future__ import annotations
@@ -24,6 +30,15 @@ PALETTE: dict[str, str] = {
     "slate": "#6C757D",
     "muted": "#9AA3AD",
     "light_grid": "#E6E9ED",
+}
+
+DOMAIN_PANEL_STYLES: dict[str, str] = {
+    "earth-hydro-engineering": "paren_lower",
+    "cs-ai-ml": "paren_lower",
+    "social-psychometrics-apa": "paren_lower",
+    "nature": "bold_lower",
+    "nature-science-cell": "bold_lower",
+    "science-cell": "bold_upper",
 }
 
 _LOCALE_FONTS: dict[str, list[str]] = {
@@ -68,20 +83,68 @@ def style_open_axes(ax: Any, *, spine_color: str = PALETTE["charcoal"], tick_lab
     return ax
 
 
+def format_panel_tag(tag: str | int, *, style: str = "paren_lower", domain: str | None = None) -> str:
+    """Format a panel identifier cleanly; defaults to ``(a)``, ``(b)``, ``(c)``."""
+    if domain is not None:
+        if domain not in DOMAIN_PANEL_STYLES:
+            raise ValueError(f"Unsupported domain {domain!r}; expected one of {sorted(DOMAIN_PANEL_STYLES)}")
+        style = DOMAIN_PANEL_STYLES[domain]
+    if isinstance(tag, int):
+        if tag < 0 or tag > 25:
+            raise ValueError(f"Panel index out of range: {tag}")
+        letter = chr(ord("a") + tag)
+    else:
+        cleaned = tag.strip().strip("()")
+        if len(cleaned) != 1 or not cleaned.isalpha():
+            return tag.strip()
+        letter = cleaned
+    if style == "paren_lower":
+        return f"({letter.lower()})"
+    if style == "bold_lower":
+        return letter.lower()
+    if style == "bold_upper":
+        return letter.upper()
+    raise ValueError(f"Unsupported panel style {style!r}")
+
+
+def axis_label_with_direction(name: str, unit: str | None = None, better: str | None = None) -> str:
+    """Build clean axis labels like ``Discharge (m^3/s)`` or ``Latency (ms) ↓``."""
+    base = f"{name} ({unit})" if unit else name
+    if better == "high":
+        return f"{base} \u2191"
+    if better == "low":
+        return f"{base} \u2193"
+    if better is not None:
+        raise ValueError(f"Unsupported better direction {better!r}; expected 'high', 'low', or None")
+    return base
+
+
 def add_panel_label(
     ax: Any,
-    tag: str,
+    tag: str | int,
     label: str | None = None,
     *,
+    style: str | None = None,
+    domain: str | None = None,
     x: float = -0.11,
     y: float = 1.07,
     fontsize: float = 15.0,
 ) -> Any:
-    """Place a direct bold panel tag (``A``, ``B``) with optional group/facet label above-left."""
-    tag_text = ax.text(
+    """Place a formatted panel tag (default ``(a)``, ``(b)``) with optional group/facet label above-left."""
+    if style is not None:
+        eff_style = style
+    elif domain is not None:
+        if domain not in DOMAIN_PANEL_STYLES:
+            raise ValueError(f"Unsupported domain {domain!r}; expected one of {sorted(DOMAIN_PANEL_STYLES)}")
+        eff_style = DOMAIN_PANEL_STYLES[domain]
+    else:
+        eff_style = "paren_lower"
+    formatted = format_panel_tag(tag, style=eff_style)
+    text = f"{formatted} {label}" if label else formatted
+    return ax.text(
         x,
         y,
-        tag,
+        text,
         transform=ax.transAxes,
         fontsize=fontsize,
         fontweight="bold",
@@ -89,19 +152,6 @@ def add_panel_label(
         va="bottom",
         ha="left",
     )
-    if label:
-        ax.text(
-            x + 0.065,
-            y,
-            label,
-            transform=ax.transAxes,
-            fontsize=max(fontsize - 1.0, 12.5),
-            fontweight="semibold",
-            color=PALETTE["charcoal"],
-            va="bottom",
-            ha="left",
-        )
-    return tag_text
 
 
 def plot_trajectory_with_band(

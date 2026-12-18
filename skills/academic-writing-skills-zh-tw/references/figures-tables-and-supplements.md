@@ -173,17 +173,28 @@ SM 應與「方法」及「結果」同步撰寫發展。將核心方法邏輯�
 
 當使用者要求科學數據圖、資料表或論文插圖而未指定衝突的期刊規範時，在英文、繁體中文與簡體中文產出中預設遵循以下標準：
 
-### 將流程圖與系統架構圖自數據繪圖程式碼中排除
+### 將流程圖自數據程式碼排除並路由進階跨領域視覺（`technical-visual-explainer` ＋ `diagram-design`）
 
-切勿在 Matplotlib 數據繪圖腳本內拼湊概念框架、系統架構或工作流程方塊圖。系統架構與流程圖應交由專責繪圖工作流（如 `diagram-design`，採 HTML 與內嵌 SVG、對齊格線、正交無遮擋連線、元件數量精簡與自動化幾何檢核）。在 `academic-writing-skills-zh-tw` 內僅核對**圖文一致性**：確認正文、圖說與示意圖之間的構念名稱、箭頭方向、條件標記與樣本／步驟數完全吻合。
+切勿在 Matplotlib 數據繪圖腳本內拼湊概念框架、系統架構或工作流程方塊圖：
+
+- **快速簡易數據圖（`academic-writing-skills-zh-tw`）：** 使用內建 `assets/publication_clean.mplstyle` 與 `assets/publication_figure_template.py` 產出預設採 `(a)` / `(b)` 子圖標籤的 1–2 子圖定量圖表，並以 `scripts/audit_figure_style.py` 檢查（`FIG001`–`FIG010`，含 `/Type3` PDF 點陣字體偵測）。
+- **複雜分領域圖表、學術排表、4 步混合概念／架構圖與簡報圖組：** 一律路由至 [technical-visual-explainer](https://github.com/WenyuChiou/technical-visual-explainer)（需要可編輯 HTML/SVG 系統模板時搭配 `diagram-design`）。實驗數據與 split 真偽稽核則交給 `research-analysis-verifier`。
+- **稿件圖文稽核鎖定：** 在 `academic-writing-skills-zh-tw` 內負責核對**圖文一致性**——確認正文、圖說與圖表之間的構念名稱、箭頭方向、條件標記與樣本／步驟數完全吻合。
 
 ### 預設量化數據圖標準
 
-除非有效的[期刊規範檔](overlay-contract.md)另有明確要求，否則預設套用內建純淨 MIT 樣式表 `assets/publication_clean.mplstyle` 與輔助模組 `assets/publication_figure_template.py`（參考 [figures4papers](https://github.com/ChenLiu-1996/figures4papers) 與 [SciencePlots](https://github.com/garrettj403/SciencePlots) 所示範的極簡開放座標軸與版面構圖概念）；請將這兩個檔案複製到繪圖腳本同層資料夾，或將 `skills/academic-writing-skills/assets` 加入 `sys.path`：
+除非有效的[期刊規範檔](overlay-contract.md)另有明確要求，否則預設套用內建純淨 MIT 樣式表 `assets/publication_clean.mplstyle`（含 `pdf.fonttype: 42`、`ps.fonttype: 42`、`svg.fonttype: none`）與輔助模組 `assets/publication_figure_template.py`（參考 [PaperDraw](https://github.com/xzx34/PaperDraw)、[figures4papers](https://github.com/ChenLiu-1996/figures4papers) 與 [SciencePlots](https://github.com/garrettj403/SciencePlots) 所示範的版面規範與極簡開放座標軸理念）；請將這兩個檔案複製到繪圖腳本同層資料夾，或將 `skills/academic-writing-skills/assets` 加入 `sys.path`：
+
+| 領域設定檔 | 代表期刊／會議 | 預設子圖標籤 | 座標框線與表格慣例 |
+|---|---|---|---|
+| `earth-hydro-engineering` | AGU *WRR*、Elsevier *JoH*、IEEE | **`(a)`**, **`(b)`**, **`(c)`** ＋分組標籤 | Open L-axes（`Variable (SI unit)`）、95% CI 帶、`booktabs` + `siunitx` |
+| `cs-ai-ml` | NeurIPS、ICML、ICLR、ACL、CVPR | **`(a)`**, **`(b)`**（會議）；`a`, `b`（*Nature MI*） | 印刷欄寬對齊、Pareto（`↑`/`↓`）、Banded 主表格 |
+| `nature-science-cell` | *Nature*、*Science*、*Cell*、*PNAS* | *Nature*：**`a`**, **`b`**；*Science/Cell*：**`A`**, **`B`** | 嚴格 Open L-axes（`89 mm` / `183 mm`）、極簡三線表 |
+| `social-psychometrics-apa` | 行為科學、SEM、政策、APA 7 | **`(a)`**, **`(b)`** ＋群組標籤 | Split-violin、1:1 標準化 `β` 散佈、APA 7（`Note.` General -> `^a` -> `*p`） |
 
 1. **圖內零標題、零副標題與圖內 `Note:`：** 繪圖檔內不放主標題（如 `Model ...`）與說明性 `Note:` 文字，將標題、資料說明與結論重點留給正文圖說與主文，讓繪圖區保留給數據呈現。
-2. **直接標示 `A`、`B`、`C` 並附上組別／子圖標籤：** 於各子圖外框左上角之外統一放置粗體 `A`、`B`、`C`（僅當期刊規範明訂時改用 `(a)`、`(b)`、`(c)`），避免使用泛用的 `Panel A`／`Panel B` 字樣；當子圖比較不同區域、組別或指標時，緊鄰字母附上精簡組別標籤（例如：**A** 北區／**B** 南區，或 **A** 各波軌跡／**B** 波間變化）。
-3. **極簡開放式 L 型座標軸、大字級與零微小文字（`< 11 pt`）：** 移除多餘頂側與右側框線及背景網格（`top=False`、`right=False`、`grid=False`）並搭配向外刻度，雙欄寬度時維持座標軸標籤 `14–16 pt`、刻度與圖例 `13–15 pt` 及寬鬆子圖間距（`wspace >= 0.35`），並以 `FIG008` 檢查杜絕小於 `< 11 pt` 的難讀標籤。
+2. **預設小寫括號 `(a)`、`(b)`、`(c)` 並附上精簡組別／子圖標籤：** 於各子圖外框左上角之外統一放置粗體 `(a)`、`(b)`、`(c)`，避免使用泛用的 `Panel A`／`Panel B` 字樣；僅當期刊規定時切換為無括號的 `a`／`b`（*Nature*）或 `A`／`B`（*Science/Cell/PNAS*），並緊鄰標籤附上精簡組別或結果名稱（例如 `(a) North District`／`(b) South District` 或 `(a) Adoption Trajectory`／`(b) Wave 6 Outcome`）。
+3. **極簡開放式 L 型座標軸、大字級、Type 42 PDF 字體與零微小文字（`< 11 pt`）：** 移除多餘頂側與右側框線及背景網格（`top=False`、`right=False`、`grid=False`）並搭配向外刻度，雙欄寬度時維持座標軸標籤 `14–16 pt`、刻度與圖例 `13–15 pt` 及寬鬆子圖間距（`wspace >= 0.35`），並以 `FIG008` 檢查大於 `>= 11 pt` 與 `FIG010` 檢查（`pdf.fonttype = 42` 以確保 PDF 內嵌 TrueType 而非 `/Type3` 點陣字體）。
 4. **圖例一律置於座標軸外：** 多子圖共用單一圖例置於圖上方或下方（`frameon=False`），絕不放入繪圖框內遮擋柱狀、曲線或誤差棒。
 5. **圖內不放 `.bar_label()` 柱頂／點旁數值文字與懸浮門檻註字：** 透過 `FIG009` 擋下柱頂數字雜訊，精確數值改由三線表或圖說呈現。評估門檻改以虛線搭配**座標軸專屬門檻刻度**（並刪除緊鄰會撞在一起的刻度，例如保留 `0.08` 時移除 `0.10`），同時於座標軸標籤括號標明，例如 `RMSEA (threshold <= 0.08)`（對應繁中為 RMSEA（門檻值 ≤ 0.08））。
 6. **依資料相容性決定多類別版面：** 當 `>10` 個情境、重複執行或細項具備相容底層觀測值與明確分組依據時，改以水平盒鬚圖疊加抖動散點呈現分布，並將細項數字列於附表；若各類別僅有單一獨立估計值且無合理合併結構，則改用點圖（dot plot）、小多圖（small multiples）或表格保留各類別身分，切勿強行合併異質構念。
@@ -212,8 +223,8 @@ fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.4, 4.7))
 fig.subplots_adjust(wspace=0.35, top=0.80, bottom=0.16)
 style_open_axes(ax1)
 style_open_axes(ax2)
-add_panel_label(ax1, "A", "Adoption Trajectory")
-add_panel_label(ax2, "B", "Wave 6 Outcome")
+add_panel_label(ax1, "a", "Adoption Trajectory")
+add_panel_label(ax2, "b", "Wave 6 Outcome")
 plot_trajectory_with_band(ax1, waves, current_mean, ci_low=ci_lo, ci_high=ci_hi, color=PALETTE["blue"], label="Current")
 ax2.axhline(0.08, color=PALETTE["charcoal"], linestyle="--", linewidth=1.5)
 ax2.set_yticks([0.00, 0.04, 0.08, 0.12])  # omit 0.10 so 0.08 never collides

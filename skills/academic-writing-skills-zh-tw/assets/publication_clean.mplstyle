@@ -52,6 +52,10 @@ legend.handlelength: 2.0
 legend.columnspacing: 1.4
 legend.borderaxespad: 0.4
 
+pdf.fonttype: 42
+ps.fonttype: 42
+svg.fonttype: none
+
 savefig.dpi: 300
 savefig.facecolor: FFFFFF
 savefig.bbox: tight

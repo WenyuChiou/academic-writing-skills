@@ -128,7 +128,7 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 - `scripts/audit_docx_structure.py`：依精確 OOXML 標籤檢查修訂追蹤、修訂者、批註、父項回覆連結、功能變數與預留位置
 - `scripts/audit_citations.py`：針對 `.docx` 與 `.md` 稿件執行正文引文與參考文獻雙向對帳（支援作者年份制與編號制）
 - `scripts/audit_companion_limits.py`：檢查 Highlights（`<= 85` 字元）、Abstract 字數、圖說同步、`-$40K` 符號、CSV `available`/`NA`、子量表步長與 `COMP007`–`COMP010`
-- `scripts/audit_figure_style.py`：檢查 Matplotlib 繪圖碼與 PNG 寬度，偵測圖內標題／圖例、字形陷阱、刻度碰撞、軸尺度漂移、圖內 `Note:` 與 `Panel A/B` 標籤（`FIG007`）、`< 11 pt` 微小文字（`FIG008`）與 `.bar_label()` 柱頂雜訊（`FIG009`）
+- `scripts/audit_figure_style.py`：檢查 Matplotlib 繪圖碼、PNG 寬度與匯出 PDF 向量字體，偵測圖內標題／圖例、字形陷阱、刻度碰撞、軸尺度漂移、圖內 `Note:` 與 `Panel A/B` 標籤（`FIG007`）、`< 11 pt` 微小文字（`FIG008`）、`.bar_label()` 柱頂雜訊（`FIG009`）與 `/Type3` 點陣 PDF 字體（`FIG010`）
 - `scripts/run_regression_tests.py`：以隨附失敗案例驗證各審查指令碼
 
 <a id="gate-the-exact-candidate-and-run-four-passes"></a>
@@ -146,4 +146,4 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 <a id="work-with-formatted-files-and-report-the-outcome"></a>
 ## 處理格式化檔案並回報成果
 
-含資料表或圖表之交付須遵循 [figures-tables-and-supplements.md](references/figures-tables-and-supplements.md)、執行 `scripts/audit_companion_limits.py` 並將渲染檢查納入 [execution-and-acceptance.md](references/execution-and-acceptance.md)（檔案操作與逐頁視覺驗證使用專屬文件／表格／簡報／PDF 技能；純局部文字編輯不觸發整套逐表審查）。報告開頭先陳述就緒狀態與阻礙，並列明變更與保留內容、A–D 類對語意／證據／數值／引文／中繼資料之影響、已查核與未核實項目、未解豁免及回顧結果——證據僅支持部分審查時絕不稱已定稿。
+含資料表或圖表之交付須遵循 [figures-tables-and-supplements.md](references/figures-tables-and-supplements.md)、執行 `scripts/audit_companion_limits.py` 與 `scripts/audit_figure_style.py` 並將渲染檢查納入 [execution-and-acceptance.md](references/execution-and-acceptance.md)（檔案操作與逐頁視覺驗證使用專屬文件／表格／簡報／PDF 技能；簡易定量 `(a)`/`(b)` 單圖可採內建 `assets/publication_figure_template.py`，複雜分領域繪圖／表格、4 步混合概念／架構圖與簡報演講圖組請路由至 `technical-visual-explainer` 搭配 `diagram-design`；純局部文字編輯不觸發整套逐表審查）。報告開頭先陳述就緒狀態與阻礙，並列明變更與保留內容、Class A–D 對語意／證據／數值／引文／中繼資料之影響、已核查與未核實項目、未解豁免及回顧結果——證據僅支持部分審查時絕不稱已定稿。
