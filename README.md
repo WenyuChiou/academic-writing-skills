@@ -62,7 +62,7 @@ Try the **[3-minute interactive sandbox](./examples/quickstart/README.md)** firs
 | AI Tool | Setup | Capabilities |
 |---|---|---|
 | **Claude Code** | `claude plugin marketplace add WenyuChiou/ai-research-skills`<br>`claude plugin install academic-writing-skills@ai-research-skills --scope user`<br>*(Update: `claude plugin update academic-writing-skills@ai-research-skills`)* | Full skills + scripts + `.docx` Track Changes |
-| **Antigravity / OpenClaw (Clawdbot) / Cursor / Muse Code** | Clone into `~/.agents/skills/academic-writing-skills`, then run:<br>`python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales`<br>*(OpenClaw also reads `~/.openclaw/skills/`)* | Full skills + scripts + `.docx` Track Changes |
+| **Antigravity / OpenClaw (Clawdbot) / Cursor / Meta Muse Code** | Clone into `~/.agents/skills/academic-writing-skills`, then run:<br>`python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales`<br>*(OpenClaw also reads `~/.openclaw/skills/`)* | Full skills + scripts + `.docx` Track Changes |
 | **Factory Droid / Codex / OpenCode / Hermes Agent** | Copy chosen `skills/<name>` folder(s) (with `references/`, `scripts/`, `assets/`) into `~/.factory/skills/` (or `.factory/skills/`), `.agents/skills/`, `.opencode/skills/`, or `~/.hermes/skills/` | Full skills + scripts (if host shell is enabled) |
 | **ChatGPT / Claude.ai / Meta Muse App (No CLI)** | Upload or paste `skills/academic-writing-skills/SKILL.md` (or `-zh-tw` / `-zh-cn`) with your draft or reviewer comments | Rules & writing gates only (no local Python checks) |
 

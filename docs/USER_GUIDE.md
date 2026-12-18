@@ -102,6 +102,20 @@ release blockers and mark the package SUBMISSION_READY only if the exact files
 support that status.
 ```
 
+## Section guides
+
+`academic-writing-skills` selects the relevant section module from your request
+and manuscript automatically; you do not need to load every guide manually.
+
+| Work | Relevant guidance |
+|---|---|
+| Framing, outline, Introduction and study context | [Lifecycle](../skills/academic-writing-skills/references/lifecycle-and-routing.md) and [Introduction/context](../skills/academic-writing-skills/references/introduction-and-study-context.md) |
+| Methods, data and assumptions | [Methods and assumptions](../skills/academic-writing-skills/references/methods-and-assumptions.md) |
+| Results, Discussion and Limitations | [Results](../skills/academic-writing-skills/references/results-and-explanation.md) and [Discussion/limitations](../skills/academic-writing-skills/references/discussion-and-limitations.md) |
+| Conclusion and Abstract | [Study identity, synthesis and compression](../skills/academic-writing-skills/references/conclusion-and-abstract.md) |
+| Figures, tables, SM and references | [Displays/SM](../skills/academic-writing-skills/references/figures-tables-and-supplements.md) and [prose/citations](../skills/academic-writing-skills/references/prose-and-citation-editing.md) |
+| Reviewer response and revision alignment | [Response workflow](../skills/academic-writing-skills/references/reviewer-response-workflow.md) |
+
 ## Review stages
 
 | Stage | Purpose |
