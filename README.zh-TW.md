@@ -3,7 +3,7 @@
 [![plugin version](https://img.shields.io/badge/plugin-v2.3.0-blue.svg)](./CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
-本專案是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
+[English](./README.md) | 繁體中文 | [简体中文](./README.zh-CN.md) · 本專案是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
 
 **把論文寫得更有說服力，且每個結論都鎖定真實證據——同時保護您原本的數據與 Word 排版不被誤改。**
 
@@ -11,123 +11,9 @@
 - **為真實投稿流程打造：** 單一指令跑完整 `.docx`／`.tex`／`.md` 體檢（`manuscript_check.py`）、正文與文末參考文獻雙向對帳（`audit_citations.py`）及失敗即擋下的 Word 追蹤修訂回寫。
 - **30 秒立即上手：** 單段修改零設定檔即可開始；全篇或修回階段啟用四輪審稿與跨檔同步。
 
-可搭配 **Claude Code**、**Codex**、**Cursor**、**Antigravity**、**OpenCode**、**Hermes Agent**、**OpenClaw (Clawdbot)**、**Meta Muse / Muse Code**、**Factory Droid** 及其他支援 **Agent Skills** 標準的 AI 工具使用（網頁版 **ChatGPT / Claude.ai** 亦可直接上傳 `SKILL.md`）。可用工具與腳本執行能力依 host 而定。
-
-[English](./README.md) | 繁體中文 | [简体中文](./README.zh-CN.md)
+支援 **Claude Code**、**Codex**、**Cursor**、**Antigravity**、**OpenCode**、**Hermes Agent**、**OpenClaw**、**Meta Muse**、**Factory Droid** 及其他 **Agent Skills** 客戶端（網頁版 **ChatGPT / Claude.ai** 亦可直接上傳 `SKILL.md`；可用工具依 host 而定）。
 
 ![學術寫作流程：以證據為基礎（Ground）、發展論證（Develop）、撰稿（Draft）、審閱（Review）、修訂（Revise），將證據連結至手稿，並回到論證與撰稿階段反覆修訂。](./docs/images/workflow-cover.png)
-
-*封面插圖由 ChatGPT 內建影像生成功能製作，為 PNG 點陣圖。*
-
-## 可以協助什麼
-
-一個 plugin 提供兩種功能，各有英文、繁體中文與簡體中文入口：
-
-- [academic-writing-skills](./skills/academic-writing-skills/SKILL.md)：規劃、撰寫、修改，並同步稿件的相關變動。
-- [paper-review](./skills/paper-review/SKILL.md)：審查稿件，列出有具體位置的問題；預設不直接修改檔案。
-
-| 功能 | English | 繁體中文 | 简体中文 |
-|---|---|---|---|
-| 規劃、撰寫與修改 | [academic-writing-skills](./skills/academic-writing-skills/SKILL.md) | [academic-writing-skills-zh-tw](./skills/academic-writing-skills-zh-tw/SKILL.md) | [academic-writing-skills-zh-cn](./skills/academic-writing-skills-zh-cn/SKILL.md) |
-| 審查，預設不修改檔案 | [paper-review](./skills/paper-review/SKILL.md) | [paper-review-zh-tw](./skills/paper-review-zh-tw/SKILL.md) | [paper-review-zh-cn](./skills/paper-review-zh-cn/SKILL.md) |
-
-同一項任務選一種語言入口即可，不必同時載入三種版本。中文版翻譯的是操作指引，
-不會自動把英文論文改成中文；交付語言、已確認術語及修改範圍仍依作者要求。
-程式工具、schema 和用於英文寫作的範例保留原文。
-現有的英文詞彙掃描不是中文文法檢查器。
-手動安裝審查入口時，還需一併安裝同語言的寫作入口，作為審查的基礎。
-
-| 範圍 | 提供什麼 | 會收到什麼 |
-|---|---|---|
-| 一個段落 | 目前文字、相關前後文／來源，以及要保留的措辭 | 範圍內的修改建議或編輯、具體位置的檢查結果與未解的證據需求 |
-| 一個章節 | 目前目的／大綱、證據與各段功能 | 功能規劃、連貫正文或範圍內的審查，不直接重寫整篇 |
-| 全文或修回文件 | 明確的現行正文與相關 companion files | 四輪審查結果、受影響的跨檔核對，以及明確標示的未核實事項 |
-
-### 涵蓋內容與指南選用
-
-寫作 skill 依請求與稿件選用相關指南；不必每次載入所有章節，也不用自行挑選技術模組。
-
-| 工作 | 對應指南 |
-|---|---|
-| 研究定位、大綱、引言與研究背景 | [生命週期](./skills/academic-writing-skills-zh-tw/references/lifecycle-and-routing.md)及[引言／背景](./skills/academic-writing-skills-zh-tw/references/introduction-and-study-context.md) |
-| 方法、資料與假設 | [方法與假設](./skills/academic-writing-skills-zh-tw/references/methods-and-assumptions.md) |
-| 結果、討論與研究限制 | [結果](./skills/academic-writing-skills-zh-tw/references/results-and-explanation.md)及[討論／限制](./skills/academic-writing-skills-zh-tw/references/discussion-and-limitations.md) |
-| 結論與摘要 | [研究身分、綜整與濃縮](./skills/academic-writing-skills-zh-tw/references/conclusion-and-abstract.md) |
-| 圖、表、SM 與參考文獻 | [圖表／SM](./skills/academic-writing-skills-zh-tw/references/figures-tables-and-supplements.md)及[文字／引用](./skills/academic-writing-skills-zh-tw/references/prose-and-citation-editing.md) |
-| Reviewer response 與修回對照 | [回覆流程](./skills/academic-writing-skills-zh-tw/references/reviewer-response-workflow.md) |
-
-## 從研究架構到最終投稿
-
-從架構發想釐清研究定位與大綱，再規劃與撰寫連貫的段落，並分清楚研究目標和用來完成目標的方法。檢查與修改針對實際文字，不只看規劃或字詞掃描；章節審查再確認各段是否形成連貫論證。依 comment 修訂時，分別確認文字已改好，以及原本的疑問是否已回答。
-
-整篇審查會從頭到尾進行四輪：**論證與結構、證據與主張範圍、學術表達、交付完整性**。由上而下核對問題到證據，也由下而上確認證據能否支持結論；發現重大問題時，回查受影響的章節。
-
-**共用詞彙紀錄貫穿全程。** 持續撰寫同一篇論文時，沿用其定義、固定用詞與允許變體。寫前讀取已確認的用詞，確認修改後再更新紀錄；新提議的名稱須與作者已確認的選擇分開。
-
-檢查深度依任務調整。單句文法修改不會啟動所有階段，也不要求建立新的管理檔案。跨檔案的修改則需回查受影響的摘要、文獻與補充資料。
-
-## 安裝與快速上手
-
-想先試跑再決定？直接開 **[3 分鐘體驗範例](./examples/quickstart/README.md)**，或依您的 AI 工具選擇安裝方式：
-
-| AI 工具 | 安裝方式 | 支援能力 |
-|---|---|---|
-| **Claude Code** | `claude plugin marketplace add WenyuChiou/ai-research-skills`<br>`claude plugin install academic-writing-skills@ai-research-skills --scope user`<br>*（更新：`claude plugin update academic-writing-skills@ai-research-skills`）* | 完整技能＋Python 腳本＋`.docx` 追蹤修訂 |
-| **Antigravity / OpenClaw (Clawdbot) / Cursor / Muse Code** | clone 到 `~/.agents/skills/academic-writing-skills`，執行：<br>`python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales`<br>*（OpenClaw 亦掃描 `~/.openclaw/skills/`）* | 完整技能＋Python 腳本＋`.docx` 追蹤修訂 |
-| **Factory Droid / Codex / OpenCode / Hermes Agent** | 將 `skills/` 下選定的資料夾（連同 `references/`、`scripts/` 與 `assets/`）複製至 `~/.factory/skills/`（或 `.factory/skills/`）、`.agents/skills/`、`.opencode/skills/` 或 `~/.hermes/skills/` | 完整技能＋腳本（依 host 是否提供 shell 而定） |
-| **ChatGPT / Claude.ai / Meta Muse App（免裝 CLI）** | 上傳或貼上 `skills/academic-writing-skills-zh-tw/SKILL.md`（或英文版）與草稿／審稿意見 | 純規則引導與檢查（不含本機 Python 腳本） |
-
-- **一鍵整篇體檢指令（`.docx` / `.tex` / `.md`）：**
-  ```bash
-  python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft
-  ```
-
-本來源樹已內含繁／簡中文入口；更新後請確認實際安裝版本（marketplace、GitHub release 與本機 cache 分別更新）。若需設定實驗室規範，可參考範本 [examples/lab-overlay-template.md](./examples/lab-overlay-template.md)。
-
-## 直接試用
-
-附上目前要處理的文字與來源；圖表、補充資料、審查意見或期刊指引只在相關時提供。用一般文字指定 skill 名稱即可。
-
-### 研究定位與大綱
-
-```text
-請使用 academic-writing-skills-zh-tw skill，釐清這篇論文的研究定位並建立 extended outline。
-確認研究缺口、問題、證據，以及每段的功能。
-暫時不要撰寫正文。
-```
-
-### 規劃與逐段撰寫
-
-```text
-請使用 academic-writing-skills-zh-tw skill，先規劃這一節，再逐段撰寫。
-每段寫之前，先說明重點、證據、推論界線，以及與前後文的關係。
-寫完後，複查意思、術語與連貫性。
-```
-
-### 修改一個段落
-
-```text
-請使用 academic-writing-skills-zh-tw skill，只修改這個段落。
-需要時參照提供的引言／大綱，保留研究目標、比較關係與適用範圍。
-保留清楚的作者原句及已確立的專業用詞。
-檢查實際修改後的意思與連貫性；缺少的證據請指出。
-```
-
-### 審查整篇論文
-
-```text
-請使用 paper-review-zh-tw skill，對正文與補充資料進行四輪審查：
-論證與結構、證據與主張範圍、學術表達、交付完整性。
-定位各項問題，說明依據及影響，先不要修改檔案。
-```
-
-### 對齊 reviewer response
-
-```text
-請使用 academic-writing-skills-zh-tw skill，將 response 與最新正文及補充資料對齊。
-保留作者已寫好且正確的句子，指出未達成的承諾與無法核實的交叉引用。
-只有相關檔案確實支持時，才能說某項修改已完成。
-```
 
 ## 修改前與修改後對照
 
@@ -156,6 +42,87 @@
 
 同步支援 **LaTeX**（`.tex`／`.bib`、`booktabs` 與 Type 42 向量 `.pdf` 圖檔）、**Word**（`.docx` 三線表與追蹤修訂）、**Markdown**、內建 `(a)`/`(b)` 簡易繪圖範本，並可將複雜分領域圖表與 4 步混合架構圖路由至 [technical-visual-explainer](https://github.com/WenyuChiou/technical-visual-explainer)（參考 [PaperDraw](https://github.com/xzx34/PaperDraw)、[figures4papers](https://github.com/ChenLiu-1996/figures4papers) 與 [SciencePlots](https://github.com/garrettj403/SciencePlots)）。
 
+## 可以協助什麼
+
+一個 plugin 提供兩種功能與三語入口（寫作 skill 會依請求自動載入對應章節指南）：
+
+| 功能 | English | 繁體中文 | 简体中文 |
+|---|---|---|---|
+| 規劃、撰寫與修改 | [academic-writing-skills](./skills/academic-writing-skills/SKILL.md) | [academic-writing-skills-zh-tw](./skills/academic-writing-skills-zh-tw/SKILL.md) | [academic-writing-skills-zh-cn](./skills/academic-writing-skills-zh-cn/SKILL.md) |
+| 審查，預設不修改檔案 | [paper-review](./skills/paper-review/SKILL.md) | [paper-review-zh-tw](./skills/paper-review-zh-tw/SKILL.md) | [paper-review-zh-cn](./skills/paper-review-zh-cn/SKILL.md) |
+
+- **研究定位與大綱 → 規劃與撰寫 → 檢查與修改：** 先從架構發想釐清論證與證據再檢查實際文字；章節審查確認各段推理連貫，整篇審查則從頭到尾進行四輪（論證與結構、證據與主張範圍、學術表達、交付完整性），同時由上而下與由下而上核對問題與結論。
+- **依任務範圍彈性縮放：** 單句文法修改不會啟動所有階段或要求新增管理檔案；跨檔案修訂則自動回查摘要、圖說、文獻與補充資料。
+- **共用詞彙紀錄貫穿全程：** 持續沿用已確認定義與固定用詞，新提議的名稱須與作者已確認的選擇分開。*（同一任務擇一語言入口即可，細節與安裝搭配見[完整使用指南](./docs/USER_GUIDE.zh-TW.md)。）*
+
+## 安裝與快速上手
+
+想先試跑再決定？直接開 **[3 分鐘體驗範例](./examples/quickstart/README.md)**，或依您的 AI 工具選擇安裝方式：
+
+| AI 工具 | 安裝方式 | 支援能力 |
+|---|---|---|
+| **Claude Code** | `claude plugin marketplace add WenyuChiou/ai-research-skills`<br>`claude plugin install academic-writing-skills@ai-research-skills --scope user`<br>*（更新：`claude plugin update academic-writing-skills@ai-research-skills`）* | 完整技能＋Python 腳本＋`.docx` 追蹤修訂 |
+| **Antigravity / OpenClaw (Clawdbot) / Cursor / Muse Code** | clone 到 `~/.agents/skills/academic-writing-skills`，執行：<br>`python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales`<br>*（OpenClaw 亦掃描 `~/.openclaw/skills/`）* | 完整技能＋Python 腳本＋`.docx` 追蹤修訂 |
+| **Factory Droid / Codex / OpenCode / Hermes Agent** | 將 `skills/` 下選定的資料夾（連同 `references/`、`scripts/` 與 `assets/`）複製至 `~/.factory/skills/`（或 `.factory/skills/`）、`.agents/skills/`、`.opencode/skills/` 或 `~/.hermes/skills/` | 完整技能＋腳本（依 host 是否提供 shell 而定） |
+| **ChatGPT / Claude.ai / Meta Muse App（免裝 CLI）** | 上傳或貼上 `skills/academic-writing-skills-zh-tw/SKILL.md`（或英文版）與草稿／審稿意見 | 純規則引導與檢查（不含本機 Python 腳本） |
+
+- **一鍵整篇體檢指令（`.docx` / `.tex` / `.md`）：**
+  ```bash
+  python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft
+  ```
+
+本來源樹已內含繁／簡中文入口；若需設定實驗室規範，可參考範本 [examples/lab-overlay-template.md](./examples/lab-overlay-template.md)。
+
+## 直接試用
+
+附上目前要處理的文字與來源，用一般文字指定 skill 名稱即可。
+
+### 研究定位與大綱
+
+```text
+請使用 academic-writing-skills-zh-tw skill，釐清這篇論文的研究定位並建立 extended outline。
+確認研究缺口、問題、證據，以及每段的功能。
+暫時不要撰寫正文。
+```
+
+### 修改一個段落
+
+```text
+請使用 academic-writing-skills-zh-tw skill，只修改這個段落。
+需要時參照提供的引言／大綱，保留研究目標、比較關係與適用範圍。
+保留清楚的作者原句及已確立的專業用詞。
+檢查實際修改後的意思與連貫性；缺少的證據請指出。
+```
+
+### 審查整篇論文
+
+```text
+請使用 paper-review-zh-tw skill，對正文與補充資料進行四輪審查：
+論證與結構、證據與主張範圍、學術表達、交付完整性。
+定位各項問題，說明依據及影響，先不要修改檔案。
+```
+
+<details>
+<summary>更多範例：逐段撰寫與對齊 reviewer response</summary>
+
+### 規劃與逐段撰寫
+
+```text
+請使用 academic-writing-skills-zh-tw skill，先規劃這一節，再逐段撰寫。
+每段寫之前，先說明重點、證據、推論界線，以及與前後文的關係。
+寫完後，複查意思、術語與連貫性。
+```
+
+### 對齊 reviewer response
+
+```text
+請使用 academic-writing-skills-zh-tw skill，將 response 與最新正文及補充資料對齊。
+保留作者已寫好且正確的句子，指出未達成的承諾與無法核實的交叉引用。
+只有相關檔案確實支持時，才能說某項修改已完成。
+```
+
+</details>
+
 ## 常見問題（FAQ）
 
 - **套用這個 skill 能降低 Turnitin 或 AI 偵測率嗎？** **不能，也不以此為目標。** 本工具專門消除空洞 AI 八股詞並把關論證、引用與數值正確性；然而由 LLM 改寫後的流暢學術段落，在神經網路或網頁 AI 偵測器上仍可能出現高 AI 分數。
@@ -164,9 +131,9 @@
 
 ## 適用界線與進一步說明
 
-審查模組依研究內容選用，包含方程式、psychometrics／SEM、AI／LLM、水資源與洪水模型。這些 skills 協助來源核對及作者判斷，不取代它們；缺少的結果或來源保持未核實，不自行編造。
+審查模組依研究內容選用，包含方程式、psychometrics／SEM、AI／LLM、水資源與洪水模型。這些 skills 協助來源核對及作者判斷，不取代它們。
 
-- [完整使用指南](./docs/USER_GUIDE.zh-TW.md)：輸入資料、更多 prompts、審查階段與專案紀錄。
+- [完整使用指南](./docs/USER_GUIDE.zh-TW.md)：輸入資料、Prompt 標頭、審查階段與模組指南。
 - [圖表實例](./skills/academic-writing-skills-zh-tw/references/figures-tables-and-supplements.md)：圖、caption、表格與補充資料。
 - [期刊與引用準則](./skills/academic-writing-skills-zh-tw/references/overlay-contract.md)。
 - [版本紀錄](./CHANGELOG.md)。

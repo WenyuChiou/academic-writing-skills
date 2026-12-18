@@ -5,13 +5,15 @@ users can start with the task prompts on the repository front page. Every
 example below is platform-neutral: it names the skill in ordinary text instead
 of relying on a client-specific invocation prefix.
 
-[繁體中文](./USER_GUIDE.zh-TW.md)
+[繁體中文](./USER_GUIDE.zh-TW.md) | [简体中文](./USER_GUIDE.zh-CN.md)
 
 ## Choose a skill
 
 Use the `academic-writing-skills` skill to plan, draft, revise, synchronize,
 or prepare submission materials. Use the `paper-review` skill when you want a
 review-only assessment. A review request does not authorize file editing.
+
+Choose one language entry per capability rather than loading all three at once. For manual folder installs, pair a review entry with the same-language writing entry. Chinese entries localize the guidance rather than translating your manuscript automatically, and English word-pattern audits check English prose rather than Chinese grammar.
 
 ## What to provide
 
