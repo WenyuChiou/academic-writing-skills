@@ -101,6 +101,19 @@ figures、tables、highlights、cover letter、declarations 与 metadata。列�
 release blockers；只有实际文件全部支持时，才能标示 SUBMISSION_READY。
 ```
 
+## 章节指南
+
+`academic-writing-skills-zh-cn` 会依请求与稿件自动选用对应的章节模块，不需手动一次载入全部指南：
+
+| 工作 | 对应指南 |
+|---|---|
+| 研究定位、大纲、引言与研究背景 | [生命周期](../skills/academic-writing-skills-zh-cn/references/lifecycle-and-routing.md)及[引言／背景](../skills/academic-writing-skills-zh-cn/references/introduction-and-study-context.md) |
+| 方法、资料与假设 | [方法与假设](../skills/academic-writing-skills-zh-cn/references/methods-and-assumptions.md) |
+| 结果、讨论与研究限制 | [结果](../skills/academic-writing-skills-zh-cn/references/results-and-explanation.md)及[讨论／限制](../skills/academic-writing-skills-zh-cn/references/discussion-and-limitations.md) |
+| 结论与摘要 | [研究身分、综整与浓缩](../skills/academic-writing-skills-zh-cn/references/conclusion-and-abstract.md) |
+| 图、表、SM 与参考文献 | [图表／SM](../skills/academic-writing-skills-zh-cn/references/figures-tables-and-supplements.md)及[文字／引用](../skills/academic-writing-skills-zh-cn/references/prose-and-citation-editing.md) |
+| Reviewer response 与修回对照 | [回复流程](../skills/academic-writing-skills-zh-cn/references/reviewer-response-workflow.md) |
+
 ## Review stages
 
 | Stage | 用途 |

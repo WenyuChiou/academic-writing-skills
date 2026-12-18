@@ -62,7 +62,7 @@
 | AI 工具 | 安装方式 | 支持能力 |
 |---|---|---|
 | **Claude Code** | `claude plugin marketplace add WenyuChiou/ai-research-skills`<br>`claude plugin install academic-writing-skills@ai-research-skills --scope user`<br>*（更新：`claude plugin update academic-writing-skills@ai-research-skills`）* | 完整技能＋Python 脚本＋`.docx` 修订追踪 |
-| **Antigravity / OpenClaw (Clawdbot) / Cursor / Muse Code** | clone 到 `~/.agents/skills/academic-writing-skills`，运行：<br>`python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales`<br>*（OpenClaw 亦扫描 `~/.openclaw/skills/`）* | 完整技能＋Python 脚本＋`.docx` 修订追踪 |
+| **Antigravity / OpenClaw (Clawdbot) / Cursor / Meta Muse Code** | clone 到 `~/.agents/skills/academic-writing-skills`，运行：<br>`python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales`<br>*（OpenClaw 亦扫描 `~/.openclaw/skills/`）* | 完整技能＋Python 脚本＋`.docx` 修订追踪 |
 | **Factory Droid / Codex / OpenCode / Hermes Agent** | 将 `skills/` 下选定的文件夹（连同 `references/`、`scripts/` 与 `assets/`）复制到 `~/.factory/skills/`（或 `.factory/skills/`）、`.agents/skills/`、`.opencode/skills/` 或 `~/.hermes/skills/` | 完整技能＋脚本（依 host 是否提供 shell 而定） |
 | **ChatGPT / Claude.ai / Meta Muse App（免装 CLI）** | 上传或粘贴 `skills/academic-writing-skills-zh-cn/SKILL.md`（或英文版）与草稿／审稿意见 | 纯规则引导与检查（不含本地 Python 脚本） |
 
