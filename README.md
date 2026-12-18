@@ -1,6 +1,6 @@
 # Academic Writing Skills
 
-[![plugin version](https://img.shields.io/badge/plugin-v2.2.0-blue.svg)](./CHANGELOG.md)
+[![plugin version](https://img.shields.io/badge/plugin-v2.3.0-blue.svg)](./CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 Part of [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills).
@@ -151,12 +151,12 @@ Below is a **synthetic cross-disciplinary example** (a watershed flood-adaptatio
 
 | Before | After |
 |---|---|
-| **1. Multi-panel:** baked main title, in-figure Note, generic `Panel A`/`B`, inside legend & value clutter<br>![Multi-panel Before](./docs/images/examples/ex1_multipanel_before_en.png) | **1. Multi-panel `A` / `B` + group label:** Open L-axes, translucent CI bands, large typography, no baked title/Note, external legend<br>![Multi-panel After](./docs/images/examples/ex1_multipanel_after_en.png) |
+| **1. Multi-panel:** baked main title, in-figure Note, generic `Panel A`/`B`, inside legend & value clutter<br>![Multi-panel Before](./docs/images/examples/ex1_multipanel_before_en.png) | **1. Multi-panel `(a)` / `(b)` + group label:** Open L-axes, translucent CI bands, large typography, no baked title/Note, external legend<br>![Multi-panel After](./docs/images/examples/ex1_multipanel_after_en.png) |
 | **2. Threshold bar:** colliding `0.08`/`0.10` ticks & floating text<br>![Threshold Before](./docs/images/examples/ex2_threshold_before_en.png) | **2. Threshold bar:** dedicated `0.08` cutoff tick & axis note<br>![Threshold After](./docs/images/examples/ex2_threshold_after_en.png) |
 | **3. >10 tiered scenarios:** cramped 15-bar chart & `$-40K` typo<br>![Distribution Before](./docs/images/examples/ex3_distribution_before_en.png) | **3. >10 pre-grouped scenarios:** boxplot + jitter & `-$40K` (dot plot if ungrouped)<br>![Distribution After](./docs/images/examples/ex3_distribution_after_en.png) |
-| **4. Data table:** full gridlines, `$-40K`, missing `N` & CI<br>![Table Before](./docs/images/examples/ex4_table_before_en.png) | **4. Three-line table:** explicit `N`, `95% CI`, concise data-info note (prose in main text)<br>![Table After](./docs/images/examples/ex4_table_after_en.png) |
+| **4. Data table:** full gridlines, `$-40K`, missing `N` & CI<br>![Table Before](./docs/images/examples/ex4_table_before_en.png) | **4. Table 1. (`booktabs`/APA):** grouped spanner header, bold best metric, `^a` key, concise metadata note<br>![Table After](./docs/images/examples/ex4_table_after_en.png) |
 
-Supports **LaTeX** (`.tex` / `.bib`, `booktabs`, vector `.pdf` figures), **Word** (`.docx` OOXML three-line tables & tracked changes), **Markdown**, and the built-in Open L-axes Matplotlib stylesheet & template.
+Supports **LaTeX** (`.tex` / `.bib`, `booktabs`, vector Type-42 `.pdf` figures), **Word** (`.docx` OOXML three-line tables & tracked changes), **Markdown**, quick `(a)`/`(b)` built-in Matplotlib styling, and routing of complex multi-domain plots, tables, and 4-step hybrid diagrams to [technical-visual-explainer](https://github.com/WenyuChiou/technical-visual-explainer) (synthesizing ideas from [PaperDraw](https://github.com/xzx34/PaperDraw), [figures4papers](https://github.com/ChenLiu-1996/figures4papers), and [SciencePlots](https://github.com/garrettj403/SciencePlots)).
 
 ## FAQ
 

@@ -173,17 +173,28 @@ SM 应与「方法」及「结果」同步撰写发展。将核心方法逻辑�
 
 当用户要求科学数据图、数据表或论文插图而未指定冲突的期刊规范时，在英文、繁体中文与简体中文产出中默认遵循以下标准：
 
-### 将流程图与系统架构图自数据绘图代码中排除
+### 将流程图从数据代码中排除并路由高阶跨领域视觉（`technical-visual-explainer` ＋ `diagram-design`）
 
-切勿在 Matplotlib 数据绘图脚本内拼凑概念框架、系统架构或工作流程方块图。系统架构与流程图应交由专责绘图工作流（如 `diagram-design`，采用 HTML 与内嵌 SVG、对齐格线、正交无遮挡连线、组件数量精简与自动化几何核查）。在 `academic-writing-skills-zh-cn` 内仅核对**图文一致性**：确认正文、图注与示意图之间的构念名称、箭头方向、条件标记与样本／步骤数完全吻合。
+切勿在 Matplotlib 数据绘图脚本内拼凑概念框架、系统架构或工作流程方块图：
+
+- **快速简易数据图（`academic-writing-skills-zh-cn`）：** 使用内置 `assets/publication_clean.mplstyle` 与 `assets/publication_figure_template.py` 产出默认采用 `(a)` / `(b)` 子图标签的 1–2 子图定量图表，并以 `scripts/audit_figure_style.py` 检查（`FIG001`–`FIG010`，含 `/Type3` PDF 位图字体检测）。
+- **复杂分领域图表、学术排版表格、4 步混合概念／架构图与简报演示图组：** 一律路由至 [technical-visual-explainer](https://github.com/WenyuChiou/technical-visual-explainer)（需要可编辑 HTML/SVG 系统模板时搭配 `diagram-design`）。实验数据与 split 真伪稽核则交给 `research-analysis-verifier`。
+- **稿件图文稽核锁：** 在 `academic-writing-skills-zh-cn` 内负责核对**图文一致性**——确认正文、图注与图表之间的构念名称、箭头方向、条件标记与样本／步骤数完全吻合。
 
 ### 默认量化数据图标准
 
-除非有效的[期刊规范档](overlay-contract.md)另有明确要求，否则默认套用内置纯净 MIT 样式表 `assets/publication_clean.mplstyle` 与辅助模块 `assets/publication_figure_template.py`（参考 [figures4papers](https://github.com/ChenLiu-1996/figures4papers) 与 [SciencePlots](https://github.com/garrettj403/SciencePlots) 展示的极简开放坐标轴与版面构图理念）；请将这两个文件复制到绘图脚本同级目录，或将 `skills/academic-writing-skills/assets` 加入 `sys.path`：
+除非有效的[期刊规范档](overlay-contract.md)另有明确要求，否则默认套用内置纯净 MIT 样式表 `assets/publication_clean.mplstyle`（含 `pdf.fonttype: 42`、`ps.fonttype: 42`、`svg.fonttype: path`）与辅助模块 `assets/publication_figure_template.py`（参考 [PaperDraw](https://github.com/xzx34/PaperDraw)、[figures4papers](https://github.com/ChenLiu-1996/figures4papers) 与 [SciencePlots](https://github.com/garrettj403/SciencePlots) 展示的版面规范与极简开放坐标轴理念）；请将这两个文件复制到绘图脚本同级目录，或将 `skills/academic-writing-skills/assets` 加入 `sys.path`：
+
+| 领域配置 | 代表期刊／会议 | 默认子图标签 | 坐标框线与表格惯例 |
+|---|---|---|---|
+| `earth-hydro-engineering` | AGU *WRR*、Elsevier *JoH*、IEEE | **`(a)`**, **`(b)`**, **`(c)`** ＋分组标签 | Open L-axes（`Variable (SI unit)`）、95% CI 带、`booktabs` + `siunitx` |
+| `cs-ai-ml` | NeurIPS、ICML、ICLR、ACL、CVPR | **`(a)`**, **`(b)`**（会议）；`a`, `b`（*Nature MI*） | 印刷栏宽对齐、Pareto（`↑`/`↓`）、Banded 主表格 |
+| `nature` / `science-cell` | *Nature*、*Science*、*Cell*、*PNAS* | *Nature*（`nature`）：**`a`**, **`b`**；*Science/Cell*（`science-cell`）：**`A`**, **`B`** | 严格 Open L-axes（`89 mm` / `183 mm`）、极简三线表 |
+| `social-psychometrics-apa` | 问卷调查、SEM、行为科学、APA 7 | **`(a)`**, **`(b)`** ＋群组标签 | Split-violin、1:1 标准化 `β` 散点、APA 7（`Note.` General -> `^a` -> `*p`） |
 
 1. **图内零标题、零副标题与图内 `Note:`：** 绘图档内不放主标题（如 `Model ...`）与说明性 `Note:` 文字，将标题、数据说明与结论重点留给正文图注与主文，让绘图区保留给数据呈现。
-2. **直接标示 `A`、`B`、`C` 并附上组别／子图标签：** 于各子图外框左上角之外统一放置粗体 `A`、`B`、`C`（仅当期刊规范明订时改用 `(a)`、`(b)`、`(c)`），避免使用泛用的 `Panel A`／`Panel B` 字样；当子图比较不同区域、组别或指标时，紧邻字母附上精简组别标签（例如：**A** 北区／**B** 南区，或 **A** 各波轨迹／**B** 波间变化）。
-3. **极简开放式 L 型坐标轴、大字号与零微小文字（`< 11 pt`）：** 移除多余顶侧与右侧框线及背景网格（`top=False`、`right=False`、`grid=False`）并搭配向外刻度，双栏宽度时维持坐标轴标签 `14–16 pt`、刻度与图例 `13–15 pt` 及宽松子图间距（`wspace >= 0.35`），并以 `FIG008` 检查杜绝小于 `< 11 pt` 的难读标签。
+2. **默认小写括号 `(a)`、`(b)`、`(c)` 并附上精简组别／子图标签：** 于各子图外框左上角之外统一放置粗体 `(a)`、`(b)`、`(c)`，避免使用泛用的 `Panel A`／`Panel B` 字样；仅当期刊规定时切换为无括号的 `a`／`b`（*Nature*）或 `A`／`B`（*Science/Cell/PNAS*），并紧邻标签附上精简组别或结果名称（例如 `(a) North District`／`(b) South District` 或 `(a) Adoption Trajectory`／`(b) Wave 6 Outcome`）。
+3. **极简开放式 L 型坐标轴、大字号、Type 42 PDF 字体与零微小文字（`< 11 pt`）：** 移除多余顶侧与右侧框线及背景网格（`top=False`、`right=False`、`grid=False`）并搭配向外刻度，双栏宽度时维持坐标轴标签 `14–16 pt`、刻度与图例 `13–15 pt` 及宽松子图间距（`wspace >= 0.35`），并以 `FIG008` 检查大于 `>= 11 pt` 与 `FIG010` 检查（`pdf.fonttype = 42` 以确保 PDF 内嵌 TrueType 而非 `/Type3` 位图字体）。
 4. **图例一律置于坐标轴外：** 多子图共用单一图例置于图上方或下方（`frameon=False`），绝不放入绘图框内遮挡柱状、曲线或误差棒。
 5. **图内不放 `.bar_label()` 柱顶／点旁数值文字与悬浮阈值注字：** 通过 `FIG009` 拦截柱顶数字杂讯，精确数值改由三线表或图注呈现。评估阈值改以虚线搭配**坐标轴专属阈值刻度**（并删除紧邻会撞在一起的刻度，例如保留 `0.08` 时移除 `0.10`），同时于坐标轴标签括号标明，例如 `RMSEA (threshold <= 0.08)`（对应简中为 RMSEA（阈值 ≤ 0.08））。
 6. **依数据兼容性决定多类别版面：** 当 `>10` 个情景、重复运行或细项具备兼容底层观测值与明确分组依据时，改用水平箱线图叠加抖动散点呈现分布，并将细项数字列于附表；若各类别仅有单一独立估计值且无合理合并结构，则改用点图（dot plot）、小多图（small multiples）或表格保留各类别身份，切勿强行合并异质构念。
@@ -212,8 +223,8 @@ fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.4, 4.7))
 fig.subplots_adjust(wspace=0.35, top=0.80, bottom=0.16)
 style_open_axes(ax1)
 style_open_axes(ax2)
-add_panel_label(ax1, "A", "Adoption Trajectory")
-add_panel_label(ax2, "B", "Wave 6 Outcome")
+add_panel_label(ax1, "a", "Adoption Trajectory")
+add_panel_label(ax2, "b", "Wave 6 Outcome")
 plot_trajectory_with_band(ax1, waves, current_mean, ci_low=ci_lo, ci_high=ci_hi, color=PALETTE["blue"], label="Current")
 ax2.axhline(0.08, color=PALETTE["charcoal"], linestyle="--", linewidth=1.5)
 ax2.set_yticks([0.00, 0.04, 0.08, 0.12])  # omit 0.10 so 0.08 never collides

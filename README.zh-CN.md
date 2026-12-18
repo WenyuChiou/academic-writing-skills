@@ -1,6 +1,6 @@
 # Academic Writing Skills
 
-[![plugin version](https://img.shields.io/badge/plugin-v2.2.0-blue.svg)](./CHANGELOG.md)
+[![plugin version](https://img.shields.io/badge/plugin-v2.3.0-blue.svg)](./CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 本项目是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
@@ -149,12 +149,12 @@
 
 | 修改前（Before） | 修改后（After） |
 |---|---|
-| **1. 多子图：** 图内主标题与 Note、泛用 `Panel A`/`B`、内置图例与数值杂讯<br>![多子图修改前](./docs/images/examples/ex1_multipanel_before_zh-CN.png) | **1. 多子图 `A` / `B`＋组别标签：** 开放式 L 型坐标轴、半透明误差带、大字号无小字、去标题与 Note、图外图例<br>![多子图修改后](./docs/images/examples/ex1_multipanel_after_zh-CN.png) |
+| **1. 多子图：** 图内主标题与 Note、泛用 `Panel A`/`B`、内置图例与数值杂讯<br>![多子图修改前](./docs/images/examples/ex1_multipanel_before_zh-CN.png) | **1. 多子图 `(a)` / `(b)`＋组别标签：** 开放式 L 型坐标轴、半透明误差带、大字号无小字、去标题与 Note、图外图例<br>![多子图修改后](./docs/images/examples/ex1_multipanel_after_zh-CN.png) |
 | **2. 误差阈值图：** 柱顶撞误差线与 `0.08`/`0.10` 刻度重叠<br>![误差阈值图修改前](./docs/images/examples/ex2_threshold_before_zh-CN.png) | **2. 误差阈值图：** `0.08` 专属阈值刻度与坐标轴注释<br>![误差阈值图修改后](./docs/images/examples/ex2_threshold_after_zh-CN.png) |
 | **3. >10 个分组情景：** 拥挤 15 条柱状图与 `$-40K` 笔误<br>![分布汇总修改前](./docs/images/examples/ex3_distribution_before_zh-CN.png) | **3. >10 个已分组情景：** 箱线＋抖动散点与 `-$40K`（未分组时改点图）<br>![分布汇总修改后](./docs/images/examples/ex3_distribution_after_zh-CN.png) |
-| **4. 数据表：** 全框竖线、`$-40K`、缺 `N` 与区间范围<br>![三线表修改前](./docs/images/examples/ex4_table_before_zh-CN.png) | **4. 学术三线表：** 明确 `N`、`95% CI` 与精简数据信息表注（解读留正文）<br>![三线表修改后](./docs/images/examples/ex4_table_after_zh-CN.png) |
+| **4. 数据表：** 全框竖线、`$-40K`、缺 `N` 与区间范围<br>![三线表修改前](./docs/images/examples/ex4_table_before_zh-CN.png) | **4. 表 1.（三线表／APA）：** 跨栏表头、最佳指标加粗、`^a` 脚注与精简数据表注<br>![三线表修改后](./docs/images/examples/ex4_table_after_zh-CN.png) |
 
-同步支持 **LaTeX**（`.tex`／`.bib`、`booktabs` 与矢量 `.pdf` 图档）、**Word**（`.docx` OOXML 三线表与修订追踪）、**Markdown** 及内置开放式 L 型坐标轴 Matplotlib 样式与绘图模板。
+同步支持 **LaTeX**（`.tex`／`.bib`、`booktabs` 与 Type 42 矢量 `.pdf` 图档）、**Word**（`.docx` 三线表与修订追踪）、**Markdown**、内置 `(a)`/`(b)` 简易绘图模板，并可将复杂分领域图表与 4 步混合架构图路由至 [technical-visual-explainer](https://github.com/WenyuChiou/technical-visual-explainer)（参考 [PaperDraw](https://github.com/xzx34/PaperDraw)、[figures4papers](https://github.com/ChenLiu-1996/figures4papers) 与 [SciencePlots](https://github.com/garrettj403/SciencePlots)）。
 
 ## 常见问题（FAQ）
 

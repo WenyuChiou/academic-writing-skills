@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static linter for Matplotlib figure scripts and exported PNG dimensions."""
+"""Static linter for Matplotlib figure scripts, exported PNG dimensions, and PDF vector fonts."""
 
 from __future__ import annotations
 
@@ -17,9 +17,18 @@ NONLINEAR_SCALES = {"log", "symlog", "logit", "function", "functionlog"}
 
 
 CUR_MINUS_RE = re.compile(r"\$-(?=[0-9])")
-VALID_NEGATIVE_MATHTEXT_RE = re.compile(
-    r"(?<!\\)\$-[0-9]+(?:\.[0-9]+)?(?:\s*[-+*/^_=<>\\][A-Za-z0-9{}\\]*)*\$"
+_CLOSED_NEG_DOLLAR_RE = re.compile(r"(?<!\\)\$-([^$\n]{1,200}?)(?<!\\)\$")
+_VALID_NEG_MATH_INNER_RE = re.compile(
+    r"[0-9]+(?:\.[0-9]+)?(?:\\[A-Za-z]+|[A-Za-z](?![A-Za-z])|[-+*/^_=<>(),.{}\[\]0-9% ])*"
 )
+
+
+def _strip_valid_negative_mathtext(text: str) -> str:
+    """Strip complete negative mathtext expressions in linear O(N) time before currency check."""
+    return _CLOSED_NEG_DOLLAR_RE.sub(
+        lambda m: "" if _VALID_NEG_MATH_INNER_RE.fullmatch(m.group(1)) else m.group(0),
+        text,
+    )
 
 
 _SKIP_EXPR_CHILDREN = (
@@ -879,7 +888,7 @@ def _lint_infigure_notes_and_panel_labels(tree: ast.AST, lines: list[str], artif
                         "code": "FIG007",
                         "artifact": artifact,
                         "line": node.lineno,
-                        "message": f"generic 'Panel A/B' header via .{call_name}() ({val[:48]!r}); use bold 'A'/'B' tag paired with group/facet label",
+                        "message": f"generic 'Panel A/B' header via .{call_name}() ({val[:48]!r}); use '(a)'/'(b)' (or venue 'a'/'A') paired with concise facet label",
                     })
     return findings
 
@@ -943,7 +952,7 @@ def lint_python_script(path: Path) -> list[dict[str, Any]]:
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            stripped_math = VALID_NEGATIVE_MATHTEXT_RE.sub("", node.value)
+            stripped_math = _strip_valid_negative_mathtext(node.value)
             if CUR_MINUS_RE.search(stripped_math):
                 findings.append({
                     "code": "FIG003", "artifact": str(path), "line": node.lineno,
@@ -978,9 +987,111 @@ def lint_png_file(path: Path, min_width: int = 900) -> list[dict[str, Any]]:
     return []
 
 
+def lint_pdf_file(path: Path, min_pt: float = 11.0) -> list[dict[str, Any]]:
+    """Inspect exported PDF figures for Type 3 fonts/corruption (FIG010) and optional PyMuPDF < 11 pt micro-text checks (FIG008)."""
+    raw = path.read_bytes()
+    findings: list[dict[str, Any]] = []
+    if not raw.startswith(b"%PDF-"):
+        return [{"code": "FIG010", "artifact": str(path), "line": 0, "message": "not a valid PDF file"}]
+    has_raw_type3 = b"/Type3" in raw
+    has_eof_and_page = b"%%EOF" in raw and (b"/Page" in raw or b"/Pages" in raw)
+    try:
+        import pymupdf  # optional print-geometry check
+    except ImportError:
+        if has_raw_type3:
+            findings.append({
+                "code": "FIG010",
+                "artifact": str(path),
+                "line": 0,
+                "message": "PDF contains /Type3 fonts; export with pdf.fonttype=42 (TrueType)",
+            })
+        elif not has_eof_and_page:
+            findings.append({
+                "code": "FIG010",
+                "artifact": str(path),
+                "line": 0,
+                "message": "corrupt or truncated PDF (missing %%EOF or /Page dictionary)",
+            })
+        return findings
+    try:
+        doc = pymupdf.open(str(path))
+    except Exception as exc:
+        extra = " and /Type3 marker" if has_raw_type3 else ""
+        findings.append({
+            "code": "FIG010",
+            "artifact": str(path),
+            "line": 0,
+            "message": f"corrupt or unreadable PDF{extra}: {exc}",
+        })
+        return findings
+    try:
+        if len(doc) == 0:
+            findings.append({
+                "code": "FIG010",
+                "artifact": str(path),
+                "line": 0,
+                "message": "PDF contains zero pages",
+            })
+            return findings
+        saw_type3 = False
+        seen_type3_fonts: set[tuple[int, str]] = set()
+        for page in doc:
+            for font_info in page.get_fonts():
+                if len(font_info) > 3 and str(font_info[2]).lower() == "type3":
+                    saw_type3 = True
+                    font_key = (int(page.number), str(font_info[3]))
+                    if font_key not in seen_type3_fonts:
+                        seen_type3_fonts.add(font_key)
+                        findings.append({
+                            "code": "FIG010",
+                            "artifact": str(path),
+                            "line": 0,
+                            "message": f"embedded Type3 font {font_info[3]!r}; set pdf.fonttype=42",
+                        })
+            page_spans: list[tuple[str, float, tuple[float, float, float, float]]] = []
+            for blk in page.get_text("dict").get("blocks", []):
+                for ln in blk.get("lines", []):
+                    for span in ln.get("spans", []):
+                        txt = span.get("text", "").strip()
+                        if txt:
+                            sz = float(span.get("size", 10.0))
+                            raw_bbox = span.get("bbox", (0.0, 0.0, 0.0, 0.0))
+                            bbox = (float(raw_bbox[0]), float(raw_bbox[1]), float(raw_bbox[2]), float(raw_bbox[3]))
+                            page_spans.append((txt, sz, bbox))
+            base_spans = [item for item in page_spans if item[1] >= min_pt]
+            for txt, sz, (x0, y0, x1, y1) in page_spans:
+                if sz >= min_pt:
+                    continue
+                is_script = False
+                if sz >= min_pt * 0.65 and len(txt) <= 4:
+                    for _, bsz, (bx0, by0, bx1, by1) in base_spans:
+                        dx = max(0.0, x0 - bx1, bx0 - x1)
+                        dy = max(0.0, y0 - by1, by0 - y1)
+                        if (dx <= bsz * 1.5 and dy <= bsz * 0.8) or (dy <= bsz * 1.5 and dx <= bsz * 0.8):
+                            is_script = True
+                            break
+                if not is_script:
+                    findings.append({
+                        "code": "FIG008",
+                        "artifact": str(path),
+                        "line": 0,
+                        "message": f"PDF text {txt!r} size {sz:.1f} pt < {min_pt:.1f} pt floor",
+                    })
+        if has_raw_type3 and not saw_type3:
+            findings.append({
+                "code": "FIG010",
+                "artifact": str(path),
+                "line": 0,
+                "message": "PDF contains /Type3 fonts; export with pdf.fonttype=42 (TrueType)",
+            })
+    finally:
+        doc.close()
+    return findings
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("paths", nargs="+", type=Path, help=".py scripts or .png figures")
+    parser.add_argument("paths", nargs="+", type=Path, help=".py scripts, .png figures, or .pdf figures")
     parser.add_argument("--min-width", type=int, default=900)
     parser.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args()
@@ -992,6 +1103,8 @@ def main() -> int:
             findings.extend(lint_python_script(item))
         elif suffix == ".png":
             findings.extend(lint_png_file(item, args.min_width))
+        elif suffix == ".pdf":
+            findings.extend(lint_pdf_file(item))
 
     result = {"status": "FINDINGS" if findings else "PASS", "findings": findings}
     if args.as_json:

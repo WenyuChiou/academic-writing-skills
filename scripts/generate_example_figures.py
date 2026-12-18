@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic clean-room MIT generator for README Before/After example figures (ex1-ex3)."""
+"""Deterministic clean-room MIT generator for README Before/After example figures (ex1-ex4)."""
 
 from __future__ import annotations
 
@@ -34,6 +34,17 @@ LABELS = {
         "history": "History",
         "panel_a": "Adoption Trajectory",
         "panel_b": "Wave 6 Outcome",
+        "ex4_table_num": "Table 1.",
+        "ex4_table_title": "Error & Fit Summary Across Synthetic Runs",
+        "ex4_spanner": "Out-of-Sample Fit",
+        "ex4_headers": ["Model", "Condition", "Net Bias ($K)", "RMSEA [95% CI]", "Scale Scope"],
+        "ex4_rows": [
+            ["Model A", "Current", "-40", "0.068 [0.061, 0.075]", "4-item primary"],
+            ["Model A", "History", "-24", "0.064 [0.057, 0.071]", "4-item primary"],
+            ["Model B", "Current", "+18", "0.094 [0.086, 0.102]", "4-item primary"],
+            ["Model B", r"Legacy$^{a}$", "+22", "0.106 [0.097, 0.115]", "3-item subset"],
+        ],
+        "ex4_note": r"Note. N = 1,200 across 5 seeds; brackets report 95% CI. $^{a}$Excludes 1 auxiliary indicator.",
         "rate": "Adoption Rate",
         "wave": "Survey Wave",
         "districts": ["North District", "South District"],
@@ -54,6 +65,17 @@ LABELS = {
         "history": "歷史記憶模型",
         "panel_a": "採納軌跡",
         "panel_b": "第六波結果",
+        "ex4_table_num": "表 1.",
+        "ex4_table_title": "合成流域試驗之誤差與擬合指標彙整",
+        "ex4_spanner": "樣本外擬合評估",
+        "ex4_headers": ["模型", "條件", "淨偏差 ($K)", "RMSEA [95% CI]", "量表範圍"],
+        "ex4_rows": [
+            ["模型 A", "基準條件", "-40", "0.068 [0.061, 0.075]", "4 題完整版"],
+            ["模型 A", "歷史記憶", "-24", "0.064 [0.057, 0.071]", "4 題完整版"],
+            ["模型 B", "基準條件", "+18", "0.094 [0.086, 0.102]", "4 題完整版"],
+            ["模型 B", r"舊版條件$^{a}$", "+22", "0.106 [0.097, 0.115]", "3 題子集"],
+        ],
+        "ex4_note": r"註：N = 1,200（5 組隨機種子）；方括號為 95% 信賴區間。$^{a}$不含 1 項輔助指標。",
         "rate": "採納率",
         "wave": "調查波次",
         "districts": ["北區", "南區"],
@@ -74,6 +96,17 @@ LABELS = {
         "history": "历史记忆模型",
         "panel_a": "采纳轨迹",
         "panel_b": "第六波结果",
+        "ex4_table_num": "表 1.",
+        "ex4_table_title": "合成流域试验之误差与拟合指标汇总",
+        "ex4_spanner": "样本外拟合评估",
+        "ex4_headers": ["模型", "条件", "净偏差 ($K)", "RMSEA [95% CI]", "量表范围"],
+        "ex4_rows": [
+            ["模型 A", "基准条件", "-40", "0.068 [0.061, 0.075]", "4 题完整版"],
+            ["模型 A", "历史记忆", "-24", "0.064 [0.057, 0.071]", "4 题完整版"],
+            ["模型 B", "基准条件", "+18", "0.094 [0.086, 0.102]", "4 题完整版"],
+            ["模型 B", r"旧版条件$^{a}$", "+22", "0.106 [0.097, 0.115]", "3 题子集"],
+        ],
+        "ex4_note": r"注：N = 1,200（5 组随机种子）；方括号为 95% 置信区间。$^{a}$不含 1 项辅助指标。",
         "rate": "采纳率",
         "wave": "调查波次",
         "districts": ["北区", "南区"],
@@ -153,7 +186,7 @@ def render_ex1_after(locale: str, out_path: Path) -> None:
     fig.subplots_adjust(wspace=0.34, top=0.80, bottom=0.16)
 
     style_open_axes(ax1)
-    add_panel_label(ax1, "A", t["panel_a"], x=-0.13, y=1.06)
+    add_panel_label(ax1, "a", t["panel_a"], x=-0.13, y=1.06)
     plot_trajectory_with_band(
         ax1, x, obs, label=t["observed"], color=PALETTE["charcoal"], marker="o", linestyle="-", markersize=7.5, zorder=4
     )
@@ -173,7 +206,7 @@ def render_ex1_after(locale: str, out_path: Path) -> None:
     ax1.set_ylabel(t["rate"])
 
     style_open_axes(ax2)
-    add_panel_label(ax2, "B", t["panel_b"], x=-0.14, y=1.06)
+    add_panel_label(ax2, "b", t["panel_b"], x=-0.14, y=1.06)
     rng = np.random.default_rng(2026)
     group_x = np.array([0.0, 1.05])
     width = 0.23
@@ -391,6 +424,55 @@ def render_ex3_after(locale: str, out_path: Path) -> None:
     plt.close(fig)
 
 
+def render_ex4_after(locale: str, out_path: Path) -> None:
+    apply_publication_style(locale.lower())
+    t = LABELS[locale]
+    fig, ax = plt.subplots(figsize=(10.2, 4.35))
+    fig.subplots_adjust(left=0.02, right=0.98, top=0.96, bottom=0.04)
+    ax.axis("off")
+
+    ax.text(0.01, 0.94, t["ex4_table_num"], fontsize=13.5, fontweight="bold", color=PALETTE["ink"], transform=ax.transAxes)
+    ax.text(0.095, 0.94, t["ex4_table_title"], fontsize=13.5, style="italic", color=PALETTE["charcoal"], transform=ax.transAxes)
+
+    # Top 1.5 pt rule
+    ax.plot([0.01, 0.99], [0.87, 0.87], color=PALETTE["ink"], linewidth=1.8, transform=ax.transAxes, clip_on=False)
+
+    # Grouped spanner header over RMSEA & Scale Scope (paper/booktabs style)
+    ax.text(0.79, 0.80, t["ex4_spanner"], fontsize=12.5, fontweight="bold", ha="center", color=PALETTE["ink"], transform=ax.transAxes)
+    ax.plot([0.59, 0.99], [0.75, 0.75], color=PALETTE["charcoal"], linewidth=1.0, transform=ax.transAxes, clip_on=False)
+
+    cols = [
+        (t["ex4_headers"][0], 0.015, "left"),
+        (t["ex4_headers"][1], 0.21, "left"),
+        (t["ex4_headers"][2], 0.53, "right"),
+        (t["ex4_headers"][3], 0.78, "right"),
+        (t["ex4_headers"][4], 0.985, "right"),
+    ]
+    for htxt, hx_pos, halign in cols:
+        ax.text(hx_pos, 0.66, htxt, fontsize=12.5, fontweight="bold", ha=halign, color=PALETTE["ink"], transform=ax.transAxes)
+
+    # Header-bottom 0.8 pt rule
+    ax.plot([0.01, 0.99], [0.60, 0.60], color=PALETTE["ink"], linewidth=0.95, transform=ax.transAxes, clip_on=False)
+
+    for r_i, (m, c, bias, fit, sc) in enumerate(t["ex4_rows"]):
+        y_pos = 0.49 - r_i * 0.105
+        ax.text(0.015, y_pos, m, fontsize=12.5, ha="left", color=PALETTE["ink"], transform=ax.transAxes)
+        ax.text(0.21, y_pos, c, fontsize=12.5, ha="left", color=PALETTE["ink"], transform=ax.transAxes)
+        ax.text(0.53, y_pos, bias, fontsize=12.5, ha="right", color=PALETTE["ink"], transform=ax.transAxes)
+        ax.text(
+            0.78, y_pos, fit, fontsize=12.5, fontweight="bold" if r_i == 1 else "normal",
+            ha="right", color=PALETTE["ink"], transform=ax.transAxes,
+        )
+        ax.text(0.985, y_pos, sc, fontsize=12.5, ha="right", color=PALETTE["slate"], transform=ax.transAxes)
+
+    # Bottom 1.5 pt rule & concise metadata note
+    ax.plot([0.01, 0.99], [0.11, 0.11], color=PALETTE["ink"], linewidth=1.8, transform=ax.transAxes, clip_on=False)
+    ax.text(0.01, 0.02, t["ex4_note"], fontsize=11.5, color=PALETTE["slate"], transform=ax.transAxes)  # intentional-note
+
+    export_publication_figure(fig, out_path, dpi=220)
+    plt.close(fig)
+
+
 def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for locale in ("en", "zh-TW", "zh-CN"):
@@ -400,7 +482,8 @@ def main() -> int:
         render_ex2_after(locale, OUT_DIR / f"ex2_threshold_after_{locale}.png")
         render_ex3_before(locale, OUT_DIR / f"ex3_distribution_before_{locale}.png")
         render_ex3_after(locale, OUT_DIR / f"ex3_distribution_after_{locale}.png")
-    print(f"Generated 18 quantitative example figures in {OUT_DIR}")
+        render_ex4_after(locale, OUT_DIR / f"ex4_table_after_{locale}.png")
+    print(f"Generated 21 quantitative example figures in {OUT_DIR}")
     return 0
 
 

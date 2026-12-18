@@ -1,19 +1,19 @@
 {
   "schema_version": 1,
-  "source_revision": "424ca4f6c61033af44723bc37e85f8a76c172b31",
+  "source_revision": "252bbb100e2276cd547eecfd10ddcede464ce2f3",
   "locales": [
     "zh-TW",
     "zh-CN"
   ],
-  "review_state": "v2.2.0 publication Open L-axes stylesheet/template, FIG008-FIG009 figure linters, and regenerated trilingual example figures",
+  "review_state": "v2.3.0 (a)/(b) panel defaults, FIG010 PDF /Type3 lint, Table 1. examples, and technical-visual-explainer routing",
   "method": "Antigravity draft; parent located repairs; OpenCC tw2s with bounded locale glossary; not semantic approval",
   "translations": [
     {
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-tw/SKILL.md",
-      "source_sha256": "009742586ecb51ad7eeb1d455ac3924a21a055b9443117e35416c2e4f91b2f04",
-      "target_sha256": "66237e68f4b65da661fecc93dc91220551b2ec0bddf85074988fdf1aec4a285a"
+      "source_sha256": "7632e0196d00deb9d2d4195ed08125a451441be0b0aa1e4fa3766e806d9f3f22",
+      "target_sha256": "c68e477820db0a4514dc67fc455d5983ffac4dd41b62b2c5f4fa635543b70fdb"
     },
     {
       "locale": "zh-TW",
@@ -61,8 +61,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/figures-tables-and-supplements.md",
       "target": "skills/academic-writing-skills-zh-tw/references/figures-tables-and-supplements.md",
-      "source_sha256": "5b98eb1c3b4d13f649efcd80a7192367b4328573ce7011e05147933fc8870ae3",
-      "target_sha256": "23833b837b3c83273f92436b32646877672911afb264b4e34cc7a0b8585c1dc5"
+      "source_sha256": "2aa320690ccbc1cc1e687b6b1d5610e655b9bb49c647247ab9c80d0a2b269fd5",
+      "target_sha256": "6e8c15f6d97b1c89ab6bc4b8e2cd04f6f75415f6a5841097ee88f0f678613778"
     },
     {
       "locale": "zh-TW",
@@ -236,8 +236,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-cn/SKILL.md",
-      "source_sha256": "009742586ecb51ad7eeb1d455ac3924a21a055b9443117e35416c2e4f91b2f04",
-      "target_sha256": "19a765c2792188640a36b09b9c77c5f2df2431905f188fb30ab5170e6d8c9d11"
+      "source_sha256": "7632e0196d00deb9d2d4195ed08125a451441be0b0aa1e4fa3766e806d9f3f22",
+      "target_sha256": "b986ed1a26e765b8f00f3e73f0073fe540f011af2ec3ff06d52bf688924dc00a"
     },
     {
       "locale": "zh-CN",
@@ -285,8 +285,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/figures-tables-and-supplements.md",
       "target": "skills/academic-writing-skills-zh-cn/references/figures-tables-and-supplements.md",
-      "source_sha256": "5b98eb1c3b4d13f649efcd80a7192367b4328573ce7011e05147933fc8870ae3",
-      "target_sha256": "f6ab4c23b3b6be2effe5ae23a57097f547da98ac1be7566502ec88789bba9afd"
+      "source_sha256": "2aa320690ccbc1cc1e687b6b1d5610e655b9bb49c647247ab9c80d0a2b269fd5",
+      "target_sha256": "e4fef5a057f1fe15fe45fa668f17c955d448c74aa691c4ec51b5d67203e786ee"
     },
     {
       "locale": "zh-CN",
@@ -465,5 +465,5 @@
     "receipt_sha256": "997d6c1c18b4c75099e5ab4bb249eb9b3e59a72fe64704b757fd367b83712c0a",
     "limit": "Source-unit comparison plus targeted current-field confirmation, not a fresh whole64-file reread or scientific verification of original guidance."
   },
-  "source_version": "2.2.0"
+  "source_version": "2.3.0"
 }
