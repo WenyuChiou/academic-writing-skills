@@ -167,11 +167,13 @@ def run_manuscript_check(
     suffix = ms_path.suffix.lower()
     artifact_label = ms_path.name
     prose_text = ""
+    reader_text = None
 
     if suffix == ".docx":
         try:
             docx_report = inspect_docx(ms_path)
-            accepted_report = extract_docx_accepted_report(ms_path)
+            reader_breaks: dict[int, str] = {}
+            accepted_report = extract_docx_accepted_report(ms_path, reader_breaks=reader_breaks)
             table_findings = check_docx_tables(ms_path)
             caption_findings = check_caption_duplicates_and_order(extract_caption_occurrences(ms_path))
         except (OSError, zipfile.BadZipFile, ET.ParseError) as exc:
@@ -245,6 +247,9 @@ def run_manuscript_check(
         _append_findings(caption_findings, blocking, diagnostics)
         _append_findings(check_table_notes(ms_path), blocking, diagnostics)
         prose_text = "\n\n".join(accepted_report["paragraphs"])
+        reader_text = "\n\n".join(
+            reader_breaks.get(idx, para) for idx, para in enumerate(accepted_report["paragraphs"])
+        )
 
     elif suffix == ".tex":
         try:
@@ -261,6 +266,7 @@ def run_manuscript_check(
             }
         checks_run.extend(["prose", "text_formatting", "latex_tables", "caption_order"])
         prose_text = clean_latex_prose(raw_tex)
+        reader_text = clean_latex_prose(raw_tex, reader_boundaries=True)
         _append_findings(check_text_formatting(ms_path), blocking, diagnostics)
         _append_findings(check_latex_tables(ms_path), blocking, diagnostics)
         _append_findings(check_table_notes(ms_path), blocking, diagnostics)
@@ -358,7 +364,7 @@ def run_manuscript_check(
     else:
         status = "PASS"
 
-    review = reader_review(prose_text, unit=artifact_label)
+    review = reader_review(prose_text if reader_text is None else reader_text, unit=artifact_label)
     recommended_next = (
         "Resolve blocking findings, then re-run manuscript_check.py."
         if blocking

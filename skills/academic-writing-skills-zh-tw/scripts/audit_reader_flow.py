@@ -10,10 +10,10 @@ from audit_prose_patterns import split_sentences_unified
 # Positions refer to nonempty blank-line blocks in the supplied/extracted prose.
 # Preserve original numbering even across material excluded from inspection.
 _BOUNDARY = re.compile(
-    r"^(?:#|>|[-*+]\s|\d+[.)]\s|note\s*[.:]|"
-    r"(?:figure|fig\.|table)\s*S?\d+[a-z]?\s*(?:[.:]|$)|"
+    r"^(?:#|>|[-*+]\s|\d+[.)]\s|"
     r"references$|bibliography$|\\(?:section|begin|end)\b)", re.I
 )
+_CAPTION = re.compile(r"^(?:note\s*[.:]|(?:figure|fig\.|table)\s*S?\d+[a-z]?\s*(?:[.:]|$))", re.I)
 _QUESTION = re.compile(r"^(?:\*{0,2})(?:[SR]Q|Question)\s*\d+\b", re.I)
 _ANNOUNCE = re.compile(
     r"\b(?:we\s+(?:therefore\s+)?(?:ask(?:ed)?|pose[ds]?|address(?:ed)?)|"
@@ -42,24 +42,48 @@ _SHARED_OBSERVATION = re.compile(
 _KINDS = ("self", "scientific", "independent")
 
 
+_FENCE = re.compile(r"^[ \t]{0,3}(\x60{3,}|~{3,})(.*)$")
+_TABLE_RULE = re.compile(r"\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?")
+
+
 def _blocks(text: str):
-    """Yield block number and prose. Headings and opaque blocks interrupt runs."""
+    """Preserve source block numbers, even if a boundary shares one with prose."""
     fence = None
+    loose_table = False
     for i, block in enumerate(re.split(r"\n[ \t]*\n(?:[ \t]*\n)*", text.strip().replace("\r\n", "\n")), 1):
-        block = block.strip()
-        if not block:
-            continue
-        opaque = bool(fence)
-        for marker in re.findall(r"(?m)^[ \t]{0,3}(`{3,}|~{3,})", block):
-            opaque = True
-            if not fence:
-                fence = marker
-            elif marker.startswith(fence):
-                fence = None
-        if opaque or "|" in block or _BOUNDARY.match(block):
-            yield i, ""
-        else:
-            yield i, " ".join(block.split())
+        lines = block.splitlines()
+        prose = []
+        table = False
+        for idx, line in enumerate(lines):
+            row = line.strip()
+            marker = _FENCE.match(line)
+            if fence:
+                if marker and marker[1].startswith(fence) and not marker[2].strip():
+                    fence = None
+                continue
+            if marker:
+                fence = marker[1]
+            # Accept unframed Markdown tables only when a delimiter row
+            # follows their header. A pipe in ordinary notation is prose.
+            if len(lines) == 1 and _TABLE_RULE.fullmatch(row):
+                loose_table = True
+            elif not re.fullmatch(r"[^|]+\s\|\s[^|]+(?:\s\|\s[^|]+)*", row) or row.endswith((".", "!", "?")):
+                loose_table = False
+            if "|" not in row:
+                table = False
+            elif idx + 1 < len(lines) and _TABLE_RULE.fullmatch(lines[idx + 1].strip()):
+                table = True
+            framed = row.startswith("|") and row.endswith("|") and row.count("|") >= 3
+            display = table or loose_table or framed or row == "<display>" or bool(_CAPTION.match(row))
+            if marker or display or row.startswith("#"):
+                if prose:
+                    yield i, "" if _BOUNDARY.match(prose[0]) else " ".join(prose)
+                    prose.clear()
+                yield i, None if display else ""
+            else:
+                prose.append(" ".join(row.split()))
+        if prose:
+            yield i, "" if _BOUNDARY.match(prose[0]) else " ".join(prose)
 
 
 def _locations(text: str) -> list[dict[str, Any]]:
@@ -79,6 +103,10 @@ def _locations(text: str) -> list[dict[str, Any]]:
     uses: dict[str, int] = {}
     seen: set[str] = set()
     for i, p in _blocks(text):
+        # A display interrupts prose, but the same study design can
+        # continue on the other side. A new section resets both.
+        display = p is None
+        p = p or ""
         question = bool(_QUESTION.match(p))
         parts = split_sentences_unified(p) if p and not question else []
         if len(parts) == 1 and p.endswith((".", "?", "!")):
@@ -103,8 +131,9 @@ def _locations(text: str) -> list[dict[str, Any]]:
             questions = 0
         if not parts:
             step = None
-            shared = False
-            total_at = None
+            if not display:
+                shared = False
+                total_at = None
             uses.clear()
             names.clear()
             first_use.clear()

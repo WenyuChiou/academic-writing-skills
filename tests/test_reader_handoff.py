@@ -236,3 +236,106 @@ def test_inline_figure_reference_is_prose_but_caption_breaks_chain(tmp_path):
     assert "FLOW001" in codes(run(tmp_path, group))
     group[2] = "Figure 2. Procedures for paired records."
     assert "FLOW001" not in codes(run(tmp_path, group))
+
+
+@pytest.mark.parametrize("prefix", ["## Verification\n", "~~~text\nIn Step 9, stop.\n~~~\n"])
+def test_markdown_adjacent_prose_keeps_its_source_location(tmp_path, prefix):
+    result = run(tmp_path, [prefix + PROCESS[3], PROCESS[1]])
+    assert [(r["code"], r["paragraphs"]) for r in result["reader_review"]["signals"]] == [
+        ("FLOW002", [1, 2]),
+    ]
+
+
+def test_markdown_tables_and_inline_math_have_different_roles(tmp_path):
+    prose = [PREVIEW, "We estimated P(A | B) first.", "The absolute value |x| was small.",
+             "The result held across visits."]
+    assert "FLOW001" in codes(run(tmp_path, prose))
+    for table in ["| Visit | Score |\n| --- | --- |\n| A | 2 |",
+                  "Visit | Score\n--- | ---\nA | 2"]:
+        assert "FLOW002" not in codes(run(tmp_path, [PROCESS[3], table, PROCESS[1]]))
+    text = PROCESS[3] + "\n## Replication\n" + PROCESS[2]
+    hit = run(tmp_path, [text, PROCESS[1]])["reader_review"]["signals"]
+    assert len(hit) == 1 and "Step 2 precedes" in hit[0]["message"]
+
+
+@pytest.mark.parametrize("separator", [r"\subsection*{Validation}", r"\section{New \textit{sample}}",
+                                       r"\begin{tabular}{c}Score\end{tabular}"])
+def test_latex_reader_resets_without_losing_neighboring_prose(tmp_path, separator):
+    path = tmp_path / "trial.tex"
+    path.write_text(PROCESS[3] + "\n" + separator + "\n" + PROCESS[2] + "\n\n" + PROCESS[1],
+                    encoding="utf-8")
+    result = json.loads(invoke(SCRIPTS / "manuscript_check.py", path, "--json"))
+    hits = result["reader_review"]["signals"]
+    assert len(hits) == 1 and "Step 2 precedes" in hits[0]["message"]
+
+
+@pytest.mark.parametrize("kind", ["heading", "outline", "table", "deleted"])
+def test_word_boundaries_preserve_accepted_paragraphs(tmp_path, monkeypatch, kind):
+    import zipfile
+
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from audit_companion_limits import extract_docx_accepted_report
+    from manuscript_check import run_manuscript_check
+
+    def para(t, style=""):
+        return f"<w:p>{style}<w:r><w:t>{t}</w:t></w:r></w:p>"
+
+    heading = para("Replication", '<w:pPr><w:pStyle w:val="Heading2"/></w:pPr>')
+    sep = {"heading": heading, "outline": para("Replication", '<w:pPr><w:outlineLvl w:val="2"/></w:pPr>'),
+           "table": "<w:tbl><w:tr><w:tc>" + para("In Step 9, stop.") + "</w:tc></w:tr></w:tbl>",
+           "deleted": "<w:del>" + heading + "</w:del>"}[kind]
+    path = tmp_path / "trial.docx"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr("word/document.xml",
+                   '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                   '<w:body>' + para(PROCESS[3]) + sep + para(PROCESS[2]) + para(PROCESS[1]) +
+                   '</w:body></w:document>')
+    rows = extract_docx_accepted_report(path)["paragraphs"]
+    assert rows[0] == PROCESS[3] and rows[-2:] == PROCESS[2:0:-1]
+    if kind == "table":
+        assert "In Step 9, stop." in rows
+    result = run_manuscript_check(path)
+    hits = result["reader_review"]["signals"]
+    assert [h["paragraphs"] for h in hits] == ([[1, 2], [2, 3]] if kind == "deleted" else [[3, 4]])
+
+
+def test_different_numeric_identifiers_are_not_duplicate_sentences(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from audit_prose_patterns import audit_text
+
+    def repeated(a, b):
+        return any(f["code"] == "PROSE001" for f in audit_text(a + "\n\n" + b, "text", {}))
+    line = "The community panel archive released its public data for cycle C4 in 2011."
+    assert not repeated(line, line.replace("C4", "C5"))
+    assert not repeated(line, line.replace("2011", "2012"))
+    assert repeated(line, line.replace("archive", "archive,"))
+    assert repeated(PREVIEW, PREVIEW)
+
+
+def test_display_does_not_end_a_study_design(tmp_path):
+    before = "Both conditions across four visits yielded 420 measurements in total."
+    after = "We used the initial assessment in both conditions."
+    path = tmp_path / "trial.tex"
+    path.write_text("\n\n".join([before, r"\begin{figure}\caption{Protocol}\end{figure}", after]),
+                    encoding="utf-8")
+    result = json.loads(invoke(SCRIPTS / "manuscript_check.py", path, "--json"))
+    assert "FLOW007" in codes(result)
+
+
+def test_display_caption_does_not_erase_an_earlier_total(tmp_path):
+    total = "Both conditions across four visits yielded 420 measurements in total."
+    common = "We used the initial assessment in both conditions."
+    for caption in ("Figure 1. Experimental protocol.", "Table S1. Sampling."):
+        assert "FLOW007" in codes(run(tmp_path, [total, caption, "| A | B |\n| --- | --- |", common]))
+        assert "FLOW007" not in codes(run(tmp_path, [total, caption, "## Replication", common]))
+
+
+def test_prose_repeats_distinguish_signed_fractional_values(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from audit_prose_patterns import audit_text
+
+    phrase = "The reported coefficient in this adjusted model was {}."
+    for first, second in [("−.52", "+.52"), ("-.52", ".52"), (".52", "52"), ("−0.52", "+0.52")]:
+        findings = audit_text(phrase.format(first) + "\n\n" + phrase.format(second), "text", {})
+        assert not any(f["code"] == "PROSE001" for f in findings)

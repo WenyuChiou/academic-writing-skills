@@ -317,14 +317,16 @@ def _walk_visible_paragraphs(
     paragraphs: list[str],
     pending: list[str] | None = None,
     *,
+    reader_breaks: dict[int, str] | None = None,
     unverified_omml: set[str] | None = None,
 ) -> None:
     """Traverse Word XML top-down, pruning hidden containers and merging deleted paragraph marks."""
     if node.tag in HIDDEN_TAGS or _is_deleted_table_row(node):
         return
+    context = dict(unverified_omml=unverified_omml, reader_breaks=reader_breaks)
     if pending is None:
         root_pending: list[str] = []
-        _walk_visible_paragraphs(node, paragraphs, root_pending, unverified_omml=unverified_omml)
+        _walk_visible_paragraphs(node, paragraphs, root_pending, **context)
         _flush_pending_paragraph(root_pending, paragraphs)
         return
     if node.tag == f"{W_PREFIX}p":
@@ -332,26 +334,42 @@ def _walk_visible_paragraphs(
         _collect_visible_text(node, parts, unverified_omml=unverified_omml)
         pending.extend(parts)
         if not _has_deleted_paragraph_mark(node):
+            before = len(paragraphs)
             _flush_pending_paragraph(pending, paragraphs)
+            if reader_breaks is not None and len(paragraphs) > before:
+                props = f"{W_PREFIX}pPr/{W_PREFIX}"
+                style = node.find(props + "pStyle")
+                level = node.find(props + "outlineLvl")
+                attr = W_PREFIX + "val"
+                if ((style is not None and re.fullmatch(r"heading\s*[1-9]|title|caption", style.get(attr, ""), re.I))
+                        or (level is not None and level.get(attr) in set("012345678"))):
+                    is_caption = ((style is not None and style.get(attr, "").lower() == "caption")
+                                  or re.match(r"(?:fig(?:ure|\.)|table)\s+S?\d", paragraphs[before], re.I))
+                    reader_breaks[before] = "<display>" if is_caption else "#"
         return
     if node.tag in {f"{W_PREFIX}body", f"{W_PREFIX}tc", f"{W_PREFIX}txbxContent"}:
         scope_pending: list[str] = []
         for child in node:
-            _walk_visible_paragraphs(child, paragraphs, scope_pending, unverified_omml=unverified_omml)
+            _walk_visible_paragraphs(child, paragraphs, scope_pending, **context)
         _flush_pending_paragraph(scope_pending, paragraphs)
         return
+    before = len(paragraphs)
     for child in node:
-        _walk_visible_paragraphs(child, paragraphs, pending, unverified_omml=unverified_omml)
+        _walk_visible_paragraphs(child, paragraphs, pending, **context)
+    if reader_breaks is not None and node.tag == f"{W_PREFIX}tbl":
+        reader_breaks.update(dict.fromkeys(range(before, len(paragraphs)), "<display>"))
 
 
-def extract_docx_accepted_report(path: Path) -> dict[str, Any]:
+def extract_docx_accepted_report(path: Path, *, reader_breaks: dict[int, str] | None = None) -> dict[str, Any]:
     """Read accepted visible paragraphs from word/document.xml and report unverified package parts."""
     with zipfile.ZipFile(path, "r") as archive:
         names = archive.namelist()
         root = ET.fromstring(archive.read("word/document.xml"))
     paragraphs: list[str] = []
     unverified_omml: set[str] = set()
-    _walk_visible_paragraphs(root, paragraphs, unverified_omml=unverified_omml)
+    # Optional zero-based offsets refer to accepted paragraphs, after deletion
+    # handling. Never remove table text from the prose or integrity checks.
+    _walk_visible_paragraphs(root, paragraphs, unverified_omml=unverified_omml, reader_breaks=reader_breaks)
     unverified_parts = sorted(
         {name for name in names if UNVERIFIED_PART_RE.match(name)}
         | {f"word/document.xml#oMath:{tag}" for tag in unverified_omml}
