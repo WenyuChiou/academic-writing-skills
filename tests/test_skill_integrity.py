@@ -44,6 +44,7 @@ CORE_SCRIPTS = {
     "audit_handoff.py",
     "audit_manuscript_state.py",
     "audit_prose_patterns.py",
+    "audit_reader_flow.py",
     "audit_revision_triad.py",
     "audit_text_consistency.py",
     "build_context_envelope.py",
@@ -87,7 +88,9 @@ def frontmatter(path: Path) -> dict[str, str]:
 def test_plugin_manifest_marks_major_architecture_release():
     manifest = json.loads(read(ROOT / ".claude-plugin" / "plugin.json"))
     assert manifest["name"] == "academic-writing-skills"
-    assert manifest["version"] == "2.3.0"
+    assert manifest["version"] == "2.4.0"
+    locale_manifest = json.loads(read(ROOT / "locales" / "translation-manifest.json"))
+    assert locale_manifest["source_version"] == manifest["version"]
     guide_version = re.search(
         r"plugin skill version `([^`]+)`", read(ROOT / "docs" / "workspace-adapter.md")
     )

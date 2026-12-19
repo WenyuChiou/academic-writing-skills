@@ -71,6 +71,7 @@ description: "为学术论文建立研究定位与大纲、规划并修订相互
 - **批注／选取范围编修：** 依 [comment-scoped-revision.md](references/comment-scoped-revision.md) 核对选取范围与讨论串，区分阅读与编辑范围、比对授权边界、分开评估疑虑解答与字面改动，切勿将选区扩大为整段或将标题定位的广义指示缩为仅改标题。
 - **实质起草或格式化文件编修：** 起草前先读 [execution-and-acceptance.md](references/execution-and-acceptance.md)，依读者路径与图注／本文／SM 配置执行，优先保留作者主要比较，并维持与项目状态互通的阶段记录（局部精简、章节／全面审查边界扩充）。
 - **读者连贯与跨领域可读性：** 将句间连贯列为首次交付前与任何实质修订后的高优先关卡；套用 [workflow handoff test](references/prose-and-citation-editing.md#workflow-handoff-test) 与 [discussion-and-limitations.md](references/discussion-and-limitations.md) 的限制／缺陷分类（纯语法局部编辑跳过扩展关卡）。于首次出现处补足最小必要脉络，并在明确要求独立可读性审查、概念密集章节或反复理解卡关时载入 [independent-reader-review.md](references/independent-reader-review.md)（切勿将 AI 读者充当人类验证）。
+- **段落与读者审查。** 实质修订时，先将各段首句连起来读，指出每段的任务、证据如何支持重点，以及读者为何要接着看下一段。修复拆段或调序造成的断点，保留功能完整的短段。先交代尚待解答的问题，再说研究计划。关键信息应在使用前说明。自动检查的 `PASS` 与 `reader_review` 分开报告，逐位说明读者实际看过的范围。
 
 <a id="apply-universal-integrity-gates"></a>
 ## 套用通用诚信关卡

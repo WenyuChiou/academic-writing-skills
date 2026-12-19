@@ -27,6 +27,7 @@ DELEGATE_REQUIRED_SCRIPTS = (
     "apply_verified_pass.py",
     "manuscript_check.py",
     "audit_prose_patterns.py",
+    "audit_reader_flow.py",
     "audit_candidate_text.py",
     "audit_text_consistency.py",
     "audit_docx_structure.py",

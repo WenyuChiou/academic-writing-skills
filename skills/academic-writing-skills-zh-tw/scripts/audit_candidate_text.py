@@ -12,6 +12,7 @@ import re
 from typing import Any
 
 from audit_prose_patterns import audit_text as audit_prose_text, compute_prose_metrics
+from audit_reader_flow import reader_lines, reader_review
 from audit_text_consistency import applies_to_role, artifact_role, audit_fragment
 
 
@@ -240,6 +241,7 @@ def main() -> int:
     parser.add_argument("--before", default=None, metavar="PATH", help="optional UTF-8 baseline passage for before-vs-after prose diff")
     parser.add_argument("--prose-diff", action="store_true", help="include occurrence-level prose diff and cadence/opener metrics")
     parser.add_argument("--label", default="candidate")
+    parser.add_argument("--review-record", type=Path, help="optional JSON array of declared reviews for named units")
     parser.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args()
 
@@ -271,6 +273,10 @@ def main() -> int:
             "manual_checks_required": MANUAL_CHECKS,
             **check_context(state, args.label, state_bytes),
         }
+        records = json.loads(args.review_record.read_text(encoding="utf-8-sig")) if args.review_record else []
+        result["reader_review"] = reader_review(
+            text, unit=args.label, digest=result["candidate_sha256"], records=records,
+        )
         before_text: str | None = None
         if args.before is not None:
             before_raw = Path(args.before).expanduser().read_bytes()
@@ -292,6 +298,8 @@ def main() -> int:
         print(f"{result['status']}: {len(result['findings'])} finding(s) (configured scan only)")
         print(f"{len(MANUAL_CHECKS)} manual checks remain; review syntax and sentence-to-sentence flow separately.")
         print(f"candidate_sha256: {result['candidate_sha256']}")
+        if "reader_review" in result:
+            print("\n".join(reader_lines(result["reader_review"])))
         if "terminology_coverage" in result:
             coverage = result["terminology_coverage"]
             print(f"terminology: {coverage['registered_entries']} registered entries; inventory completeness not certified")

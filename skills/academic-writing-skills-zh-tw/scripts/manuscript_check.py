@@ -37,6 +37,7 @@ from audit_companion_limits import (  # noqa: E402
 from audit_docx_structure import inspect as inspect_docx  # noqa: E402
 from audit_manuscript_state import audit as audit_state_records, load_state  # noqa: E402
 from audit_prose_patterns import audit_text as audit_prose_text, clean_latex_prose  # noqa: E402
+from audit_reader_flow import reader_lines, reader_review  # noqa: E402
 from audit_revision_triad import audit_revision_triad  # noqa: E402
 from audit_text_consistency import audit as audit_state_consistency  # noqa: E402
 
@@ -357,6 +358,7 @@ def run_manuscript_check(
     else:
         status = "PASS"
 
+    review = reader_review(prose_text, unit=artifact_label)
     recommended_next = (
         "Resolve blocking findings, then re-run manuscript_check.py."
         if blocking
@@ -371,8 +373,12 @@ def run_manuscript_check(
         )
     )
 
+    recommended_next += " Read the argument in order and report actual review coverage separately."
+    if review["signals"]:
+        recommended_next = "Inspect the located reader cues in context. " + recommended_next
     return {
         "status": status,
+        "reader_review": review,
         "manuscript": str(ms_path),
         "stage": stage,
         "checks_run": checks_run,
@@ -409,6 +415,7 @@ def _format_human_summary(report: dict[str, Any]) -> str:
             loc = item.get("match") or item.get("artifact", "")
             lines.append(f"  - [{item.get('code', 'DIAG')}] {item.get('message', '')} ({loc})")
     lines.append("")
+    lines.extend(reader_lines(report["reader_review"]))
     lines.append(f"Next: {report['recommended_next']}")
     return "\n".join(lines)
 
