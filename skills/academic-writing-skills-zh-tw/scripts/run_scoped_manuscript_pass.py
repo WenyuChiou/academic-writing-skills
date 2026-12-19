@@ -32,6 +32,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from audit_candidate_text import audit_candidate  # noqa: E402
+from audit_reader_flow import reader_review  # noqa: E402
 try:
     from audit_candidate_text import compute_prose_diff  # noqa: E402
 except ImportError:
@@ -1283,6 +1284,24 @@ def evaluate_delegate_reply(
             all_blocking_codes.extend(b_blocking)
             all_diag_codes.extend(b_diag)
 
+        # Replies can arrive out of order. Preserve manuscript order, and
+        # break continuity across omitted, frozen or ambiguous passages.
+        revisions = {r["block_id"]: r["revised_prose"] for r in returned_items}
+        # blocks_by_id preserves all source blocks, including unselected
+        # headings and tables which are absent from the scope manifest.
+        positions = {bid: n for n, bid in enumerate(blocks_by_id or {})}
+        ordered = []
+        previous = None
+        for entry in manifest_blocks:
+            bid = entry["block_id"]
+            position = positions.get(bid)
+            if previous is not None and position != previous + 1:
+                ordered.append("#")
+            if entry.get("mode") == "mutable" and returned_counts[bid] == 1:
+                ordered.append(revisions[bid])
+            else:
+                ordered.append("#")
+            previous = position
         agg_num_findings = [
             *({"code": mcode} for mcode in manifest_errors),
             *all_num_findings,
@@ -1323,6 +1342,7 @@ def evaluate_delegate_reply(
             "blocking_prose_codes": all_blocking_codes,
             "diagnostic_prose_codes": all_diag_codes,
             "prose_diff": [br["prose_diff"] for br in block_results],
+            "reader_review": reader_review("\n\n".join(ordered), unit="returned blocks in document order"),
         }
 
     # Single-block path (100% backward-compatible)
@@ -1378,6 +1398,7 @@ def evaluate_delegate_reply(
         "blocking_prose_codes": blocking_prose_codes,
         "diagnostic_prose_codes": diagnostic_prose_codes,
         "prose_diff": prose_diff,
+        "reader_review": reader_review(revised_prose, unit="revised passage"),
     }
     if manifest_errors_single:
         out["manifest_errors"] = manifest_errors_single
@@ -1873,6 +1894,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         receipt = {
             "status": eval_report["status"],
+            "reader_review": eval_report.get("reader_review"),
             "backend": args.backend,
             "verification_mode": eff_vmode,
             "requested_model": requested_model,

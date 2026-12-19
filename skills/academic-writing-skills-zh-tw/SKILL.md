@@ -71,6 +71,7 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 - **批註／選取範圍編修：** 依 [comment-scoped-revision.md](references/comment-scoped-revision.md) 核對選取範圍與討論串，區分閱讀與編輯範圍、比對授權邊界、分開評估疑慮解答與字面改動，切勿將選區擴大為整段或將標題定位的廣義指示縮為僅改標題。
 - **實質起草或格式化檔編修：** 起草前先讀 [execution-and-acceptance.md](references/execution-and-acceptance.md)，依讀者路徑與圖說／本文／SM 配置執行，優先保留作者主要比較，並維持與專案狀態互通的階段紀錄（局部精簡、章節／全面審查邊界擴充）。
 - **讀者連貫與跨領域可讀性：** 將句間連貫列為首次交付前與任何實質修訂後的高優先關卡；套用 [workflow handoff test](references/prose-and-citation-editing.md#workflow-handoff-test) 與 [discussion-and-limitations.md](references/discussion-and-limitations.md) 的限制／缺陷分類（純文法局部編輯跳過擴展關卡）。於首次出現處補足最小必要脈絡，並在明確要求獨立可讀性審查、概念密集章節或反覆理解卡關時載入 [independent-reader-review.md](references/independent-reader-review.md)（切勿將 AI 讀者充當人類驗證）。
+- **段落與讀者審查。** 實質修訂時，先將各段首句連起來讀，指出每段的任務、證據如何支持重點，以及讀者為何要接著看下一段。修復拆段或調序造成的斷點，保留功能完整的短段。先交代尚待解答的問題，再說研究計畫。關鍵資料應在使用前說明。自動檢查的 `PASS` 與 `reader_review` 分開回報，逐位說明讀者實際看過的範圍。
 
 <a id="apply-universal-integrity-gates"></a>
 ## 套用通用誠信關卡

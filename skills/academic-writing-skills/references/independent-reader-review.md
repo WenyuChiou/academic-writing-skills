@@ -263,3 +263,15 @@ test additional passages rather than recall of these corrections.
   review is required by this guide.
 - **Boundary:** if a local meaning is unresolved, ask only for necessary context;
   do not invent procedures or claim that the whole manuscript was checked.
+
+## Check the whole passage in reading order
+
+1. Read the first sentence of each paragraph in order, then the last sentence with the next opening. Identify what readers learn, which evidence they need, and what follows. Keep a claim, its supporting evidence and its meaning together when a break obscures the connection. Preserve useful short paragraphs, lists and questions. Paragraph length alone never justifies a merge.
+2. For each research question, locate the unresolved issue that warrants it and the design choice that answers it. A useful preview may come early. Check for an announcement delayed until after the questions or an unexplained leap from background to implementation. In Methods, identify the actors, materials and scale a field reader needs before following each step. Trace inputs to outputs in order. Check for interrupted explanations even if the step numbers are correct.
+3. Give the smallest located repair and explain its benefit. Reread both sides after any change. If editing is outside scope, report only. Separate a self-read, a check of scientific claims and an independent reading. Name the version, units, reader, incomplete work and unresolved disagreements. Never extend a review of selected paragraphs to a whole paper.
+
+### Optional evidence for an English text scan
+
+`scripts/audit_candidate_text.py --no-state excerpt.txt --label Methods --json` returns `reader_review` separately from `PASS`. The seven English cues concern consecutive single-sentence paragraphs, reversed numbered steps, delayed question introductions, prerequisites, interrupted pairs, late identification and late explanations of shared observations. At the first total, reconstruct the count from what the reader knows at that point. Locations count blank-line blocks from one in the supplied prose. `CHECK_LOCATIONS` asks for inspection. `NO_SIGNALS` leaves the same reading task open. Neither verdict verifies the argument or a reviewer's work.
+
+Supply `--review-record` with a JSON array if reviews were performed or attempted. Each entry declares `kind` (`self`, `scientific` or `independent`), `unit` matching `--label`, `status` (`completed`, `partial`, `timed_out` or `unavailable`), `sha256` matching `candidate_sha256` of the exact file bytes, and `evidence` with reader, locations and findings or reason for interruption. Keep separate entries for separate readers. Different outcomes in one category give `partial`. Read the records as well as the summary. A changed file marks prior evidence `stale` and a different unit marks it `other_unit`. Missing coverage remains `not_recorded`. The tool validates structure and scope only.

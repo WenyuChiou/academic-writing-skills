@@ -758,7 +758,14 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
                 "message": f"registered open compound is hyphenated; review against preferred form '{compound}'",
             })
 
-    normalized_sentences = [" ".join(item) for item in sentence_tokens if len(item) >= 8]
+    # Keep identifiers, years and signed values when testing exact repeats.
+    # The general vocabulary tokenizer deliberately ignores all digits.
+    repeat_tokens = re.compile(TOKEN_RE.pattern + r"|[+−-]?(?:\d+(?:\.\d+)*|\.\d+)%?")
+    list_marker = re.compile(r"^(?:\d{1,3}[.)]|\(\d{1,3}\))\s+")
+    normalized_sentences = [
+        " ".join(repeat_tokens.findall(list_marker.sub("", sentence))).casefold().replace("’", "'")
+        for sentence, item in zip(sentence_list, sentence_tokens) if len(item) >= 8
+    ]
     for sentence, count in Counter(normalized_sentences).most_common():
         if count < 2:
             break
@@ -973,13 +980,17 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
     return findings
 
 
-def clean_latex_prose(text: str) -> str:
+def clean_latex_prose(text: str, *, reader_boundaries: bool = False) -> str:
     """Strip LaTeX comments, preamble, equations, tabular blocks, and cite/label commands while unwrapping prose text."""
     lines = [re.sub(r"(?<!\\)%.*$", "", line) for line in text.splitlines()]
     body = "\n".join(lines)
     doc_match = re.search(r"\\begin\{document\}(.*?)\\end\{document\}", body, re.DOTALL)
     if doc_match:
         body = doc_match.group(1)
+    if reader_boundaries:
+        # Exclude display contents only from reader cues, retaining a boundary.
+        body = re.sub(r"\\begin\{((?:table|figure|tabular|tabularx|longtable)\*?)\}.*?\\end\{\1\}",
+                      "\n\n<display>\n\n", body, flags=re.DOTALL)
     for env in ("equation", r"equation\*", "align", r"align\*", "gather", r"gather\*", "tabular", r"tabular\*", "tabularx", "longtable", "thebibliography"):
         body = re.sub(rf"\\begin\{{{env}\}}.*?\\end\{{{env}\}}", "\n", body, flags=re.DOTALL)
     body = re.sub(r"\\(?:documentclass|usepackage|bibliographystyle|citestyle|bibliography|addbibresource)(?:\[[^\]]*\])?\{[^}]*\}", "", body)
@@ -989,8 +1000,16 @@ def clean_latex_prose(text: str) -> str:
     unwrap_re = re.compile(
         r"\\(?:(?:sub)*section\*?|paragraph|textbf|textit|emph|textrm|text|caption)(?:\[[^\]]*\])?\{([^{}]*)\}"
     )
+
+    def unwrap(match: re.Match) -> str:
+        if reader_boundaries and match[0].startswith(r"\caption"):
+            return "\n\n<display>\n\n"
+        if reader_boundaries and re.match(r"\\(?:(?:sub)*section|paragraph)\b", match[0]):
+            return "\n\n#\n\n"
+        return match[1]
+
     for _ in range(5):
-        updated = unwrap_re.sub(r"\1", body)
+        updated = unwrap_re.sub(unwrap, body)
         if updated == body:
             break
         body = updated

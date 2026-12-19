@@ -11,6 +11,14 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-19
+
+### Added
+
+- Candidate, manuscript and scoped revision checks now locate possible breaks in English prose. They leave existing scanner status and exit codes intact. Each suggestion requires a reader's judgment.
+- The optional `--review-record` input keeps self, scientific and independent reading separate, with evidence specific to each version and unit. A completed scan alone cannot establish coverage.
+- The English and Chinese guides and regression tests cover paragraph purpose, order of explanations and legitimate short units.
+
 ## [2.3.0] - 2026-12-17
 
 ### Changed
