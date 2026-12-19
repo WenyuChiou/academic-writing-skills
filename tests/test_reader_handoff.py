@@ -339,3 +339,17 @@ def test_prose_repeats_distinguish_signed_fractional_values(monkeypatch):
     for first, second in [("−.52", "+.52"), ("-.52", ".52"), (".52", "52"), ("−0.52", "+0.52")]:
         findings = audit_text(phrase.format(first) + "\n\n" + phrase.format(second), "text", {})
         assert not any(f["code"] == "PROSE001" for f in findings)
+
+
+@pytest.mark.parametrize("marker", ["{})", "({})", "{}."])
+def test_list_markers_do_not_hide_repeated_sentences(monkeypatch, marker):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from audit_prose_patterns import audit_text
+
+    def duplicate(left, right):
+        text = f"{marker.format(1)} {left}\n{marker.format(2)} {right}"
+        return any(r["code"] == "PROSE001" for r in audit_text(text, "draft", {}))
+
+    sentence = "We recorded the same outcome in four districts during 2014."
+    assert duplicate(sentence, sentence)
+    assert not duplicate(sentence, sentence.replace("2014", "2015"))

@@ -761,8 +761,9 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
     # Keep identifiers, years and signed values when testing exact repeats.
     # The general vocabulary tokenizer deliberately ignores all digits.
     repeat_tokens = re.compile(TOKEN_RE.pattern + r"|[+−-]?(?:\d+(?:\.\d+)*|\.\d+)%?")
+    list_marker = re.compile(r"^(?:\d{1,3}[.)]|\(\d{1,3}\))\s+")
     normalized_sentences = [
-        " ".join(repeat_tokens.findall(sentence)).casefold().replace("’", "'")
+        " ".join(repeat_tokens.findall(list_marker.sub("", sentence))).casefold().replace("’", "'")
         for sentence, item in zip(sentence_list, sentence_tokens) if len(item) >= 8
     ]
     for sentence, count in Counter(normalized_sentences).most_common():
