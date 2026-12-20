@@ -224,3 +224,73 @@ def test_unsafe_paths_and_windows_junction(tmp_path: Path) -> None:
             state_obj={"project": {"id": "hydro-abm"}},
         )
         assert any(f["code"] == "ANALYSIS005" and "symlink or junction" in f["message"] for f in findings)
+
+
+def test_flat_delegate_shim_bundles_audit_analysis_report_and_runs_help(tmp_path: Path) -> None:
+    import sys
+    repo_root = Path(__file__).resolve().parents[1]
+    scripts_dir = str(repo_root / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    from install_flat_host_shims import install_shims
+
+    dest = tmp_path / "flat_skills"
+    install_shims(repo_root, dest, include_locales=False, include_delegate_alias=True, force=True)
+    shim_scripts = dest / "manuscript-delegate-pass" / "scripts"
+    assert (shim_scripts / "audit_analysis_report.py").is_file()
+    proc = subprocess.run(
+        [sys.executable, str(shim_scripts / "manuscript_check.py"), "--help"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+
+
+def test_warn_only_zero_pass_can_be_explicitly_accepted(tmp_path: Path) -> None:
+    audit_path, audit = _build_empirical_project(tmp_path)
+    warn_only = dict(
+        audit,
+        verdict="WARN",
+        ok=True,
+        counts={"fail": 0, "warn": 1, "pass": 0, "skip": 3},
+        findings=[{"gate": "RUNS", "severity": "WARN", "code": "RUNS.MISSING_SEED", "target": "exp1", "message": "no seed"}],
+    )
+    audit_path.write_text(json.dumps(warn_only), encoding="utf-8")
+    blocked, _ = evaluate_analysis_audit(
+        stage="submission",
+        explicit_project_root=tmp_path,
+        state_obj={"project": {"id": "hydro-abm"}},
+    )
+    assert any(f["code"] == "ANALYSIS003" and "RUNS.MISSING_SEED" in f["message"] for f in blocked)
+
+    accepted, meta = evaluate_analysis_audit(
+        stage="submission",
+        explicit_project_root=tmp_path,
+        state_obj={"project": {"id": "hydro-abm"}},
+        accept_warn_codes="RUNS.MISSING_SEED",
+    )
+    assert accepted == [] and meta["status"] == "passed"
+
+
+def test_stateless_strict_rejects_empty_or_placeholder_scopes_and_empty_manifest(tmp_path: Path) -> None:
+    audit_path, audit = _build_empirical_project(tmp_path)
+
+    for bad_scopes in ([], ["replace-with-project-id"]):
+        bad_rep = dict(audit, project_scopes=bad_scopes)
+        audit_path.write_text(json.dumps(bad_rep), encoding="utf-8")
+        findings, _ = evaluate_analysis_audit(
+            stage="submission",
+            explicit_project_root=tmp_path,
+            state_obj=None,
+        )
+        assert any(f["code"] == "ANALYSIS004" for f in findings), f"expected ANALYSIS004 for {bad_scopes}"
+
+    empty_rep = dict(audit, inputs_manifest=[], inputs_digest=_digest([]))
+    audit_path.write_text(json.dumps(empty_rep), encoding="utf-8")
+    findings, _ = evaluate_analysis_audit(
+        stage="submission",
+        explicit_project_root=tmp_path,
+        state_obj=None,
+    )
+    assert any(f["code"] == "ANALYSIS003" and "inputs_manifest is empty" in f["message"] for f in findings)

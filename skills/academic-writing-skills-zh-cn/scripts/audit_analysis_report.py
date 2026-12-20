@@ -260,13 +260,10 @@ def evaluate_analysis_audit(
     fail_n = counts.get("fail") if isinstance(counts.get("fail"), int) and not isinstance(counts.get("fail"), bool) else 0
     pass_n = counts.get("pass") if isinstance(counts.get("pass"), int) and not isinstance(counts.get("pass"), bool) else 0
 
-    # ANALYSIS003: FAIL / SKIP / empty / unaccepted WARN gating
+    # ANALYSIS003: FAIL / unaccepted WARN / SKIP / empty gating
     strict_mode = (stage == "submission") or require_analysis_audit
     if verdict == "FAIL" or ok_flag is False or fail_n > 0:
         findings.append(_finding("ANALYSIS003", f"Analysis audit did not pass (verdict={verdict!r}, ok={ok_flag!r}, fail={fail_n})"))
-    elif verdict == "SKIP" or pass_n == 0:
-        if strict_mode:
-            findings.append(_finding("ANALYSIS003", f"Empty or all-SKIP analysis audit cannot pass at {stage} stage (verdict={verdict!r}, pass={pass_n})"))
     elif verdict == "WARN":
         if strict_mode:
             warn_items = [
@@ -281,6 +278,9 @@ def evaluate_analysis_audit(
             if unaccepted or not warn_items:
                 detail = ", ".join(unaccepted) if unaccepted else "unlabeled WARN verdict"
                 findings.append(_finding("ANALYSIS003", f"Unaccepted WARN finding(s) in analysis audit: {detail} (pass --analysis-accept-warn <codes> to accept explicitly)"))
+    elif verdict == "SKIP" or pass_n == 0:
+        if strict_mode:
+            findings.append(_finding("ANALYSIS003", f"Empty or all-SKIP analysis audit cannot pass at {stage} stage (verdict={verdict!r}, pass={pass_n})"))
     elif verdict != "PASS":
         findings.append(_finding("ANALYSIS002", f"Unexpected analysis_audit verdict {verdict!r}"))
 
@@ -298,11 +298,11 @@ def evaluate_analysis_audit(
     state_pid = _clean_project_id(state_pid_raw)
 
     if strict_mode:
-        if not state_pid and isinstance(state_obj, dict) and "project" in state_obj:
-            findings.append(_finding("ANALYSIS004", f"Manuscript state project.id is empty or placeholder ({state_pid_raw!r})"))
-        elif state_pid and not scopes:
+        if not scopes:
             findings.append(_finding("ANALYSIS004", "analysis_audit has empty or placeholder project_scopes; set a real project.id in .research/project_manifest.yml and re-run check-analysis"))
-        elif state_pid and state_pid not in scopes:
+        if isinstance(state_obj, dict) and "project" in state_obj and not state_pid:
+            findings.append(_finding("ANALYSIS004", f"Manuscript state project.id is empty or placeholder ({state_pid_raw!r})"))
+        elif state_pid and scopes and state_pid not in scopes:
             findings.append(_finding("ANALYSIS004", f"Project ID mismatch: manuscript state has {state_pid!r}, audit covers {sorted(scopes)}"))
     elif state_pid and scopes and state_pid not in scopes:
         findings.append(_finding("ANALYSIS004", f"Project ID mismatch: manuscript state has {state_pid!r}, audit covers {sorted(scopes)}"))
@@ -334,6 +334,8 @@ def evaluate_analysis_audit(
             canonical_entries.append({"path": item["path"], "sha256": item["sha256"], "size": item["size"]})
 
         if schema_ok:
+            if strict_mode and len(manifest) == 0 and not any(f["code"] == "ANALYSIS003" for f in findings):
+                findings.append(_finding("ANALYSIS003", "Analysis audit inputs_manifest is empty (0 verified input files) at strict/submission stage"))
             computed_digest = hashlib.sha256(
                 json.dumps(canonical_entries, sort_keys=True, separators=(",", ":")).encode("utf-8")
             ).hexdigest()

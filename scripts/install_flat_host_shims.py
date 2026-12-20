@@ -26,6 +26,7 @@ DELEGATE_REQUIRED_SCRIPTS = (
     "run_scoped_manuscript_pass.py",
     "apply_verified_pass.py",
     "manuscript_check.py",
+    "audit_analysis_report.py",
     "audit_prose_patterns.py",
     "audit_reader_flow.py",
     "audit_candidate_text.py",
