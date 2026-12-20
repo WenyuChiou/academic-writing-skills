@@ -19,6 +19,7 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+from audit_analysis_report import evaluate_analysis_audit  # noqa: E402
 from audit_citations import audit_citations  # noqa: E402
 from audit_companion_limits import (  # noqa: E402
     check_abstract,
@@ -77,6 +78,10 @@ def run_manuscript_check(
     citation_style: str = "auto",
     highlights_path: Path | None = None,
     abstract_path: Path | None = None,
+    analysis_audit_path: Path | None = None,
+    require_analysis_audit: bool = False,
+    analysis_waiver: str | None = None,
+    analysis_accept_warn: list[str] | str | None = None,
 ) -> dict[str, Any]:
     """Run applicable deterministic manuscript checks and return a unified report."""
     ms_path = manuscript.expanduser().resolve()
@@ -357,6 +362,20 @@ def run_manuscript_check(
             })
         _append_findings(triad.get("findings", []), blocking, diagnostics)
 
+    aa_findings, aa_meta = evaluate_analysis_audit(
+        stage=stage,
+        explicit_audit_path=analysis_audit_path,
+        explicit_project_root=project_root,
+        state_obj=state_obj if state_path is not None else None,
+        require_analysis_audit=require_analysis_audit,
+        analysis_waiver=analysis_waiver,
+        accept_warn_codes=analysis_accept_warn,
+    )
+    metadata["analysis_audit"] = aa_meta
+    if aa_meta.get("status") in {"passed", "failed"}:
+        checks_run.append("analysis_audit")
+    blocking.extend(aa_findings)
+
     if blocking:
         status = "FINDINGS"
     elif diagnostics:
@@ -454,6 +473,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--highlights", type=Path, default=None, help="Optional Highlights file")
     parser.add_argument("--abstract", type=Path, default=None, help="Optional standalone Abstract file")
+    parser.add_argument("--analysis-audit", type=Path, default=None, help="Optional .research/analysis_audit.json snapshot report")
+    parser.add_argument("--require-analysis-audit", action="store_true", help="Fail closed if analysis_audit.json is missing (unless waived)")
+    parser.add_argument("--analysis-waiver", type=str, default=None, help="Explicit non-empirical waiver matching 'not-applicable: <reason>'")
+    parser.add_argument("--analysis-accept-warn", type=str, default=None, help="Comma-separated WARN codes explicitly accepted from analysis_audit.json")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit structured JSON report")
     args = parser.parse_args(argv)
 
@@ -469,6 +492,10 @@ def main(argv: list[str] | None = None) -> int:
         citation_style=args.citation_style,
         highlights_path=args.highlights,
         abstract_path=args.abstract,
+        analysis_audit_path=args.analysis_audit,
+        require_analysis_audit=args.require_analysis_audit,
+        analysis_waiver=args.analysis_waiver,
+        analysis_accept_warn=args.analysis_accept_warn,
     )
     if args.as_json:
         print(json.dumps(report, indent=2, ensure_ascii=False))

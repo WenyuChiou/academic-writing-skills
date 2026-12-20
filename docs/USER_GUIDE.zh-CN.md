@@ -158,6 +158,7 @@ terminology、decisions、open issues 与 release checks，不会保存每一次
 
 ```bash
 python skills/academic-writing-skills/scripts/manuscript_check.py manuscript.docx --stage draft
+python skills/academic-writing-skills/scripts/manuscript_check.py manuscript.docx --stage submission --project-root . --require-analysis-audit  # 实证投稿；非实证可用 --analysis-waiver "not-applicable: <reason>"
 python skills/academic-writing-skills/scripts/audit_manuscript_state.py manuscript_state.json
 python skills/academic-writing-skills/scripts/audit_text_consistency.py manuscript_state.json
 python skills/academic-writing-skills/scripts/audit_prose_patterns.py manuscript_state.json

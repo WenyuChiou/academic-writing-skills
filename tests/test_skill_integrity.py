@@ -36,6 +36,7 @@ CORE_REFERENCES = {
 }
 CORE_SCRIPTS = {
     "apply_verified_pass.py",
+    "audit_analysis_report.py",
     "audit_candidate_text.py",
     "audit_citations.py",
     "audit_companion_limits.py",
@@ -88,7 +89,7 @@ def frontmatter(path: Path) -> dict[str, str]:
 def test_plugin_manifest_marks_major_architecture_release():
     manifest = json.loads(read(ROOT / ".claude-plugin" / "plugin.json"))
     assert manifest["name"] == "academic-writing-skills"
-    assert manifest["version"] == "2.4.0"
+    assert manifest["version"] == "2.5.0"
     locale_manifest = json.loads(read(ROOT / "locales" / "translation-manifest.json"))
     assert locale_manifest["source_version"] == manifest["version"]
     guide_version = re.search(

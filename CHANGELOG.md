@@ -11,6 +11,16 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-20
+
+### Added
+- Pure-stdlib Stage 4 → Stage 7 empirical analysis audit gate (`scripts/audit_analysis_report.py`, mirrored byte-identically across EN, `zh-TW`, and `zh-CN`) wired into `scripts/manuscript_check.py` via `--analysis-audit`, `--require-analysis-audit`, `--analysis-waiver "not-applicable: <reason>"`, and `--analysis-accept-warn <codes>`.
+- Fail-closed checks `ANALYSIS001`–`ANALYSIS006`: empirical-indicator gating, `research-hub >= 1.15.0` snapshot field validation (`schema_version` `"analysis_verifier.v1"`), `SKIP`/empty-audit blocking, explicit per-code `WARN` acceptance, `project_scopes` & placeholder ID rejection, streaming 1 MiB SHA-256 + `size` pre-check (never trusting `report["project_root"]`), Windows junction/reserved-name rejection, and `discovery` replay for newly added files.
+- Added `tests/test_v250_analysis_audit_gate.py` covering all rules, 3-locale byte parity, explicit `--project-root` auto-discovery boundaries, and shared unsafe path vectors.
+
+### Changed
+- Bumped plugin manifest and `adapter.json` `skill_version` to `2.5.0` (exact six named operations and `adapter_version: "1.0.0"` unchanged).
+
 ## [2.4.0] - 2026-12-19
 
 ### Added

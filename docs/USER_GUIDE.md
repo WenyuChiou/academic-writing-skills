@@ -161,6 +161,7 @@ Useful diagnostics (start with `manuscript_check.py` for an automatic one-comman
 
 ```bash
 python skills/academic-writing-skills/scripts/manuscript_check.py manuscript.docx --stage draft
+python skills/academic-writing-skills/scripts/manuscript_check.py manuscript.docx --stage submission --project-root . --require-analysis-audit  # empirical; use --analysis-waiver "not-applicable: <reason>" for non-empirical work
 python skills/academic-writing-skills/scripts/audit_manuscript_state.py manuscript_state.json
 python skills/academic-writing-skills/scripts/audit_text_consistency.py manuscript_state.json
 python skills/academic-writing-skills/scripts/audit_prose_patterns.py manuscript_state.json
