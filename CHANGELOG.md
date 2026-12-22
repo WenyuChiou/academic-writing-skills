@@ -11,6 +11,24 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-22
+
+### Added
+- **Epistemic & Fact-Preservation Guardrail (`scripts/audit_epistemic_diff.py`, mirrored EN/zh-TW/zh-CN):** detects unauthorized causal verb escalation/de-escalation (`EPIST001`), modal certainty drift (`EPIST002`), negation/null-finding flips (`EPIST003`), and numeric/citation/direction/winner-pair drift (`EPIST004`) during de-AI and clarity rewrites. Bundled in flat delegate shims.
+- **Audience & Reading-Budget Contract (`references/audience-contract.md`, EN/zh-TW/zh-CN):** defines 6 reader archetypes (`desk_editor`, `specialist_reviewer`, `cross_field`, `grant_panel`, `thesis_committee`, `policy_practitioner`) with zero-ceremony rules and lightweight funder mapping (NSTC/NSFC/NSF/NIH).
+- **Reporting-Guideline Overlays (`skills/paper-review/references/reporting-guidelines.md`, EN/zh-TW/zh-CN):** optional `PRISMA 2020`, `CONSORT`, and `STROBE` location checklists plus `READER:` header line in `paper-review`.
+- **Deep De-AI Prose Diagnostics (`PROSE023`–`PROSE027`):** cross-paragraph concession-opener crutch (`While`/`Although`/`Whereas`/`雖然`/`尽管`), hollow synthesis tails, dense abstract tricolons, 5-paragraph length/structure uniformity, and CJK sentence cadence/connector uniformity. All diagnostic only.
+- **`ANALYSIS007` waiver-vs-failing-audit conflict guard** and `.research` directory symlink/junction check in `scripts/audit_analysis_report.py`.
+- **Scholarly Human Voice & Epistemic Commitment Contract** in `references/prose-and-citation-editing.md` (explicitly banning general blog humanizers on scholarly manuscripts).
+
+### Fixed
+- Fixed `audit_prose_patterns.py` CJK sentence splitting (`。！？`), `MULTIWORD_TRANSITION_RE` comma-word-boundary bug on `Beyond X, ...`, and synced `DEFAULT_STOCK_PHRASES` / `CJK_STOCK_PHRASES` with `references/banned_words.md` (exempting markdown headings and short lines `<= 18` chars).
+- Demoted `PROSE017` from blocking to diagnostic in `run_scoped_manuscript_pass.py` and suppressed it when the paragraph already contains an explanatory cue.
+- Relaxed `While [prior], [new]` scope-contrast bridge guidance in `prose-and-citation-editing.md` from preferred default to sparing option (max 1 in abstract, never consecutive paragraphs).
+
+### Changed
+- Bumped plugin manifest and `adapter.json` `skill_version` to `2.6.0` (`adapter_version: "1.0.0"` unchanged).
+
 ## [2.5.0] - 2026-12-20
 
 ### Added

@@ -38,6 +38,7 @@ Ask one targeted question only when the available evidence leaves two materially
 Load:
 
 - [display-notation-provenance.md](references/display-notation-provenance.md) for equations, formal notation, derived display quantities, normalization or aggregation rules, uncertainty displays, or cross-artifact symbol consistency
+- [reporting-guidelines.md](references/reporting-guidelines.md) for systematic reviews/meta-analyses (`PRISMA`), randomized trials/experiments (`CONSORT`), or observational studies (`STROBE`)
 - [quantitative-psychometrics-sem.md](references/quantitative-psychometrics-sem.md) for surveys, scales, psychometrics, factor analysis, latent variables, SEM, mediation, or multi-group comparison
 - [ai-llm-computational.md](references/ai-llm-computational.md) for simulations, ABM, coupled computational models, ML, GenAI, LLMs, synthetic respondents, or agent evaluation
 - [water-cnhs-uncertainty.md](references/water-cnhs-uncertainty.md) for water resources, coupled natural–human systems, water policy, frameworks, reviews, uncertainty, or equifinality
@@ -91,6 +92,7 @@ Adapt the memo to the available artifact and stage. Do not invent comments for a
 
 ```text
 REVIEW PROFILE: [general scientific / named conditional overlay]
+READER: [desk_editor / specialist_reviewer / cross_field / grant_panel / thesis_committee / policy_practitioner]
 PAPER: [title]
 MODE: [review only / authorized revision]
 STAGE OR ROUND: [maturity label or supplied round]

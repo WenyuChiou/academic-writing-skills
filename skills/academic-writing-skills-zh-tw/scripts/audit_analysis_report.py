@@ -178,7 +178,13 @@ def evaluate_analysis_audit(
             )
         audit_path = raw_ap.resolve()
     elif root_resolved is not None:
-        candidate = root_resolved / ".research" / "analysis_audit.json"
+        research_dir = root_resolved / ".research"
+        if _is_link_or_reparse(research_dir):
+            return (
+                [_finding("ANALYSIS005", "Auto-discovered .research directory must not be a symlink or junction")],
+                {"status": "blocked", "reason": "linked_research_dir"},
+            )
+        candidate = research_dir / "analysis_audit.json"
         if _is_link_or_reparse(candidate):
             return (
                 [_finding("ANALYSIS005", "Auto-discovered .research/analysis_audit.json must not be a symlink or junction")],
@@ -232,6 +238,13 @@ def evaluate_analysis_audit(
         return (
             [_finding("ANALYSIS002", "analysis_audit JSON root must be an object")],
             {"status": "blocked", "reason": "invalid_root"},
+        )
+
+    # ANALYSIS007: explicit waiver must not silently override a FAIL analysis_audit.json
+    if waiver_text is not None and str(report.get("verdict", "")).upper() == "FAIL":
+        return (
+            [_finding("ANALYSIS007", f"--analysis-waiver conflicts with auto-discovered failing analysis_audit.json (verdict=FAIL); resolve empirical failure or remove stale report before waiving")],
+            {"status": "blocked", "reason": "waiver_conflicts_with_failing_audit", "waiver": waiver_text},
         )
 
     if report.get("schema_version") != EXPECTED_SCHEMA_VERSION:

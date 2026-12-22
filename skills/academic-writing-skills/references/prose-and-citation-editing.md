@@ -23,7 +23,7 @@ At paragraph boundaries, read the prior closing sentence, the revised paragraph'
 
 Apply the same relation test outside Results. A literature grouping must establish the specific comparison still missing; background must prepare the design choice that follows; a Discussion implication must remain tied to the reported finding; a limitation must name the inference affected by its constraint. These are examples of reader functions, not required section templates. If the relation is already explicit, preserve it. If the evidence is missing, expose the gap rather than inventing a bridge that sounds conclusive.
 
-When shifting analytical levels or moving from existing evidence to a new test, prefer a **scope-contrast bridge** (`While [prior scope summarized functionally without repeating raw numbers], [new analytical focus] [why that step is needed]`) over generic additive connectors such as `Moreover`, `Beyond X,`, or `Taken together,`. Apply an **anti-echo check** to the `While ...` clause: compress the preceding paragraph's scope into a functional noun phrase of roughly `<= 8` words without copying the prior paragraph's opening clause verbatim or re-attaching the same citation cluster. Carry the host venue's positioning consistently from Title and Abstract through Results and Conclusion so borrowed methods never hijack the paper's domain voice.
+When shifting analytical levels or moving from existing evidence to a new test, a **scope-contrast bridge** (`While [prior scope summarized functionally without repeating raw numbers], [new analytical focus] [why that step is needed]`) is one option among several—use it sparingly (at most once in an abstract and never on consecutive paragraphs) over generic additive connectors such as `Moreover`, `Beyond X,`, or `Taken together,`. Apply an **anti-echo check** to the `While ...` clause: compress the preceding paragraph's scope into a functional noun phrase of roughly `<= 8` words without copying the prior paragraph's opening clause verbatim or re-attaching the same citation cluster. Carry the host venue's positioning consistently from Title and Abstract through Results and Conclusion so borrowed methods never hijack the paper's domain voice.
 
 Connect consecutive sentences through the **Given-to-New flow**: anchor the grammatical subject of Sentence *k* in the conceptual endpoint established by Sentence *k - 1*, rather than gluing disconnected sentences together with standalone `Furthermore` or `Moreover` crutches. Vary sentence rhythm across 4-to-5-sentence stretches—pairing analytical sentences with crisp short findings (`6–12` words) instead of a uniform `20–25`-word metronome.
 
@@ -184,6 +184,18 @@ Never infer AI authorship from writing style. Report observable features only: e
 Assess combinations and local density rather than banning isolated phrases. A common phrase may be natural once but formulaic when several appear in sequence. Replace it only with wording that states the actual relation or evidence more precisely.
 
 Treat diagnostics for forms such as sentence-opening `Beyond X,` and `draw on` as prompts for reader-accessibility review, not proof that the wording is wrong. Check whether a reader can state the sentence's concrete claim without first translating a transition template, field label, or indirect verb.
+
+### Scholarly Human Voice & Epistemic Commitment Contract
+
+Deleting stock words removes surface artifacts, not formulaic writing. Academic prose reads like a domain scientist when the author commits to what matters, names concrete actors and units, and states where claims stop:
+
+1. Lead core paragraphs with a falsifiable observation or claim, followed immediately by its boundary condition.
+2. Weight length unevenly by evidentiary importance—expand unexpected or decisive findings and compress routine results.
+3. Prefer concrete actors, units, and mechanisms over abstract umbrellas (`framework`, `landscape`, `dynamics`).
+4. Match verb and modal strength strictly to the design and evidence (`scripts/audit_epistemic_diff.py`).
+5. End paragraphs by stating a finding, marking a boundary, or posing the prerequisite for the next paragraph; otherwise stop on evidence without a hollow synthesis tail.
+6. Let facts dictate list length (two items if two exist; four if four exist) and keep first-person verbs strictly tied to author actions (`we chose`, `we interpret`), never emotional reactions.
+7. Never route academic papers, grants, theses, or reviewer responses through general-purpose blog humanizers; verify every de-AI revision preserves numbers, citations, comparators, polarity, and causal strength.
 
 ## Dash and Hyphen Style
 

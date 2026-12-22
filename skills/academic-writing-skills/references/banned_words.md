@@ -228,7 +228,7 @@ Everyday modifiers that evade acronym filters still confuse readers across field
 
 ### 5c. Chinese Academic Stock and Buzzword Diagnostics
 
-For Traditional or Simplified Chinese manuscripts, flag and tighten high-frequency boilerplate: macro throat-clearing ("在當今快速…背景下" / "隨著…如火如荼"), hollow transition/closing fillers ("值得注意的是"、"綜上所述" / "總而言之"、"由此可見"、"提供了新的思路／視角"), rigid negative parallelism ("這不僅是…更是…"), and business/internet buzzwords ("賦能／赋能"、"抓手"、"閉環／闭环"、"痛點／痛点"). Replace with specific comparisons, verified numbers, and domain-native verbs.
+For Traditional or Simplified Chinese manuscripts, flag and tighten high-frequency boilerplate: macro throat-clearing ("在當今快速…背景下" / "隨著…如火如荼"), hollow transition/closing fillers ("值得注意的是"、"綜上所述" / "總而言之"、"由此可見"、"提供了新的思路／視角"), rigid negative parallelism ("這不僅是…更是…"), business/internet buzzwords ("賦能／赋能"、"抓手"、"閉環／闭环"、"痛點／痛点"), and academic/grant clichés (zh-TW: "有鑑於此"、"日益受到重視"、"扮演關鍵角色"、"具重要學術價值與實務意涵"、"填補研究缺口"、"奠定堅實基礎"、"提供具體可行之建議"、"多面向"、"全方位"; zh-CN: "受到广泛关注"、"具有重要的理论意义和现实意义"、"填补了"、"奠定了坚实基础"、"提供理论依据和技术支撑"、"内在机理"、"多维度"、"助力"). Exempt fixed grant section headings (e.g. `## 研究意义`). Replace with specific comparisons, verified numbers, and domain-native verbs.
 
 ## 6. Overclaim Language
 

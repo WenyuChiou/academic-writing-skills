@@ -29,7 +29,7 @@ In managed-project mode or project terminology work, follow [state-and-authority
 
 ## Confirm Venue Direction, Format, and Style
 
-For venue-directed planning, substantive restructuring, display/reference formatting, or submission checks, confirm target journal, article type, audience, and stage using the **Venue Profile** in [overlay-contract.md](references/overlay-contract.md). Reuse current profiles, verify changed official requirements, keep advice provisional without a selected venue, and do not trigger journal reselection on grammar-only edits. Use ABM examples as source-grounded reasoning aids, not universal templates.
+For venue-directed planning, substantive restructuring, display/reference formatting, or submission checks, confirm target journal, article type, audience, and stage using the **Venue Profile** in [overlay-contract.md](references/overlay-contract.md) and the 6-archetype **Audience & Reading-Budget Contract** in [audience-contract.md](references/audience-contract.md). Reuse current profiles, verify changed official requirements, keep advice provisional without a selected venue, and do not trigger journal reselection on grammar-only edits. Use ABM examples as source-grounded reasoning aids, not universal templates.
 
 For extended outlines or requested summary, rebuttal, or display demonstrations, consult [professor-teaching-cases.md](references/professor-teaching-cases.md) (author-supplied examples first; readable topic sentences with attached citations and evidence needs); never load all examples or expand grammar-only edits into section reviews.
 
@@ -105,7 +105,8 @@ Use bundled scripts when relevant in managed workflows (inspect every match in c
 - `scripts/manuscript_check.py`: unified doctor routing prose, `.docx` OOXML, tables/captions, LaTeX/BibTeX, state/consistency, and triad audits by extension and `--stage`
 - `scripts/audit_manuscript_state.py`: validate state completeness, source links, question alignment, dimension coverage, and release blockers
 - `scripts/audit_text_consistency.py`: extract supported text and scan locked strings, prohibited variants, and fact conflicts
-- `scripts/audit_prose_patterns.py`: report duplication, repeated openings/phrases, stock phrasing, candidate word overuse, and display-linked numeric overload (`PROSE018`) without claiming AI authorship
+- `scripts/audit_prose_patterns.py`: report duplication, repeated openings/phrases, stock phrasing, candidate word overuse, display-linked numeric overload (`PROSE018`), CJK cadence/opener uniformity (`PROSE027`), cross-paragraph concession crutches (`PROSE023`), hollow synthesis tails (`PROSE024`), tricolon density (`PROSE025`), and uniform paragraph blocks (`PROSE026`) without claiming AI authorship
+- `scripts/audit_epistemic_diff.py`: compare before/after text for unauthorized causal/modal strength shifts (`EPIST001`–`EPIST002`), negation flips (`EPIST003`), and numeric/citation/direction drift (`EPIST004`) during de-AI rewrites
 - `scripts/audit_candidate_text.py`: scan exact proposed passage against active terminology, forbidden variants, and prose profile and record hash
 - `scripts/build_context_envelope.py`: build deterministic architecture spine and bounded context envelope (with read-only `.paper/`, state, and dependency locks)
 - `scripts/verify_delegate_numbers.py`: verify `strict_preservation` or `curated_salience` numeric provenance, polarity, omitted-display accounting, and `Class B` orphan alerts

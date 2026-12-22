@@ -35,7 +35,7 @@ description: "为学术论文建立研究定位与大纲、规划并修订相互
 <a id="confirm-venue-direction-format-and-style"></a>
 ## 确认发表管道方向、格式与风格
 
-针对发表管道导向规划、实质重组、图表／文献格式或投稿检查，先确认目标期刊、文章类型、读者群与出版阶段，并运用 [overlay-contract.md](references/overlay-contract.md) 的 **Venue Profile**。沿用现行设定档、核实已变更之官方规范、未选定期刊时保持临时性建议，且勿因纯语法编修触发重选期刊。将 ABM 范例作为立足于来源的推理辅助，而非通用范本。
+针对发表管道导向规划、实质重组、图表／文献格式或投稿检查，先确认目标期刊、文章类型、读者群与出版阶段，并运用 [overlay-contract.md](references/overlay-contract.md) 的 **Venue Profile** 与 [audience-contract.md](references/audience-contract.md) 的六类 **Audience & Reading-Budget Contract**。沿用现行设定档、核实已变更之官方规范、未选定期刊时保持临时性建议，且勿因纯语法编修触发重选期刊。将 ABM 范例作为立足于来源的推理辅助，而非通用范本。
 
 针对扩展大纲或所要求的摘要／审稿回复／图表呈现示范，参阅 [professor-teaching-cases.md](references/professor-teaching-cases.md)（优先遵循作者范例；以附有引文与证据需求的清晰主题句串连论点）；切勿一次载入全部范例或将纯语法编辑扩大为章节审查。
 
@@ -118,7 +118,8 @@ description: "为学术论文建立研究定位与大纲、规划并修订相互
 - `scripts/manuscript_check.py`：统一单一入口体检工具，按扩展名与 `--stage` 自动串跑散文、`.docx` OOXML、表格／图注、LaTeX／BibTeX、状态一致性与三件套核查
 - `scripts/audit_manuscript_state.py`：验证状态完整性、来源连结、问题对齐、维度覆盖率与发布阻碍
 - `scripts/audit_text_consistency.py`：撷取支援格式文本并扫描已锁定字串、禁用异体词与事实冲突
-- `scripts/audit_prose_patterns.py`：检报完全重复、句首／片语重复、陈腔滥调、非技术字词过度使用与图表关联行内数值过载（`PROSE018`），不声称 AI 撰写
+- `scripts/audit_prose_patterns.py`：检报完全重复、句首／片语重复、陈腔滥调、非技术字词过度使用、图表关联行内数值过载（`PROSE018`）、中文节奏／句首单调（`PROSE027`）、跨段让步句首依赖（`PROSE023`）、空洞段尾（`PROSE024`）、三件套密度（`PROSE025`）与均匀段落群（`PROSE026`），不声称 AI 撰写
+- `scripts/audit_epistemic_diff.py`：比对改前改后文字，检测未授权因果／情态强度漂移（`EPIST001`–`EPIST002`）、否定翻转（`EPIST003`）与数字／引用／方向漂移（`EPIST004`）
 - `scripts/audit_candidate_text.py`：依项目术语、禁用异体词与散文设定档扫描提议段落并记录杂凑值
 - `scripts/build_context_envelope.py`：抽取确定性架构脊椎与受限脉络信封（含只读 `.paper/`、状态与下游依赖锁）
 - `scripts/verify_delegate_numbers.py`：验证 `strict_preservation` 或 `curated_salience` 数值溯源、正负号、省略对账与 `Class B` 下游孤儿警示

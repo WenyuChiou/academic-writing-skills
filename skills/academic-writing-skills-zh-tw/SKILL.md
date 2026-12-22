@@ -35,7 +35,7 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 <a id="confirm-venue-direction-format-and-style"></a>
 ## 確認發表管道方向、格式與風格
 
-針對發表管道導向規劃、實質重組、圖表／文獻格式或投稿檢查，先確認目標期刊、文章類型、讀者群與出版階段，並運用 [overlay-contract.md](references/overlay-contract.md) 的 **Venue Profile**。沿用現行設定檔、核實已變更之官方規範、未選定期刊時保持臨時性建議，且勿因純文法編修觸發重選期刊。將 ABM 範例作為立足於來源的推理輔助，而非通用範本。
+針對發表管道導向規劃、實質重組、圖表／文獻格式或投稿檢查，先確認目標期刊、文章類型、讀者群與出版階段，並運用 [overlay-contract.md](references/overlay-contract.md) 的 **Venue Profile** 與 [audience-contract.md](references/audience-contract.md) 的六類 **Audience & Reading-Budget Contract**。沿用現行設定檔、核實已變更之官方規範、未選定期刊時保持臨時性建議，且勿因純文法編修觸發重選期刊。將 ABM 範例作為立足於來源的推理輔助，而非通用範本。
 
 針對擴展大綱或所要求的摘要／審稿回覆／圖表呈現示範，參閱 [professor-teaching-cases.md](references/professor-teaching-cases.md)（優先遵循作者範例；以附有引文與證據需求的清晰主題句串連論點）；切勿一次載入全部範例或將純文法編輯擴大為章節審查。
 
@@ -118,7 +118,8 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 - `scripts/manuscript_check.py`：統一單一入口體檢工具，依副檔名與 `--stage` 自動串跑散文、`.docx` OOXML、表格／圖說、LaTeX／BibTeX、狀態一致性與三件套檢核
 - `scripts/audit_manuscript_state.py`：驗證狀態完整性、來源連結、問題對齊、維度覆蓋率與發布阻礙
 - `scripts/audit_text_consistency.py`：擷取支援格式文本並掃描已鎖定字串、禁用異體詞與事實衝突
-- `scripts/audit_prose_patterns.py`：檢報完全重複、句首／片語重複、陳腔濫調、非技術字詞過度使用與圖表關聯行內數值過載（`PROSE018`），不聲稱 AI 撰寫
+- `scripts/audit_prose_patterns.py`：檢報完全重複、句首／片語重複、陳腔濫調、非技術字詞過度使用、圖表關聯行內數值過載（`PROSE018`）、中文節奏／句首單調（`PROSE027`）、跨段讓步句首依賴（`PROSE023`）、空洞段尾（`PROSE024`）、三件套密度（`PROSE025`）與均勻段落群（`PROSE026`），不聲稱 AI 撰寫
+- `scripts/audit_epistemic_diff.py`：比對改前改後文字，偵測未授權因果／情態強度漂移（`EPIST001`–`EPIST002`）、否定翻轉（`EPIST003`）與數字／引用／方向漂移（`EPIST004`）
 - `scripts/audit_candidate_text.py`：依專案術語、禁用異體詞與散文設定檔掃描提議段落並記錄雜湊值
 - `scripts/build_context_envelope.py`：抽取確定性架構脊椎與受限脈絡信封（含唯讀 `.paper/`、狀態與下游依賴鎖）
 - `scripts/verify_delegate_numbers.py`：驗證 `strict_preservation` 或 `curated_salience` 數值溯源、正負號、省略對帳與 `Class B` 下游孤兒警示
