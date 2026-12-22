@@ -1027,9 +1027,10 @@ def _evaluate_prose_for_unit(
     else:
         prose_findings = audit_prose_text(revised_prose, eff_label, {})
 
-    # Preserve 100% of existing blocking_set logic (PROSE019/PROSE020 are diagnostic telemetry only)
+    # Preserve 100% of existing blocking_set logic except PROSE017 is now diagnostic
+    # (prevents forcing hollow stock "so what" endings on paragraphs).
     enforce_numeric_salience = verification_mode != "strict_preservation" and mode not in {"proofread", "review"}
-    blocking_set = {"PROSE016", "PROSE017", "PROSE018"} if enforce_numeric_salience else {"PROSE016", "PROSE017"}
+    blocking_set = {"PROSE016", "PROSE018"} if enforce_numeric_salience else {"PROSE016"}
     blocking_prose_codes = [
         f["code"]
         for f in prose_findings
@@ -1044,7 +1045,10 @@ def _evaluate_prose_for_unit(
         f["code"]
         for f in prose_findings
         if f["code"] not in blocking_prose_codes
-        and (f.get("severity") == "diagnostic" or f["code"] in {"PROSE019", "PROSE020"})
+        and (
+            f.get("severity") == "diagnostic"
+            or f["code"] in {"PROSE017", "PROSE019", "PROSE020", "PROSE023", "PROSE024", "PROSE025", "PROSE026", "PROSE027"}
+        )
     ]
     if compute_prose_diff is not None:
         prose_diff = compute_prose_diff(before_text, revised_prose, eff_label, diff_state, block_id=block_id)

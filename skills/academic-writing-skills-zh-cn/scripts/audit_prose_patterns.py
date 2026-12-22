@@ -27,11 +27,24 @@ DEFAULT_STOCK_PHRASES = {
     "it is worth noting that",
     "it should be noted that",
     "in today's rapidly evolving",
+    "in today's world",
+    "in recent years",
     "plays a crucial role",
+    "provides a comprehensive framework",
     "this underscores the importance of",
     "in the realm of",
     "a myriad of",
     "delve into",
+    "sheds light on",
+    "shed light on",
+    "a testament to",
+    "the interplay between",
+    "ever-evolving",
+    "at the forefront",
+    "moving forward",
+    "paving the way for",
+    "with that said",
+    "having said that",
     "obvious",
     "obviously",
 }
@@ -44,7 +57,7 @@ TRANSITION_CRUTCH_OPENINGS = SHORT_TRANSITION_OPENINGS | {
     "alternatively", "specifically", "notably", "importantly",
 }
 MULTIWORD_TRANSITION_RE = re.compile(
-    r"^\s*(?:taken\s+together|in\s+addition|by\s+contrast|in\s+contrast|building\s+on|beyond\s+[^,]{1,80},)\b",
+    r"^\s*(?:taken\s+together|in\s+addition|by\s+contrast|in\s+contrast|building\s+on|beyond\s+[^,\n]{1,80},)",
     re.IGNORECASE,
 )
 BY_VING_WE_RE = re.compile(
@@ -81,6 +94,46 @@ CJK_STOCK_PHRASES = (
     "在當今", "在当今", "值得注意的是", "綜上所述", "综上所述",
     "總而言之", "总而言之", "由此可見", "由此可见", "賦能", "赋能",
     "抓手", "閉環", "闭环", "提供了新的思路", "提供了新的視角", "提供了新的视角",
+    "痛點", "痛点", "如火如荼",
+    # Traditional Chinese academic / grant boilerplate
+    "有鑑於此", "日益受到重視", "扮演關鍵角色", "具重要學術價值與實務意涵",
+    "填補研究缺口", "奠定堅實基礎", "提供具體可行之建議", "多面向", "全方位",
+    # Simplified Chinese academic / grant boilerplate
+    "受到广泛关注", "具有重要的理论意义和现实意义", "填补了", "奠定了坚实基础",
+    "提供理论依据和技术支撑", "内在机理", "多维度", "助力",
+)
+CONCESSION_OPENER_RE = re.compile(
+    r"^\s*(?:(?:while|although|whereas|though)\b|雖然|儘管|虽然|尽管)",
+    re.IGNORECASE,
+)
+HOLLOW_TAIL_RE = re.compile(
+    r"(?:provide[s]?\s+(?:valuable|important|useful|critical)?\s*insights|"
+    r"highlight[s]?\s+the\s+(?:importance|need|significance)|"
+    r"offer[s]?\s+a\s+(?:valuable|useful)\s+perspective|"
+    r"提供(?:了)?(?:重要|有益|寶貴|宝贵)?(?:參考|参考|啟發|启发|借鏡|借鉴))",
+    re.IGNORECASE,
+)
+HOLLOW_TAIL_GROUNDED_RE = re.compile(
+    r"(?:\d|\(\s*[A-Z][A-Za-z]+|\[\d|\b(?:fig|figure|table|eq|section|sec)\b|(?:圖|图|表)\s*S?\d+|"
+    r"\b(?:when|unless|only|except|within|limited to|cannot|does not|not)\b|"
+    r"僅限|仅限|只有|除非|不能|無法|无法)",
+    re.IGNORECASE,
+)
+EN_TRICOLON_RE = re.compile(
+    r"\b[A-Za-z][A-Za-z-]{3,},\s+[A-Za-z][A-Za-z-]{3,},?\s+(?:and|or)\s+[A-Za-z][A-Za-z-]{3,}\b"
+)
+CJK_TRICOLON_RE = re.compile(
+    r"[\u3400-\u9fff]{2,6}、[\u3400-\u9fff]{2,6}(?:、|與|与|和|及)[\u3400-\u9fff]{2,6}"
+)
+CJK_OPENER_CONNECTOR_RE = re.compile(
+    r"^\s*(?:此外|另外|同時|同时|然而|因此|所以|總體而言|总体而言|綜合來看|综合来看|進一步|进一步|換言之|换言之)"
+)
+EXPLANATORY_CUE_RE = re.compile(
+    r"\b(?:because|since|reflect(?:s|ed|ing)?|suggest(?:s|ed)?|indicat(?:e|es|ed)|"
+    r"consistent with|driven by|due to|exceed(?:s|ed)|outperform(?:s|ed)|narrow(?:s|ed)|"
+    r"remain(?:s|ed)|cannot|only when|rather than|compared (?:to|with))\b|"
+    r"(?:反映|顯示|显示|代表|意味|因為|因为|由於|由于|比較|比较|對比|对比|高於|高于|低於|低于)",
+    re.IGNORECASE,
 )
 INDIRECT_ACADEMIC_VERB_RE = re.compile(r"\b(?:draw|draws|drawing|drew|drawn)\s+on\b", re.IGNORECASE)
 CONNECTIVE_FRAME_RE = re.compile(
@@ -223,7 +276,11 @@ def split_sentences_unified(text: str) -> list[str]:
         protected,
     )
 
-    items = [item.strip() for item in re.split(r"(?<=[.!?])\s+", protected) if item.strip()]
+    items = [
+        item.strip()
+        for item in re.split(r"(?<=[.!?])\s+|(?<=[。！？][\"'”’」』）\])])\s*|(?<=[。！？])\s*", protected)
+        if item.strip()
+    ]
     return [item.replace("<DOT>", ".") for item in items]
 
 
@@ -705,10 +762,16 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
     for paragraph in re.split(r"\n\s*\n", text):
         para_sentences = sentences(paragraph)
         has_display = bool(DISPLAY_CALLOUT_RE.search(paragraph))
-        if len(para_sentences) >= 2 and has_display and NAKED_STAT_END_RE.search(para_sentences[-1]):
+        if (
+            len(para_sentences) >= 2
+            and has_display
+            and NAKED_STAT_END_RE.search(para_sentences[-1])
+            and not EXPLANATORY_CUE_RE.search(paragraph)
+        ):
             findings.append({
                 "code": "PROSE017", "artifact": artifact, "match": para_sentences[-1], "count": 1,
-                "message": "multi-sentence display unit ends on a bare statistic; close with an explicit 'so what' meaning and hypothesis/goal link",
+                "severity": "diagnostic",
+                "message": "multi-sentence display unit ends on a bare statistic without an explanatory cue in the paragraph; clarify what the pattern shows when needed (diagnostic, not a mandatory stock so-what sentence)",
             })
         if has_display:
             cleaned_para = LOCATOR_DECIMAL_RE.sub(" ", paragraph)
@@ -819,10 +882,15 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
         )
         if str(val).strip()
     }
+    cjk_prose_lines = [
+        ln.strip() for ln in text.splitlines()
+        if ln.strip() and not ln.strip().startswith("#")
+    ]
+    cjk_prose_text = "\n".join(cjk_prose_lines)
     for cjk_phrase in CJK_STOCK_PHRASES:
         if any(cjk_phrase in rp for rp in raw_protected_cjk):
             continue
-        count = text.count(cjk_phrase)
+        count = cjk_prose_text.count(cjk_phrase)
         if count:
             findings.append({
                 "code": "PROSE003", "artifact": artifact, "match": cjk_phrase,
@@ -838,13 +906,77 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
     min_stdev = float(profile.get("min_sentence_length_stdev", 2.8))
     paragraphs = re.split(r"\n\s*\n", text)
     prev_para_non_cjk: str | None = None
+    non_empty_paras: list[tuple[int, str]] = []
     for paragraph_index, paragraph in enumerate(paragraphs, start=1):
-        if not paragraph.strip():
+        stripped = paragraph.strip()
+        if not stripped:
             prev_para_non_cjk = None
             continue
+        if not stripped.startswith("#"):
+            non_empty_paras.append((paragraph_index, stripped))
+
+        # PROSE024: hollow synthesis paragraph ending (EN + CJK)
+        para_sents_all = split_sentences_unified(stripped)
+        if len(para_sents_all) >= 2 and not stripped.startswith("#"):
+            tail_sent = para_sents_all[-1]
+            if HOLLOW_TAIL_RE.search(tail_sent) and not HOLLOW_TAIL_GROUNDED_RE.search(tail_sent):
+                findings.append({
+                    "code": "PROSE024",
+                    "artifact": artifact,
+                    "paragraph": paragraph_index,
+                    "severity": "diagnostic",
+                    "match": tail_sent,
+                    "count": 1,
+                    "message": "hollow-tail-diagnostic: paragraph ends with a generic synthesis sentence lacking numbers, citations, or conditions; stop on evidence or state what changed",
+                })
+
+        # PROSE025: dense abstract tricolons in a single paragraph (>= 3)
+        if not stripped.startswith("#"):
+            tri_hits = EN_TRICOLON_RE.findall(stripped) + CJK_TRICOLON_RE.findall(stripped)
+            tri_hits = [m for m in tri_hits if not re.search(r"\d", m)]
+            if len(tri_hits) >= 3:
+                findings.append({
+                    "code": "PROSE025",
+                    "artifact": artifact,
+                    "paragraph": paragraph_index,
+                    "severity": "diagnostic",
+                    "match": " | ".join(tri_hits[:3]),
+                    "count": len(tri_hits),
+                    "message": f"tricolon-density-diagnostic: {len(tri_hits)} three-item parallel lists in one paragraph; list only distinct evidence-backed dimensions",
+                })
+
         if _is_cjk_dominant(paragraph):
             prev_para_non_cjk = None
             findings.extend(_check_cjk_paragraph_diagnostics(paragraph, artifact, paragraph_index))
+            # PROSE027: CJK sentence cadence flatness & repeated connector openers
+            if not stripped.startswith("#") and len(para_sents_all) >= 4:
+                cjk_lens = [len(CJK_CHAR_RE.findall(s)) for s in para_sents_all]
+                cjk_mean = statistics.mean(cjk_lens) if cjk_lens else 0.0
+                cjk_cv = (statistics.stdev(cjk_lens) / cjk_mean) if (len(cjk_lens) >= 2 and cjk_mean > 0) else 1.0
+                conn_run = 0
+                best_conn_run = 0
+                prev_conn = ""
+                for s in para_sents_all:
+                    m_conn = CJK_OPENER_CONNECTOR_RE.match(s)
+                    if m_conn:
+                        c = m_conn.group(0).strip()
+                        conn_run = conn_run + 1 if c == prev_conn else 1
+                        prev_conn = c
+                        best_conn_run = max(best_conn_run, conn_run)
+                    else:
+                        conn_run = 0
+                        prev_conn = ""
+                if (len(para_sents_all) >= 5 and cjk_mean >= 14.0 and cjk_cv < 0.20) or best_conn_run >= 4:
+                    findings.append({
+                        "code": "PROSE027",
+                        "artifact": artifact,
+                        "paragraph": paragraph_index,
+                        "severity": "diagnostic",
+                        "match": f"p{paragraph_index}: CJK cadence/opener uniformity",
+                        "count": len(para_sents_all),
+                        "message": f"cjk-cadence-diagnostic: n={len(para_sents_all)}, mean_chars={cjk_mean:.1f}, cv={cjk_cv:.2f}, max_connector_run={best_conn_run}; vary sentence lengths and drop repetitive connector leads",
+                        "metrics": {"cjk_sentence_count": len(para_sents_all), "cjk_cv": round(cjk_cv, 3), "max_connector_run": best_conn_run},
+                    })
             continue
 
         pm = _analyze_paragraph_metrics(paragraph)
@@ -892,7 +1024,9 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
 
         if pm["sentence_count"] >= 5 and pm["sample_stdev"] is not None:
             span = pm["max_words"] - pm["min_words"]
-            if pm["mean_words"] >= 16.0 and pm["sample_stdev"] < min_stdev and span < 8:
+            cv = (pm["sample_stdev"] / pm["mean_words"]) if pm["mean_words"] > 0 else 1.0
+            medium_flat = pm["sentence_count"] >= 7 and cv < 0.20 and pm["min_words"] >= 14
+            if (pm["mean_words"] >= 16.0 and pm["sample_stdev"] < min_stdev and span < 8) or medium_flat:
                 findings.append({
                     "code": "PROSE020",
                     "severity": "diagnostic",
@@ -902,7 +1036,7 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
                     "count": pm["sentence_count"],
                     "message": (
                         f"cadence-diagnostic: uniform sentence length across {pm['sentence_count']} sentences "
-                        f"(mean={pm['mean_words']:.1f}, stdev={pm['sample_stdev']:.2f}, range={span}); "
+                        f"(mean={pm['mean_words']:.1f}, stdev={pm['sample_stdev']:.2f}, cv={cv:.2f}, range={span}); "
                         "mix shorter anchor sentences with analytical sentences"
                     ),
                     "metrics": {
@@ -910,6 +1044,7 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
                         "word_counts": pm["word_counts"],
                         "mean_words": pm["mean_words"],
                         "sample_stdev": pm["sample_stdev"],
+                        "cv": round(cv, 3),
                         "min_words": pm["min_words"],
                         "max_words": pm["max_words"],
                     },
@@ -944,6 +1079,46 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
                     })
 
         prev_para_non_cjk = paragraph
+
+    # PROSE023: cross-paragraph concession-opener crutch (>=2 of 3 consecutive paragraphs)
+    if len(non_empty_paras) >= 3:
+        for i in range(len(non_empty_paras) - 2):
+            win = non_empty_paras[i:i + 3]
+            hits = [idx for idx, txt in win if CONCESSION_OPENER_RE.match(BLOCK_PREFIX_RE.sub("", txt))]
+            if len(hits) >= 2:
+                findings.append({
+                    "code": "PROSE023",
+                    "artifact": artifact,
+                    "paragraph": hits[0],
+                    "severity": "diagnostic",
+                    "match": f"paragraphs {hits} open with concession clause",
+                    "count": len(hits),
+                    "message": "cross-paragraph-opener-diagnostic: >=2 of 3 consecutive paragraphs open with While/Although/Whereas/雖然/尽管; vary structural leads",
+                })
+                break
+
+    # PROSE026: >=5 consecutive uniform-length/sentence-count paragraphs
+    if len(non_empty_paras) >= 5:
+        for i in range(len(non_empty_paras) - 4):
+            win = non_empty_paras[i:i + 5]
+            p_lens = [
+                (len(CJK_CHAR_RE.findall(txt)) if _is_cjk_dominant(txt) else len(PROSE_WORD_RE.findall(txt)))
+                for _, txt in win
+            ]
+            p_sents = [len(split_sentences_unified(txt)) for _, txt in win]
+            mean_l = statistics.mean(p_lens) if p_lens else 0.0
+            cv_l = (statistics.stdev(p_lens) / mean_l) if (len(p_lens) >= 2 and mean_l > 0) else 1.0
+            if mean_l >= 25.0 and cv_l < 0.15 and (max(p_sents) - min(p_sents)) <= 1:
+                findings.append({
+                    "code": "PROSE026",
+                    "artifact": artifact,
+                    "paragraph": win[0][0],
+                    "severity": "diagnostic",
+                    "match": f"paragraphs {win[0][0]}-{win[-1][0]} uniform length/structure",
+                    "count": 5,
+                    "message": f"paragraph-uniformity-diagnostic: 5 consecutive paragraphs have nearly equal length (cv={cv_l:.2f}) and sentence count ({min(p_sents)}-{max(p_sents)}); weight depth by evidence importance",
+                })
+                break
 
     phrase_words = max(4, int(profile.get("phrase_words", 5)))
     minimum = max(2, int(profile.get("phrase_min_occurrences", 3)))

@@ -13,6 +13,7 @@ REVIEW = ROOT / "skills" / "paper-review"
 
 
 CORE_REFERENCES = {
+    "audience-contract.md",
     "banned_words.md",
     "comment-scoped-revision.md",
     "conclusion-and-abstract.md",
@@ -41,6 +42,7 @@ CORE_SCRIPTS = {
     "audit_citations.py",
     "audit_companion_limits.py",
     "audit_docx_structure.py",
+    "audit_epistemic_diff.py",
     "audit_figure_style.py",
     "audit_handoff.py",
     "audit_manuscript_state.py",
@@ -65,6 +67,7 @@ REVIEW_REFERENCES = {
     "overlay-contract.md",
     "project-precedents.md",
     "quantitative-psychometrics-sem.md",
+    "reporting-guidelines.md",
     "review-checklist-and-cases.md",
     "round-calibration.md",
     "water-cnhs-uncertainty.md",
@@ -89,7 +92,7 @@ def frontmatter(path: Path) -> dict[str, str]:
 def test_plugin_manifest_marks_major_architecture_release():
     manifest = json.loads(read(ROOT / ".claude-plugin" / "plugin.json"))
     assert manifest["name"] == "academic-writing-skills"
-    assert manifest["version"] == "2.5.0"
+    assert manifest["version"] == "2.6.0"
     locale_manifest = json.loads(read(ROOT / "locales" / "translation-manifest.json"))
     assert locale_manifest["source_version"] == manifest["version"]
     guide_version = re.search(

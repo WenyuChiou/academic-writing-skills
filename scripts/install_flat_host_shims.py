@@ -27,6 +27,7 @@ DELEGATE_REQUIRED_SCRIPTS = (
     "apply_verified_pass.py",
     "manuscript_check.py",
     "audit_analysis_report.py",
+    "audit_epistemic_diff.py",
     "audit_prose_patterns.py",
     "audit_reader_flow.py",
     "audit_candidate_text.py",
@@ -53,6 +54,7 @@ DELEGATE_REQUIRED_REFERENCES = (
     "reviewer-response-workflow.md",
     "figures-tables-and-supplements.md",
     "overlay-contract.md",
+    "audience-contract.md",
 )
 DELEGATE_REQUIRED_ASSETS = (
     "manuscript_state_template.json",

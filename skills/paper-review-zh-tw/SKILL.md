@@ -45,6 +45,7 @@ description: "運用漸進式的方法、領域、審稿輪次與選用的審稿
 載入：
 
 - 若涉及方程式、形式符號、衍生顯示量、正規化或彙整規則、不確定性顯示或跨產物符號一致性，載入 [display-notation-provenance.md](references/display-notation-provenance.md)
+- 若涉及系統性回顧／統合分析（`PRISMA`）、隨機試驗／實驗（`CONSORT`）或觀察性研究（`STROBE`），載入 [reporting-guidelines.md](references/reporting-guidelines.md)
 - 若涉及調查、量表、心理計量、因素分析、潛在變項、SEM、中介效應或多群組比較，載入 [quantitative-psychometrics-sem.md](references/quantitative-psychometrics-sem.md)
 - 若涉及模擬、ABM、耦合計算模型、機器學習、生成式 AI、大型語言模型、合成受試者或代理人評估，載入 [ai-llm-computational.md](references/ai-llm-computational.md)
 - 若涉及水資源、人與自然耦合系統、水資源政策、架構、文獻回顧、不確定性或equifinality，載入 [water-cnhs-uncertainty.md](references/water-cnhs-uncertainty.md)
@@ -103,6 +104,7 @@ description: "運用漸進式的方法、領域、審稿輪次與選用的審稿
 
 ```text
 REVIEW PROFILE: [general scientific / named conditional overlay]
+READER: [desk_editor / specialist_reviewer / cross_field / grant_panel / thesis_committee / policy_practitioner]
 PAPER: [title]
 MODE: [review only / authorized revision]
 STAGE OR ROUND: [maturity label or supplied round]
