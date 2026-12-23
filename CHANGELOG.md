@@ -14,7 +14,7 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 ## [2.7.1] - 2026-12-23
 
 ### Fixed
-- **Strict proofread check (`MEANING_DRIFT`):** now also fails when "only" or "not" moves to another claim, when a trend is added or removed ("remained stable" becoming "increased"), and when the author of a Chinese multi-year citation changes. Moving only a sentence break no longer fails.
+- **Strict proofread check (`MEANING_DRIFT`):** now also fails when "only" or "not" moves to another claim, when "no change" becomes a change or the reverse ("remained stable" becoming "increased"), and when the author of a Chinese multi-year citation changes. Moving only a sentence break no longer fails.
 - **Flat-host install:** `manuscript-delegate-pass` now includes the figure templates and field profiles that its guides point to.
 
 ## [2.7.0] - 2026-12-23

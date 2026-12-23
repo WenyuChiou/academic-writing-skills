@@ -368,7 +368,8 @@ def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) ->
             # "only in the rural counties" and "in the rural counties only" say the same
             b_next = b_words[b_at] if b_word_claims[b_at:b_at + 1] == [b_claim] else None
             a_next = a_words[a_at] if a_word_claims[a_at:a_at + 1] == [a_claim] else None
-            if (b_next is None and a_next in _PREPOSITIONS) or (a_next is None and b_next in _PREPOSITIONS):
+            phrase_ends = (None, "and", "but", "or", "which", "while")
+            if (b_next in phrase_ends and a_next in _PREPOSITIONS) or (a_next in phrase_ends and b_next in _PREPOSITIONS):
                 continue
         reordered = sorted(b_words) == sorted(a_words) and b_words != a_words
         if reordered and b_words[max(0, b_at - 2):b_at + 1] == a_words[max(0, a_at - 2):a_at + 1]:
@@ -380,51 +381,44 @@ def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) ->
     return False
 
 
-# Verbs of change, with common synonyms, so that "climbed" for "rose" is not a new finding.
+# Verbs of change with common synonyms, and wording that says nothing changed.
 _TREND_RE = re.compile(
-    DIRECTION_TOKEN_RE.pattern + "|"
-    r"\b(?:increas(?:e[sd]?|ing)|rose|ris(?:e|en|es|ing)|gr(?:ew|ows?|own|owing|owth)|decreas(?:e[sd]?|ing)|declin(?:e[sd]?|ing)|"
+    r"\b(?:increas(?:e[sd]?|ing)|rose|ris(?:e|en|es|ing)|gr(?:ew|ows?|own|owing)|decreas(?:e[sd]?|ing)|declin(?:e[sd]?|ing)|"
     r"drop(?:s|ped|ping)?|fell|fall(?:s|en|ing)?|shr(?:ank|inks?|unk|inking)|climb(?:s|ed|ing)?|surg(?:e[sd]?|ing)|"
-    r"(?:went|go(?:es)?|gone|going)\s+(?:up|down)|reduc(?:e[sd]?|ing|tions?)|improv(?:e[sd]?|ing|ements?)|gain(?:s|ed)?|"
-    r"expand(?:s|ed|ing)?|worsen(?:s|ed|ing)?|(?:up|down)ward|plung(?:e[sd]?|ing)|dip(?:s|ped)?|lower(?:ed|s|ing)|rais(?:e[sd]?|ing)|"
-    r"doubl(?:e[sd]?|ing)|halv(?:e[sd]?|ing)|higher|lower|greater|less|more|larger|smaller|exceed(?:s|ed)?|outperform(?:s|ed)?)\b|"
-    r"\bcut(?:s|ting)?\b|(?<![\w.])[+\-−]\d[\d.]*|"   # '-2.4%' may become 'a 2.4% decrease'
-    r"[上下][升降漲涨跌滑]|提高|提升|增[加長长至多]|升[至高]|攀升|走[高低]|降[低至]|減[少至弱]|减[少至弱]|成長|成长|衰退|縮小|缩小|惡化|恶化|改善|"
-    r"[高低優优劣][於于]", re.IGNORECASE)
-
-
-# "additional samples" may become "more samples": without "than", these words can still stand for a trend already
-# stated ("rose" -> "was higher") but never count as a new one.
-# The same holds for a signed number, whose sign the number check follows ('-3.8%' -> 'an absolute change of 3.8%').
-_BARE_COMPARATIVE_RE = re.compile(r"(?<![\w.])[+\-−]\d[\d.]*|\b(?:higher|lower|greater|less|more|larger|smaller)\b(?![^.;]*\bthan\b)", re.IGNORECASE)
-
-
-_NOT_TREND_RE = re.compile(
-    r"\brais(?:e[sd]?|ing)\s+(?:\w+\s+){0,2}(?:questions?|concerns?|issues?|possibilit\w+|doubts?)|"
-    r"\bcut(?:s|ting)?\s+(?:\w+\s+){0,4}into\b|"   # preparing a specimen
-    r"\b(?:fell|fall(?:s|en|ing)?)\s+(?:with)?(?:in|into|under|outside|between)\b|"
-    r"\b(?:more|less|fewer|greater|higher|lower)\s+than\s+\d", re.IGNORECASE)
+    r"(?:went|go(?:es)?|gone|going)\s+(?:up|down)|improv(?:e[sd]?|ing)|worsen(?:s|ed|ing)?|narrow(?:s|ed|ing)|widen(?:s|ed|ing)?|"
+    r"plung(?:e[sd]?|ing)|doubl(?:e[sd]|ing)|halv(?:e[sd]|ing))\b|"
+    r"上升|上漲|上涨|升高|攀升|提高|提升|增加|增長|增长|增多|下降|下跌|下滑|降低|減少|减少|成長|成长|衰退|惡化|恶化|改善", re.IGNORECASE)
+_NO_CHANGE_RE = re.compile(
+    r"\b(?:stable|unchanged|constant|steady|flat|no\s+(?:\w+\s+)?change|(?:not|n[’']t)\s+change)\b|"
+    r"穩定|稳定|不變|不变|持平|沒有變化|没有变化|無變化|无变化|未改變|未改变", re.IGNORECASE)
 
 
 def _trend_added_or_lost(before_text: str, after_text: str) -> bool:
-    """A claim that stated no change now states one, or the reverse."""
+    """A claim of no change now states a change, or the reverse.
+
+    Only this explicit exchange is reported. Comparatives ('more than half') and verbs alone ('cut into
+    sections') are too often harmless to block a proofread.
+    """
     for splitter in (r"[;；]|,\s*(?:while|whereas|but)\b|[，,]\s*(?:而|但)", r"(?!)"):
-        before, after = ([_NOT_TREND_RE.sub(" ", c) for c in _claims(t, splitter)] for t in (before_text, after_text))
+        before, after = (_claims(t, splitter) for t in (before_text, after_text))
         if len(before) == len(after):
             break
     else:
-        before, after = [_NOT_TREND_RE.sub(" ", before_text)], [_NOT_TREND_RE.sub(" ", after_text)]
+        before, after = [before_text], [after_text]
 
     def words(claim: str) -> list[str]:
-        return [_stem(w) for w in re.findall(r"[\u3400-\u9fff]|[^\W_]+", _TREND_RE.sub(" ", claim).lower())]
+        rest = _NO_CHANGE_RE.sub(" ", _TREND_RE.sub(" ", claim))
+        return [_stem(w) for w in re.findall(r"[\u3400-\u9fff]|[^\W_]+", rest.lower())]
+
+    def state(claim: str) -> str:
+        still, moved = _NO_CHANGE_RE.search(claim), _TREND_RE.search(claim)
+        return "" if bool(still) == bool(moved) else "still" if still else "moved"
 
     a_words = [words(a) for a in after]
     for i, claim in enumerate(before):   # each claim is compared with the one that shares most of its words
         likeness = [SequenceMatcher(None, words(claim), a, autojunk=False).ratio() + (k == i) * 1e-6
                     for k, a in enumerate(a_words)]
-        other = after[likeness.index(max(likeness))]
-        b_states, a_states = (_TREND_RE.search(_BARE_COMPARATIVE_RE.sub(" ", c)) for c in (claim, other))
-        if (b_states and not _TREND_RE.search(other)) or (a_states and not _TREND_RE.search(claim)):
+        if {state(claim), state(after[likeness.index(max(likeness))])} == {"still", "moved"}:
             return True
     return False
 

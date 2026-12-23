@@ -374,6 +374,11 @@ def test_citations_without_a_reference_list_are_reported(tmp_path):
     ("The effects were not significant in either of the two treatment groups.",
      "The effects in either of the two treatment groups were not significant.", False),
     ("We cut the samples into thin sections.", "We sliced the samples into thin sections.", False),
+    ("The samples were cut into sections.", "The samples were sliced into sections.", False),
+    ("Model A outperforms Model B.", "Model A performs better than Model B.", False),
+    ("More than half of respondents agreed.", "Over half of respondents agreed.", False),
+    ("The method works only for small samples and does not scale.",
+     "The method works for small samples only and does not scale.", False),
     ("We sampled more than 50 sites.", "We sampled over 50 sites.", False),
     ("我們在冬季取樣，2020和2021年都採用相同流程。", "我們在冬季採樣，2020和2021年都採用相同流程。", False),
     ("Flow increased. We collected additional samples.", "Flow increased. We collected more samples.", False),
@@ -396,8 +401,3 @@ def test_strict_proofread_follows_the_claim_not_the_sentence_number(before, afte
 def test_author_of_a_chinese_multi_year_citation_is_compared():
     drift = epistemic.meaning_drift("流量上升（張三，2020a、2020b）。", "流量上升（李四，2020a、2020b）。")
     assert [d["kind"] for d in drift] == ["citation"]
-
-
-def test_trend_check_knows_every_direction_word():
-    words = epistemic._UP_WORDS | epistemic._DOWN_WORDS if hasattr(epistemic, "_DOWN_WORDS") else epistemic._UP_WORDS
-    assert [w for w in words if epistemic.DIRECTION_TOKEN_RE.search(w) and not epistemic._TREND_RE.search(w)] == []
