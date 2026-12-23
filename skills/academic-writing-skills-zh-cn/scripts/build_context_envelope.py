@@ -156,7 +156,10 @@ RQ_RE = re.compile(
     r"|\b(?:overarching\s+goal|primary\s+objective|main\s+objective|aim\s+of\s+this\s+(?:study|paper|work)"
     r"|this\s+(?:study|paper)\s+(?:examines|evaluates|investigates|tests|asks|develops|compares|addresses)"
     r"|we\s+(?:ask|test|examine|evaluate|investigate)\s+(?:whether|how|to\s+what\s+extent|two|three|four)"
-    r"|specifically,\s+we\s+(?:test|examine|evaluate|ask|compare))\b",
+    r"|specifically,\s+we\s+(?:test|examine|evaluate|ask|compare)"
+    r"|(?:our|the)\s+(?:main\s+|primary\s+)?(?:goal|aim|objective|purpose)\s+(?:is|was|of\s+this\s+(?:study|paper|work)\s+(?:is|was))\s+to"
+    r"|we\s+(?:therefore\s+|then\s+)?ask\s+(?:the\s+following|two|three|four|five))\b"
+    r"|本(?:研究|文)(?:旨在|的?目的|探討|探讨|檢驗|检验|比較|比较|評估|评估)|研究(?:問題|问题)\s*[一二三四五\d]",
     re.IGNORECASE,
 )
 
@@ -3988,6 +3991,7 @@ def build_architecture_spine(
     abstract_texts: list[str] = []
     highlights_texts: list[str] = []
     rq_locks: list[str] = []
+    closing_sentences: list[str] = []   # used only when the Introduction states no question or goal
     gap_sentences: list[str] = []
     methods_subsection_leads: list[str] = []
     methods_locks: list[str] = []
@@ -4046,8 +4050,8 @@ def build_architecture_spine(
                     rq_locks.append(f"[{b['id']}] {s}")
                 elif GAP_RE.search(s) and len(gap_sentences) < 5:
                     gap_sentences.append(f"[{b['id']}] {s}")
-                elif is_closing_intro and len(rq_locks) < 2 and len(s.split()) >= 10:
-                    rq_locks.append(f"[{b['id']}] {s}")
+                elif is_closing_intro and len(closing_sentences) < 2 and len(s.split()) >= 10:
+                    closing_sentences.append(f"[{b['id']}] {s}")
                 if NONCLAIM_RE.search(s) and len(nonclaims_and_limits) < 12:
                     nonclaims_and_limits.append(f"[{b['id']}|Intro] {s}")
         elif role == "methods":
@@ -4243,6 +4247,18 @@ def build_architecture_spine(
         return out
 
     # Map explicit RQ/SQ/H labels across Results/Discussion sections
+    if not intro_paragraphs and not rq_locks:   # a lone section, or a draft without an Introduction heading
+        lone = {"other"} if any(b["is_heading"] for b in blocks) else {"other", "front_matter"}
+        for b in blocks:
+            if b["is_heading"] or b["kind"] != "paragraph" or b.get("section_role", "other") not in lone:
+                continue
+            for s in split_sentences(b["text"]):
+                if RQ_RE.search(s):
+                    rq_locks.append(f"[{b['id']}] {s}")
+                elif GAP_RE.search(s) and len(gap_sentences) < 5:
+                    gap_sentences.append(f"[{b['id']}] {s}")
+    if not rq_locks:
+        rq_locks = closing_sentences
     rq_labels = sorted(set(re.findall(r"\b(?:RQ|SQ|H)\d+[a-z]?\b", " ".join(rq_locks), re.IGNORECASE)))
     results_text = " ".join(b["text"] for b in blocks if not b["is_heading"] and b.get("section_role") in {"results", "discussion"})
     unmapped_rqs = [lbl for lbl in rq_labels if not re.search(rf"\b{re.escape(lbl)}\b", results_text, re.IGNORECASE)]

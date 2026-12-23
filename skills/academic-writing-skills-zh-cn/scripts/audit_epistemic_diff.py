@@ -300,9 +300,12 @@ def _citation_set(text: str) -> set[str]:
              for m in _LAST_NAME_YEAR_RE.finditer(text) for work in _works(m[3])}
     named |= {f"zh:{m[1]}+{m[2]}:{work}" for m in _ZH_COAUTHORS_RE.finditer(text)
               if m[1] not in _ZH_NOT_NAMES for work in _works(m[3])}
-    # '我們在田間，2020、2021 年' is a calendar statement: outside brackets, 年 marks one.
+    # '我們在田間，2020、2021 年' is a calendar statement: outside brackets, 年 marks one
+    # unless the words around it cite somebody ('根據張三，2020、2021 年的研究').
     named |= {f"zh-also:{m[1] if re.match(_ZH_SURNAME, m[1]) else ''}:{work}"
               for m in _ZH_AUTHOR_YEARS_RE.finditer(text) if re.search(r"[（(\[［][^）)\]］]*$", text[:m.end()]) or not re.match(r"\s*年", text[m.end():])
+              or re.match(r"\s*年\s*(?:的?(?:研究|分析|結果|结果|報告|报告|論文|论文|文獻|文献)|指出|發現|发现|提出|認為|认为)", text[m.end():])
+              or re.search(r"(?:根據|根据|依據|依据|參見|参见|引自)$", text[:m.start()])
               for work in _works(m[2])[1:]}
     return named | {key for key in _extract_citations(text) if key.startswith(("zh:", "num:", "tex:", "pandoc:"))}
 
@@ -385,6 +388,15 @@ def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) ->
         same_order = pairs == list(range(len(pairs)))
         if [n for _, n in b_contents] != [n for _, n in a_contents]:
             # A marker changed sentence. Only a moved full stop, which leaves the words in place, excuses that.
+            marked = []
+            for text in (before_text, after_text):
+                clauses = [(tuple(_stem(w) for w in re.findall(r"[\u3400-\u9fff]|[^\W_]+", marker.sub(" ", c.lower()))
+                                  if w not in _FUNCTION_WORDS and w not in _AUXILIARIES),
+                            bool(marker.search(RHETORICAL_NOT_ONLY_RE.sub(r"\1", c)))) for c in _claims(text, _CLAUSE_BREAK)]
+                every = [words for words, _ in clauses]
+                marked.append(sorted(words for words, has in clauses if has and every.count(words) == 1))
+            if marked[0] and marked[0] == marked[1] and len(marked[0]) == len(b_places):
+                return False   # every marked clause is still there, in another sentence
             b_plain, a_plain = ([w for w in words if w not in ("and", "but")] for words in (b_words, a_words))
             if SequenceMatcher(None, b_plain, a_plain, autojunk=False).ratio() < 0.9:
                 return True

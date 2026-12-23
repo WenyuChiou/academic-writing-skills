@@ -11,6 +11,16 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.7.3] - 2026-12-23
+
+### Added
+- **After-edit check (`COHER010`):** also reports a Chinese term that was renamed in two or more sentences but kept elsewhere.
+
+### Fixed
+- **Context envelope:** goal sentences and "We ask three questions" are recognized, sentences about the literature or the paper's outline are no longer labelled "Locked RQ/Goal" when the draft states its questions, and a draft without an Introduction heading keeps its questions.
+- **`audit_prose_patterns.py`:** given a manuscript instead of a state file, it now names the command to use.
+- **Strict proofread check:** keeps the author of "根據張三，2020、2021 年的研究", and accepts a moved full stop together with a small wording change.
+
 ## [2.7.2] - 2026-12-23
 
 ### Fixed
