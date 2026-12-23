@@ -70,7 +70,7 @@
 <a id="functional-completeness-report"></a>
 ## 功能完整性報告
 
-每次檢核結束時皆應附上精簡記錄：
+交付前於內部默默執行此檢核；僅在投稿前閘門稽核或使用者明確要求時才輸出精簡記錄：
 
 ```text
 FUNCTIONAL-COMPLETENESS RETROSPECTIVE

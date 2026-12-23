@@ -1,6 +1,6 @@
 # Reporting-Guideline Checklists (Optional Overlay)
 
-Load only the checklist matching the active study design and report each item with a manuscript location (`present`, `partial`, `missing`, `not applicable`, or `source unavailable`). Do not require a checklist for unrelated designs or fabricate missing study details.
+Load only the checklist matching the active study design and surface only `missing` and `partial` items on the first screen; record `present`, `not applicable`, and `source unavailable` rows in the collapsed Review Record. Do not require a checklist for unrelated designs or fabricate missing study details.
 
 ## Trigger and Exclusion Cues
 

@@ -32,7 +32,8 @@ def test_readme_names_agent_clients_without_a_testing_badge(name):
     ):
         assert client in opening, (name, client)
     assert "install_flat_host_shims.py" in text, name
-    assert "depend on the host" in opening or "依 host 而定" in opening
+    assert "workflow-cover.png" in opening
+    assert opening.index("workflow-cover.png") < opening.index("# Academic Writing Skills")
 
 
 @pytest.mark.parametrize("name", ["README.md", "README.zh-TW.md"])
