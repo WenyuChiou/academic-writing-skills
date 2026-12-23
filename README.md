@@ -1,8 +1,12 @@
+<div align="center">
+
 English | [繁體中文](./README.zh-TW.md) | [简体中文](./README.zh-CN.md) · Part of [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills)
 
 [![plugin version](https://img.shields.io/badge/plugin-v2.7.2-blue.svg)](./CHANGELOG.md) [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 ![Academic writing workflow: Ground, Develop, Draft, Review, and Revise, with evidence linked to the manuscript and a revision loop back to development and drafting.](./docs/images/workflow-cover.png)
+
+</div>
 
 # Academic Writing Skills
 
@@ -14,13 +18,17 @@ English | [繁體中文](./README.zh-TW.md) | [简体中文](./README.zh-CN.md) 
 
 **Coding & CLI agents**
 
-<img src="./docs/images/chips/chip-claude-code.svg" alt="Claude Code" height="28"> <img src="./docs/images/chips/chip-codex.svg" alt="Codex" height="28"> <img src="./docs/images/chips/chip-cursor.svg" alt="Cursor" height="28"> <img src="./docs/images/chips/chip-antigravity.svg" alt="Antigravity" height="28">
+<img src="./docs/images/chips/chip-claude-code.svg" alt="Claude Code" height="28"> <img src="./docs/images/chips/chip-codex.svg" alt="Codex" height="28"> <img src="./docs/images/chips/chip-gemini.svg" alt="Gemini" height="28"> <img src="./docs/images/chips/chip-antigravity.svg" alt="Antigravity" height="28"> <img src="./docs/images/chips/chip-cursor.svg" alt="Cursor" height="28"> <img src="./docs/images/chips/chip-openclaw.svg" alt="OpenClaw" height="28">
 
 <sub>Also compatible with **OpenCode**, **Hermes Agent**, **Factory Droid**, and other **Agent Skills** clients.</sub>
 
-**Personal & chat apps**
+**Personal agents**
 
-<img src="./docs/images/chips/chip-openclaw.svg" alt="OpenClaw" height="28"> <img src="./docs/images/chips/chip-muse.svg" alt="Meta Muse" height="28"> <img src="./docs/images/chips/chip-claude.svg" alt="Claude" height="28"> <img src="./docs/images/chips/chip-chatgpt.svg" alt="ChatGPT" height="28">
+<img src="./docs/images/chips/chip-claude-duet.svg" alt="Claude Duet" height="28"> <img src="./docs/images/chips/chip-muse.svg" alt="Meta Muse" height="28"> <img src="./docs/images/chips/chip-grok-bot.svg" alt="Grok Bot" height="28"> <img src="./docs/images/chips/chip-dots.svg" alt="dots" height="28">
+
+**Chat & web apps**
+
+<img src="./docs/images/chips/chip-claude.svg" alt="Claude" height="28"> <img src="./docs/images/chips/chip-chatgpt.svg" alt="ChatGPT" height="28"> <img src="./docs/images/chips/chip-gemini.svg" alt="Gemini" height="28">
 
 ## Before and after
 
