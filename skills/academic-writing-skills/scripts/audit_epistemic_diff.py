@@ -300,14 +300,15 @@ def _citation_set(text: str) -> set[str]:
              for m in _LAST_NAME_YEAR_RE.finditer(text) for work in _works(m[3])}
     named |= {f"zh:{m[1]}+{m[2]}:{work}" for m in _ZH_COAUTHORS_RE.finditer(text)
               if m[1] not in _ZH_NOT_NAMES for work in _works(m[3])}
-    # '我們在田間，2020、2021 年' is a calendar statement: a citation year is never followed by 年.
+    # '我們在田間，2020、2021 年' is a calendar statement: outside brackets, 年 marks one.
     named |= {f"zh-also:{m[1] if re.match(_ZH_SURNAME, m[1]) else ''}:{work}"
-              for m in _ZH_AUTHOR_YEARS_RE.finditer(text) if not re.match(r"\s*年", text[m.end():])
+              for m in _ZH_AUTHOR_YEARS_RE.finditer(text) if re.search(r"[（(]", m[0]) or not re.match(r"\s*年", text[m.end():])
               for work in _works(m[2])[1:]}
     return named | {key for key in _extract_citations(text) if key.startswith(("zh:", "num:", "tex:", "pandoc:"))}
 
 
 _MOVED = 3   # words (or Chinese characters) that a marker may pass without being called moved
+_CLAUSE_BREAK = r"[;；]|,\s*(?:and|while|whereas|but)\b|[，,]\s*(?:而|但)"
 _AUXILIARIES = frozenset("do does did".split())
 _FUNCTION_WORDS = frozenset("the a an is are was were be been remain remained this that these those it".split())
 _PREPOSITIONS = frozenset("in at on for to among during with within under after before when where from by between".split())
@@ -391,7 +392,9 @@ def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) ->
             return any(_marker_moved(b, a, marker) for b, a in zip(_claims(before_text), _claims(after_text)))
     matcher = SequenceMatcher(None, b_words, a_words, autojunk=False)
     if matcher.ratio() < 0.8 and sorted(b_words) != sorted(a_words):
-        return len(b_contents) == len(a_contents) and [n for _, n in b_contents] != [n for _, n in a_contents]
+        b_counts, a_counts = ([len(marker.findall(RHETORICAL_NOT_ONLY_RE.sub(r"\1", c))) for c in _claims(t, _CLAUSE_BREAK)]
+                              for t in (before_text, after_text))
+        return len(b_counts) == len(a_counts) and b_counts != a_counts
     spots = {b + k: a + k for b, a, size in matcher.get_matching_blocks() for k in range(size)}
     for b_at, a_at, b_claim, a_claim in zip(b_places, a_places, b_claims, a_claims):
         after_word = next((spots[k] for k in range(b_at, len(b_words)) if k in spots), len(a_words))

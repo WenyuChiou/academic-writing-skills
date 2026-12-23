@@ -367,6 +367,10 @@ def test_citations_without_a_reference_list_are_reported(tmp_path):
     ("Flow did not fall in May. Rainfall fell in May.", "Flow fell in May. Rainfall did not fall in May.", True),
     ("Mean annual flow at the lower gauge did not rise after the dam was built. Mean annual rainfall over the basin rose.",
      "Mean annual flow at the lower gauge rose after the dam was built. Mean annual rainfall over the basin did not rise.", True),
+    ("Samples were collected at the same station every day throughout the trial. "
+     "The treatment did not reduce flow, and rainfall increased during winter.",
+     "Samples were collected at the same station every day throughout the trial. "
+     "The treatment reduced streamflow, and precipitation did not increase during winter.", True),
     ("In May, group A did not differ but group B did differ.", "Group A did differ but in May group B did not differ.", True),
     # Harmless edits
     ("The treatment did not reduce flow. The control reduced flow.",
@@ -415,5 +419,7 @@ def test_author_of_a_chinese_multi_year_citation_is_compared():
     assert epistemic.meaning_drift("流量上升（參見張三，2020、2021）。", "流量上升（參見李四，2020、2021）。")
     assert epistemic.meaning_drift("流量上升（見張三（2020）；李四，2021、2022）。", "流量上升（見張三（2020）；王五，2021、2022）。")
     assert epistemic.meaning_drift("張三，2020、2021 都指出流量上升。", "李四，2020、2021 都指出流量上升。")
+    assert epistemic.meaning_drift("流量上升[張三，2020、2021]。", "流量上升[李四，2020、2021]。")
+    assert epistemic.meaning_drift("張三（2020、2021 年）指出流量上升。", "李四（2020、2021 年）指出流量上升。")
     assert epistemic.meaning_drift("流量上升（ 張三，2020、2021）。", "流量上升（ 李四，2020、2021）。")
     assert not epistemic.meaning_drift("流量上升（張三，2020、2021）。", "流量上升（ 張三，2020、2021）。")
