@@ -97,7 +97,7 @@ def frontmatter(path: Path) -> dict[str, str]:
 def test_plugin_manifest_marks_major_architecture_release():
     manifest = json.loads(read(ROOT / ".claude-plugin" / "plugin.json"))
     assert manifest["name"] == "academic-writing-skills"
-    assert manifest["version"] == "2.7.0"
+    assert manifest["version"] == "2.7.1"
     locale_manifest = json.loads(read(ROOT / "locales" / "translation-manifest.json"))
     assert locale_manifest["source_version"] == manifest["version"]
     guide_version = re.search(
@@ -998,6 +998,8 @@ def test_v17_scoped_envelope_delegate_runner_and_salience_gates(tmp_path):
     } <= installed_names
     assert (tmp_path / "manuscript-delegate-pass" / "SKILL.md").is_file()
     assert (tmp_path / "manuscript-delegate-pass" / "scripts" / "run_scoped_manuscript_pass.py").is_file()
+    for path in ("assets/figure_kit.py", "assets/figure_specs/water.json", "references/field-writing-profiles.md"):
+        assert (tmp_path / "manuscript-delegate-pass" / path).is_file(), path
 
     # Verify multi-backend --dry-run-command CLI assembly via standalone shim script
     md_doc = tmp_path / "synthetic_paper.md"

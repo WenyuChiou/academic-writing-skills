@@ -59,11 +59,17 @@ DELEGATE_REQUIRED_REFERENCES = (
     "outline-to-paragraph.md",
     "revising-across-requests.md",
     "structure-and-flow-review.md",
+    "field-writing-profiles.md",
+    "study-design-adapters.md",
 )
 DELEGATE_REQUIRED_ASSETS = (
     "manuscript_state_template.json",
     "publication_clean.mplstyle",
     "publication_figure_template.py",
+    "figure_kit.py",
+    "figure_specs/cs.json",
+    "figure_specs/general.json",
+    "figure_specs/water.json",
 )
 MARKER_NAME = ".flat_shim_origin.json"
 
@@ -190,6 +196,7 @@ def _install_delegate_alias(repo_root: Path, dest_dir: Path, version: str, force
         src_asset = core_src / "assets" / asset_name
         if not src_asset.is_file():
             raise FileNotFoundError(f"missing required delegate asset: {src_asset}")
+        (dst / "assets" / asset_name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src_asset, dst / "assets" / asset_name)
         copied += 1
 

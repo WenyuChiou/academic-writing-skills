@@ -343,3 +343,31 @@ def test_citations_without_a_reference_list_are_reported(tmp_path):
     draft.write_text("Storage fell (Lee, 2020). Chen et al. (2021) saw the same in dry years.\n", encoding="utf-8")
     report = run_manuscript_check(draft)
     assert any(item["code"] == "TEXT003" for item in report["diagnostic_findings"])
+
+
+@pytest.mark.parametrize("before, after, changed", [
+    ("The effect held only in rural counties. The effect held in urban counties.",
+     "The effect held in rural counties. The effect held only in urban counties.", True),
+    ("The effect was tested in A. The effect was significant. We then tested B. The effect was not significant.",
+     "The effect was tested in A. The effect was not significant. We then tested B. The effect was significant.", True),
+    ("甲組顯著上升。乙組未顯著上升。", "甲組未顯著上升。乙組顯著上升。", True),
+    ("Flow remained stable during summer.", "Flow increased during summer.", True),
+    ("流量在夏季維持穩定。", "流量在夏季增加。", True),
+    ("Flow increased during summer.", "Flow remained stable during summer.", True),
+    # Harmless edits
+    ("We compared two groups. Excluding Group A, which was not sampled in May, the gap closed.",
+     "We compared two groups, excluding Group A, which was not sampled in May. The gap closed.", False),
+    ("In urban counties, flow did not rise.", "Flow did not rise in urban counties.", False),
+    ("Flow did not significantly rise.", "Flow did not rise significantly.", False),
+    ("Storage only rose in rural counties.", "Storage rose only in rural counties.", False),
+    ("Flow climbed during summer.", "Flow increased during summer.", False),
+    ("Flow rose in May. It then increased again.", "Flow rose in May and then increased again.", False),
+])
+def test_strict_proofread_follows_the_claim_not_the_sentence_number(before, after, changed):
+    kinds = {d["kind"] for d in epistemic.meaning_drift(before, after)}
+    assert bool(kinds) is changed, kinds
+
+
+def test_author_of_a_chinese_multi_year_citation_is_compared():
+    drift = epistemic.meaning_drift("流量上升（張三，2020a、2020b）。", "流量上升（李四，2020a、2020b）。")
+    assert [d["kind"] for d in drift] == ["citation"]

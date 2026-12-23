@@ -11,6 +11,7 @@ Flags unauthorized drift introduced during de-AI or clarity rewrites:
 from __future__ import annotations
 
 import argparse
+from difflib import SequenceMatcher
 import json
 import re
 from pathlib import Path
@@ -63,7 +64,7 @@ SCOPE_RE = re.compile(r"\b(?:only|solely|exclusively)\b|(?<!不)(?:僅|仅)|只(
 # Common surnames, without characters that also end an ordinary word before a two-character name (于, 和, 由, 高, 方, 同).
 _ZH_SURNAME = ("[王李張张劉刘陳陈楊杨黃黄趙赵吳吴周徐孫孙馬马朱胡郭林何羅罗鄭郑梁謝谢宋唐許许韓韩馮冯鄧邓曹彭曾蕭萧肖蔡潘田董袁余葉叶蔣蒋"
                "杜蘇苏魏程呂吕沈盧卢姚鍾钟譚谭范汪廖賴赖邱洪江顏颜柯莊庄詹簡简]")
-CJK_CITE_RE = re.compile(r"[\u4e00-\u9fff]*?(" + _ZH_SURNAME + r"?[\u4e00-\u9fff]{2})(?:等人?)?\s*(?:[（(]|[,，]\s*)((?:19|20)\d{2}[a-z]?)(?=[)）;；,，])")
+CJK_CITE_RE = re.compile(r"[\u4e00-\u9fff]*?(" + _ZH_SURNAME + r"?[\u4e00-\u9fff]{2})(?:等人?)?\s*(?:[（(]|[,，]\s*)((?:19|20)\d{2}[a-z]?)(?=\s*[)）;；,，、&和與与])")
 
 # Preserves optional comparison operator, optional sign/minus, commas normalized, and leading dot (.05)
 NUMBER_TOKEN_RE = re.compile(
@@ -303,6 +304,68 @@ def _citation_set(text: str) -> set[str]:
     return named | {key for key in _extract_citations(text) if key.startswith(("zh:", "num:", "tex:", "pandoc:"))}
 
 
+_MOVED = 3   # words (or Chinese characters) that a marker may pass without being called moved
+
+
+def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) -> bool:
+    """Whether 'not' or 'only' now sits by other words, although it occurs equally often.
+
+    Position is followed through the shared words, not through sentence numbers, so a moved full stop is
+    harmless. Where the words themselves were reordered, the marker's own neighbours are compared instead.
+    """
+    def split(text: str) -> tuple[list[str], list[int]]:
+        text = marker.sub(" \0 ", RHETORICAL_NOT_ONLY_RE.sub(r"\1", text).lower())
+        words: list[str] = []
+        places: list[int] = []
+        for token in re.findall(r"\0|[\u3400-\u9fff]|[^\W_]+", text):
+            if token == "\0":
+                places.append(len(words))
+            else:
+                words.append(token)
+        return words, places
+
+    (b_words, b_places), (a_words, a_places) = split(before_text), split(after_text)
+    if not b_places or len(b_places) != len(a_places):
+        return False
+    matcher = SequenceMatcher(None, b_words, a_words, autojunk=False)
+    if matcher.ratio() < 0.8:
+        return False   # too much rewording to follow a position
+    spots = {b + k: a + k for b, a, size in matcher.get_matching_blocks() for k in range(size)}
+    for b_at, a_at in zip(b_places, a_places):
+        after_word = next((spots[k] for k in range(b_at, len(b_words)) if k in spots), len(a_words))
+        before_word = next((spots[k] + 1 for k in range(b_at - 1, -1, -1) if k in spots), 0)
+        if min(abs(a_at - after_word), abs(a_at - before_word)) < _MOVED:
+            continue
+        reordered = sorted(b_words) == sorted(a_words) and b_words != a_words
+        if reordered and b_words[max(0, b_at - 2):b_at + 1] == a_words[max(0, a_at - 2):a_at + 1]:
+            continue
+        return True
+    return False
+
+
+# Verbs of change, with common synonyms, so that "climbed" for "rose" is not a new finding.
+_TREND_RE = re.compile(
+    r"\b(?:increas(?:e[sd]?|ing)|rose|ris(?:e|en|es|ing)|gr(?:ew|ows?|own|owing|owth)|decreas(?:e[sd]?|ing)|declin(?:e[sd]?|ing)|"
+    r"drop(?:s|ped|ping)?|fell|fall(?:s|en|ing)?|shr(?:ank|inks?|unk|inking)|climb(?:s|ed|ing)?|surg(?:e[sd]?|ing)|"
+    r"(?:went|go(?:es)?|gone|going)\s+(?:up|down)|reduc(?:e[sd]?|ing|tions?)|improv(?:e[sd]?|ing|ements?)|gain(?:s|ed)?|"
+    r"expand(?:s|ed|ing)?|worsen(?:s|ed|ing)?|(?:up|down)ward|plung(?:e[sd]?|ing)|dip(?:s|ped)?|lower(?:ed|s|ing)|rais(?:e[sd]?|ing)|"
+    r"doubl(?:e[sd]?|ing)|halv(?:e[sd]?|ing)|higher|lower|greater|less|more|larger|smaller|exceed(?:s|ed)?|outperform(?:s|ed)?)\b|"
+    r"\bcut(?:s|ting)?\b|(?<![\w.])[+\-−]\d[\d.]*|"   # '-2.4%' may become 'a 2.4% decrease'
+    r"[上下][升降漲涨跌滑]|提高|提升|增[加長长至多]|升[至高]|攀升|走[高低]|降[低至]|減[少至弱]|减[少至弱]|成長|成长|衰退|縮小|缩小|惡化|恶化|改善|"
+    r"[高低優优劣][於于]", re.IGNORECASE)
+
+
+def _trend_added_or_lost(before_text: str, after_text: str) -> bool:
+    """A sentence that stated no change now states one, or the reverse."""
+    before, after = ([len(_TREND_RE.findall(s)) for s in _split_sents(t)] for t in (before_text, after_text))
+    if sum(before) == sum(after):
+        return False
+    if len(before) != len(after):
+        before, after = [sum(before)], [sum(after)]
+    directed = [bool(_direction_sequence(t)) for t in (before_text, after_text)]
+    return any(directed) and any(bool(b) != bool(a) for b, a in zip(before, after))
+
+
 def meaning_drift(before_text: str, after_text: str) -> list[dict[str, Any]]:
     """Changes that a proofread must not contain, using whole-passage counts so harmless rewording passes.
 
@@ -317,14 +380,13 @@ def meaning_drift(before_text: str, after_text: str) -> list[dict[str, Any]]:
     b_neg, a_neg = _negation_hits(before_text), _negation_hits(after_text)
     if len(b_neg) != len(a_neg):
         add("negation", b_neg, a_neg)
-    else:   # the same number of negations can still sit in different claims
-        b_claims, a_claims = ([len(_negation_hits(c)) for c in re.split(r"[;；]", ";".join(_split_sents(t))) if c.strip()]
-                              for t in (before_text, after_text))
-        if len(b_claims) == len(a_claims) and b_claims != a_claims:
-            add("negation moved to another claim", b_claims, a_claims)
+    elif _marker_moved(before_text, after_text, NEGATION_RE):
+        add("negation moved to another claim", b_neg, a_neg)
     b_scope, a_scope = (len(SCOPE_RE.findall(RHETORICAL_NOT_ONLY_RE.sub(r"\1", t))) for t in (before_text, after_text))
     if b_scope != a_scope:
         add("scope limit", b_scope, a_scope)
+    elif _marker_moved(before_text, after_text, SCOPE_RE):
+        add("scope limit moved to another claim", b_scope, a_scope)
     b_causal, a_causal = _tier_counts(before_text, CAUSAL_PATTERNS), _tier_counts(after_text, CAUSAL_PATTERNS)
     if a_causal[3] > b_causal[3]:
         add("causal strength", b_causal, a_causal)
@@ -335,6 +397,8 @@ def meaning_drift(before_text: str, after_text: str) -> list[dict[str, Any]]:
     shift = {word: a_dir.count(word) - b_dir.count(word) for word in ("UP", "DOWN")}
     if shift["UP"] * shift["DOWN"] < 0 or (sorted(b_dir) == sorted(a_dir) and b_dir != a_dir):
         add("direction", b_dir, a_dir)
+    elif _trend_added_or_lost(before_text, after_text):
+        add("trend added or removed", b_dir, a_dir)
     b_cites, a_cites = _citation_set(before_text), _citation_set(after_text)
     if b_cites != a_cites:
         add("citation", sorted(b_cites - a_cites), sorted(a_cites - b_cites))
