@@ -300,8 +300,12 @@ def _citation_set(text: str) -> set[str]:
              for m in _LAST_NAME_YEAR_RE.finditer(text) for work in _works(m[3])}
     named |= {f"zh:{m[1]}+{m[2]}:{work}" for m in _ZH_COAUTHORS_RE.finditer(text)
               if m[1] not in _ZH_NOT_NAMES for work in _works(m[3])}
-    # The author is kept only when it starts with a surname: '我們在冬季取樣，2020和2021年' is not a citation of '取樣'.
-    named |= {f"zh-also:{m[1] if re.match(_ZH_SURNAME, m[1]) else ''}:{work}"
+    # The author is kept only for a surname in citation brackets: '我們在田間，2020、2021年' does not cite '田間'.
+    def author(m: re.Match[str]) -> str:
+        bracketed = re.search(r"[（(]", m[0]) or text[max(0, m.start() - 1):m.start()] in tuple("（(;；")
+        return m[1] if bracketed and re.match(_ZH_SURNAME, m[1]) else ""
+
+    named |= {f"zh-also:{author(m)}:{work}"
               for m in _ZH_AUTHOR_YEARS_RE.finditer(text) for work in _works(m[2])[1:]}
     return named | {key for key in _extract_citations(text) if key.startswith(("zh:", "num:", "tex:", "pandoc:"))}
 
@@ -372,6 +376,13 @@ def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) ->
         pairs = _pair_claims(*by_claim)
         if sorted(pairs, key=str) == sorted(range(len(pairs)), key=str) and pairs != sorted(pairs):
             return any(n != a_contents[k][1] for (_, n), k in zip(b_contents, pairs))   # sentences were reordered
+        same_order = pairs == list(range(len(pairs)))
+        if [n for _, n in b_contents] != [n for _, n in a_contents]:
+            # A marker changed sentence. Only a moved full stop, which leaves the words in place, excuses that.
+            if same_order or SequenceMatcher(None, b_words, a_words, autojunk=False).ratio() < 0.9:
+                return True
+        elif same_order and len(pairs) > 1:
+            return any(_marker_moved(b, a, marker) for b, a in zip(_claims(before_text), _claims(after_text)))
     matcher = SequenceMatcher(None, b_words, a_words, autojunk=False)
     if matcher.ratio() < 0.8 and sorted(b_words) != sorted(a_words):
         return len(b_contents) == len(a_contents) and [n for _, n in b_contents] != [n for _, n in a_contents]

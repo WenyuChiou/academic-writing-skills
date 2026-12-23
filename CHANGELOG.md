@@ -11,6 +11,11 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.7.2] - 2026-12-23
+
+### Fixed
+- **Strict proofread check:** swapping which of two short claims is negated fails again ("Flow did not rise. Rainfall rose." exchanged); 2.7.1 had let it pass. Years after an ordinary Chinese word are no longer read as a citation.
+
 ## [2.7.1] - 2026-12-23
 
 ### Fixed
