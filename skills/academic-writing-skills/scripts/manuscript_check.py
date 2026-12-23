@@ -434,7 +434,16 @@ def run_manuscript_check(
                 "artifact": artifact_label,
                 "message": cit_report.get("error", "Citation audit error"),
             })
-        elif cit_report["status"] != "SKIPPED_NO_REFERENCES":
+        elif cit_report["status"] == "SKIPPED_NO_REFERENCES":
+            cited = {" ".join(m[0].split()) for m in re.finditer(
+                r"\([^()]*\b[^\W\d_][^()]*,\s*(?:19|20)\d{2}[a-z]?[^()]*\)"
+                r"|\b[A-Z][\w'’-]+(?:\s+(?:and|&)\s+[A-Z][\w'’-]+|\s+et\s+al\.)?\s+\((?:19|20)\d{2}[a-z]?\)"
+                r"|[\u4e00-\u9fff]{2,}\s*[（(](?:19|20)\d{2}[a-z]?[）)]", prose_text)}
+            if len(cited) >= 2:
+                diagnostics.append({
+                    "code": "TEXT003", "severity": "diagnostic", "artifact": artifact_label, "match": "; ".join(sorted(cited)[:3]),
+                    "message": f"{len(cited)} author-year citations found but no reference list in this file, so citations were not checked"})
+        else:
             checks_run.append("citations")
             metadata["citations"] = {
                 "style": cit_report["style"],

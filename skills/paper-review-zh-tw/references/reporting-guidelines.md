@@ -1,6 +1,6 @@
 # 報告準則檢核清單（選用疊加層）
 
-僅載入與當前研究設計相符的清單，並逐項標註稿件位置與狀態（`present`、`partial`、`missing`、`not applicable` 或 `source unavailable`）。切勿對無關設計強加清單，或捏造缺失的研究細節。
+僅載入與當前研究設計相符的清單，並第一屏僅列出 `missing` 與 `partial` 項目；`present`、`not applicable` 與 `source unavailable` 收合於審查紀錄。切勿對無關設計強加清單，或捏造缺失的研究細節。
 
 ## 觸發與排除線索
 

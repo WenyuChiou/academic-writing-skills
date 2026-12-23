@@ -51,7 +51,7 @@ After review:
 
 - report which overlay was applied
 - identify conflicts, exceptions, and waivers
-- include the functional-completeness retrospective
+- run the functional-completeness retrospective internally (include it in the Review Record only for submission-gate audits or when explicitly requested)
 
 ## Venue Profile
 

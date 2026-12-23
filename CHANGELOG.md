@@ -19,7 +19,7 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 - **`manuscript_check.py --baseline`:** adds the comparison above as diagnostics.
 - **Outline-to-paragraph guide (`references/outline-to-paragraph.md`, EN/zh-TW/zh-CN):** four layers from paper to sentence, orders for eight paragraph jobs, sentence links, and a findings order that explains a display only at first encounter and returns to the question.
 - **Revising across requests (`references/revising-across-requests.md`, EN/zh-TW/zh-CN):** a *Still to change* list that carries unfinished consequences of one edit into the next request; checks for polishing, one-section edits, renames, and replaced data; repair order for text that sounds like AI; paraphrasing from meaning; a consistency pass before a full review.
-- **`audit_revision_coherence.py`** also locates partial renames in English (`COHER010`), changed headings and paragraph breaks (`COHER011`), added or removed years, and spelled counts, follows `\input` files, and reads appendices after the references.
+- **`audit_revision_coherence.py`** also locates partial renames in English (`COHER010`), changed headings and paragraph breaks (`COHER011`), added or removed years, spelled counts, and an announced number of questions that differs from the labelled ones (`COHER005`), follows `\input` files, and reads appendices after the references.
 - **Field writing profiles (`references/field-writing-profiles.md`):** computer science and machine learning, water resources and hydrology, and a fill-in profile for any other field.
 - **Field-adaptable figure templates (`assets/figure_kit.py`, `assets/figure_specs/`):** diagram, lines, intervals, scatter, hydrograph, heatmap, and three-line table, edited through JSON or CSV and drawn at printed size. Mismatched data, reversed intervals, clipped points, and overflowing labels are refused.
 - **`audit_figure_style.py --placed-width-in`:** judges PDF text at its printed size.
@@ -34,7 +34,7 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 Found by an independent audit and by running the tools on published papers:
 - **Proofread verification accepted reversed meaning.** `verify_strict_preservation` now fails on changed negation, scope, certainty, causal strength, direction, or citations (`MEANING_DRIFT`), in English and Chinese. Previously "did not differ significantly" could become "differed significantly" with a `PASS` receipt.
 - **Citation matching:** given-name-first entries (ACL, natbib), Copernicus entries (HESS), GB/T 7714 entries, long Chinese organization names, `等人`, and the second author in 「甲（年）與乙（年）」. On one published ACL-style paper, false missing-reference findings fell from 43 to 1.
-- **`manuscript_check.py`:** placeholders block submission in `.md` and `.tex`; `\input` files, `\ref`, and `\cite` are checked, and unchecked citations are stated; empty files are an error; figure or table mentions without a caption are reported.
+- **`manuscript_check.py`:** placeholders block submission in `.md` and `.tex`; `\input` files, `\ref`, and `\cite` are checked, and unchecked citations are stated; empty files are an error; figure or table mentions without a caption are reported; citations without a reference list are reported as unchecked (`TEXT003`).
 - **Context envelope:** standard Chinese section headings now receive roles, so methods, limits, and abstract sync locks are no longer blank.
 - **Citation identity:** changing a lead author or a group author is now detected.
 - Chinese sentence repetition is detected; stock-phrase matching tolerates particles; ordinary or technical wording such as "in recent years" and 「閉環」 is reported without blocking.
@@ -42,6 +42,15 @@ Found by an independent audit and by running the tools on published papers:
 
 ### Credits
 - The computer science profile and some display rules adapt Zhuang Liu's Writing Guide and Figure & Table Guide (CC BY 4.0), reworded; no images or code were copied.
+
+## [2.6.1] - 2026-12-22
+
+### Changed
+
+- Streamlined `paper-review` (EN / `zh-tw` / `zh-cn`) to a 10-second human-first first screen (**Verdict**, **Must Fix**, **Your Call**, one-line **Missing Material**), moving tag chains, cross-round status, section-linked notes, passing checklist items, and `Review Record` into `<details>` blocks (or a one-line follow-up offer in chat) while running `Functional-Completeness Retrospective` silently unless requested.
+- Added dedicated `docs/PAPER_REVIEW{,.zh-TW,.zh-CN}.md` entry pages separating **Paper Review** (read-only critique) from **Academic Writing Skills** (drafting & revision).
+- Redesigned `README{,.zh-TW,.zh-CN}.md` to lead with the cover image first, followed by `reply-like-me`-style `28px` vector `chip-*.svg` tool groups, collapsed secondary figure examples (`ex2`–`ex4`), and concise non-defensive wording.
+- Qualified the figure text-clutter rule in `paper-review` for policy readers needing direct decision-threshold labels.
 
 ## [2.6.0] - 2026-12-22
 

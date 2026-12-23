@@ -1,6 +1,6 @@
 # 报告准则核查清单（选用叠加层）
 
-仅载入与当前研究设计相符的清单，并逐项标注稿件位置与状态（`present`、`partial`、`missing`、`not applicable` 或 `source unavailable`）。切勿对无关设计强加清单，或捏造缺失的研究细节。
+仅载入与当前研究设计相符的清单，并第一屏仅列出 `missing` 与 `partial` 项目；`present`、`not applicable` 与 `source unavailable` 收合于审查记录。切勿对无关设计强加清单，或捏造缺失的研究细节。
 
 ## 触发与排除线索
 

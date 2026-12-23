@@ -315,3 +315,31 @@ def test_redrawing_one_figure_keeps_other_captions(tmp_path):
 def test_strict_proofread_rejects_a_negation_moved_between_groups(after):
     before = "Group A was significant. Group B was not significant."
     assert any("negation" in d["kind"] for d in epistemic.meaning_drift(before, after))
+
+
+def test_one_word_condition_label_is_followed_after_a_rename():
+    text = ("Under Baseline, agents see today. In the {0} condition, agents also see earlier storms.\n\n"
+            "Agents store more water under {0} than under Baseline in dry years.\n\n"
+            "Costs rose under History while storage stayed flat.")
+    cues = arc.compare(text.format("History"), text.format("Cumulative"))["cues"]
+    assert any(cue["code"] == "COHER010" and "'History'" in cue["message"] for cue in cues)
+
+
+def test_added_year_questions_the_wave_count_but_not_another_study():
+    text = ("Lee et al. (2021) surveyed farmers across three waves.\n\nWe surveyed farmers in 2005, 2007{}.\n\n"
+            "We averaged the three-wave scores for each farm.")
+    cues = arc.compare(text.format(", and 2009"), text.format(", 2009, and 2011"))["cues"]
+    assert [cue["at"]["paragraph"] for cue in cues if cue["code"] == "COHER003"] == [3]
+
+
+@pytest.mark.parametrize("count, flagged", [("two", True), ("three", False)])
+def test_announced_questions_match_their_labels(count, flagged):
+    text = f"We ask {count} research questions.\n\nRQ1. Who stores?\n\nRQ2. When?\n\nRQ3. Why?\n\nWe study farms."
+    assert any(cue["code"] == "COHER005" for cue in arc.structure_cues(text)) is flagged
+
+
+def test_citations_without_a_reference_list_are_reported(tmp_path):
+    draft = tmp_path / "intro.md"
+    draft.write_text("Storage fell (Lee, 2020). Chen et al. (2021) saw the same in dry years.\n", encoding="utf-8")
+    report = run_manuscript_check(draft)
+    assert any(item["code"] == "TEXT003" for item in report["diagnostic_findings"])

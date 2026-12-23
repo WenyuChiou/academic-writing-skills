@@ -329,9 +329,13 @@ def _years(sentence: str) -> set[str]:
     return set(re.findall(r"(?<![\d.])(?:19|20)\d{2}(?![\d.]*\d)", text))
 
 
+# A capitalized word inside a sentence that is not part of a longer proper name or a citation.
+_LABEL = re.compile(r"(?<=[a-z,;:] )[*_]{0,2}([A-Z][a-z]{2,})\b(?!['’]s?|-|\s+(?:[A-Z&(]|et al|and [A-Z])|\s*\(\d)")
+
+
 def _phrases(text: str) -> Counter[str]:
-    """Two- and three-word English names, singular, that do not start or end on a common word."""
-    found: Counter[str] = Counter()
+    """Two- and three-word English names, singular, and one-word labels such as the 'History' condition."""
+    found: Counter[str] = Counter(m[1] for m in _LABEL.finditer(_CITATION.sub(" ", text)) if m[1].lower() not in _EN_COMMON)
     for part in re.split(r"[^\w\s-]+", text.lower()):
         words = [w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w for w in part.split()]
         for size in (2, 3):
@@ -513,11 +517,37 @@ def _question_cues(flat: list[dict[str, Any]]) -> list[dict[str, Any]]:
             for name, at in seen.items() if name not in answered]
 
 
+def _labelled_question_cues(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """'We ask two questions' followed by paragraphs that open with SQ1, SQ2 and SQ3."""
+    cues = []
+    for i, row in enumerate(rows):
+        for n, sentence in enumerate(row["sentences"]):
+            match = re.search(r"\b(two|three|four|five|six|[2-9])\s+(?:[a-z]+\s+){0,2}(?:questions|hypotheses|objectives|aims)\b"
+                              r"|([兩两二三四五六2-6])\s*(?:個|个|項|项)(?:研究|科學|科学)?(?:問題|问题|假設|假设|目標|目标)", sentence, re.I)
+            if not match:
+                continue
+            labels: dict[str, set[int]] = {}
+            for later in rows[i + 1:i + 8]:
+                label = re.match(r"[\s*_(]*(SQ|RQ|Q|H|O)\s?(\d)\b", later["sentences"][0]) if later["sentences"] else None
+                if label:
+                    labels.setdefault(label[1], set()).add(int(label[2]))
+                elif labels:
+                    break
+            raw = (match[1] or match[2]).lower()
+            count = int(raw) if raw.isdigit() else next(k for k, forms in _SPELLED.items() if raw in forms)
+            for name, found in labels.items():
+                if len(found) >= 2 and len(found) != count:
+                    item = {"p": row["paragraph"], "s": n + 1, "heading": row["heading"], "text": sentence}
+                    cues.append({"code": "COHER005", "at": _place(item), "message":
+                                 f"{count} announced, but {len(found)} labelled items follow ({name}{min(found)}-{name}{max(found)})."})
+    return cues
+
+
 def structure_cues(text: str) -> list[dict[str, Any]]:
     """Cues that need only one version of the manuscript."""
     rows = paragraphs_of(text)
     flat = _flat(rows)
-    return _count_cues(rows) + _abbreviation_cues(flat) + _section_cues(rows) + _question_cues(flat)
+    return _count_cues(rows) + _labelled_question_cues(rows) + _abbreviation_cues(flat) + _section_cues(rows) + _question_cues(flat)
 
 
 def _moved(pairs: dict[int, int]) -> set[int]:
@@ -688,7 +718,10 @@ def compare(before_text: str, after_text: str) -> dict[str, Any]:
                     continue
                 held = _counted(other["text"])
                 old_count = [n for noun in ("years", "年份", "年度") for n in held.get(noun, set()) & size]
-                if _years(other["text"]) == years_b or old_count:
+                waves = re.search(rf"\b(?:{'|'.join(size)})[\s-](?:survey[\s-])?(?:waves?|rounds?|time[\s-]points?)\b"
+                                  rf"|(?:{'|'.join(size)})(?:波|輪|轮)", _CITATION.sub(" ", other["text"]), re.I)
+                cited = _CITATION.search(other["text"])   # another study's waves
+                if _years(other["text"]) == years_b or old_count or waves and not cited:
                     cues.append({"code": "COHER003", "at": _place(other), "related": _place(item), "message":
                                  f"The years listed in paragraph {item['p']} changed from {', '.join(sorted(years_b))} to "
                                  f"{', '.join(sorted(years_a))}. Does the old set or its count still belong here?"})
@@ -718,7 +751,8 @@ def compare(before_text: str, after_text: str) -> dict[str, Any]:
         return [cue for cue in found if key(cue) not in known]
 
     cues += fresh(_abbreviation_cues(after), _abbreviation_cues(before), lambda c: c["name"])
-    cues += fresh(_count_cues(rows_a), _count_cues(rows_b), lambda c: (c["at"]["search"], c["message"]))
+    cues += fresh(_count_cues(rows_a) + _labelled_question_cues(rows_a), _count_cues(rows_b) + _labelled_question_cues(rows_b),
+                  lambda c: (c["at"]["search"], c["message"]))
     cues += fresh(_section_cues(rows_a), _section_cues(rows_b), lambda c: c["target"])
 
     cues += _rename_cues(before, after, pairs)

@@ -16,7 +16,7 @@ current location or artifact, evidence, coverage, issue status, and the smallest
 necessary action. Coverage is `CHECKED`, `NOT_APPLICABLE`, `OUTSIDE_SCOPE`, or
 `UNVERIFIED`. A checked criterion may still have an open issue; an unavailable
 artifact is not a confirmed omission. Use the round ledger's resolution states.
-Keep no-change outcomes as well as findings; do not infer coverage of unread text
+Keep no-change outcomes as well as findings in the collapsed Review Record so the first screen shows only open items; do not infer coverage of unread text
 from a short list of violations. Reuse equivalent records and consolidate repeated
 symptoms rather than producing a quota of comments or a numerical quality score.
 

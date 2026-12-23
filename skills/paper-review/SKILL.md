@@ -71,7 +71,7 @@ Before the passes, on a section or whole manuscript, complete the five structure
 2. **Design and methods:** verify sampling or source selection, measurement, model logic, estimand, assumptions, uncertainty, comparison design, and reproducibility as applicable.
 3. **Results and claim scope:** verify question-to-result coverage, statistical or computational evidence, alternative explanations, mechanisms, formal versus descriptive comparisons, and **display–prose numeric redundancy** (flag paragraphs that transcribe routine conforming subscale rows or repetitive same-verdict `95% CI` walls from tables/figures into prose; ensure illustrative rewrite suggestions model selective high-value reporting rather than stuffing six to eight parenthetical statistics into one sentence).
 4. **Discussion and synthesis:** distinguish direct findings, literature-supported interpretation, plausible alternatives, implications, limitations, and speculation.
-5. **Displays and notation:** verify figures, tables, equations, captions, units, symbols, panels, text–display agreement, and the provenance of derived quantities. When the display-and-notation module applies, use its symbol ledger and provenance trace rather than checking each artifact in isolation. Also verify visual hygiene on rendered figures (no baked-in figure titles, no in-plot value/threshold text clutter, non-colliding threshold ticks, external non-overlapping legends, and `-` before `$`), and keep schematic architecture/flowchart edits out of data-plot scripts.
+5. **Displays and notation:** verify figures, tables, equations, captions, units, symbols, panels, text–display agreement, and the provenance of derived quantities. When the display-and-notation module applies, use its symbol ledger and provenance trace rather than checking each artifact in isolation. Also verify visual hygiene on rendered figures (no baked-in figure titles, no in-plot value/threshold text clutter (unless direct decision-threshold labels suit policy readers under the audience contract), non-colliding threshold ticks, external non-overlapping legends, and `-` before `$`), and keep schematic architecture/flowchart edits out of data-plot scripts.
 6. **Writing and delivery:** verify terminology, repetition, observable stock phrasing, flow, summaries, citations, companion files (`Highlights` character caps, standalone `Figure_Captions`, `Outline`, dataset archive IDs/DOIs, AI disclosures), metadata, and named-stage readiness.
 
 For large multi-artifact packages, execute passes or companion-file checks in explicit chunks rather than collapsing under output pressure into a superficial overview that omits SM tables, captions, or cross-surface checks; apply the **Ten-Point Anti-Miss Pre-Delivery Ledger** from `academic-writing-skills`.
@@ -88,9 +88,33 @@ Do not call a cross-round issue resolved without the prior instruction and curre
 
 ## Output Format
 
-Adapt the memo to the available artifact and stage. Do not invent comments for absent sections or target a fixed number.
+Write the memo for the author in the user's language. Adapt it to the available artifacts and stage; never invent comments for absent sections or aim for a fixed comment count.
 
-### Header
+**First screen (always shown directly — readable in 10 seconds):**
+
+1. **Verdict:** one plain sentence stating whether the manuscript is ready for the named next stage and the primary reason.
+2. **Must Fix:** every open blocking (`S3` or `S4`) issue, listing manuscript location, the concrete problem, and the smallest sufficient fix or decision. Keep coded tag chains off the first screen.
+3. **Your Call:** questions or design choices only the author can decide.
+4. **Missing Material:** at most one sentence, included only if an unavailable file could change the verdict.
+
+State each issue once (do not repeat it across priority, section, writing, and next-step lists). Follow evidence, round-inference, and reviewer-boundary rules silently; do not print meta-disclaimers in the memo. Mark an unverified finding `to confirm` right beside that finding.
+
+**Expandable details (progressive disclosure by channel):**
+
+- When writing Markdown or HTML files, put `### Suggested Improvements`, `### Section-Linked Comments`, `### Cross-Round Status`, and `### Review Record` inside `<details>` blocks.
+- In chat, terminal, or Word output, show only the first screen by default (unless the user explicitly requested a coded check record, section-by-section review, or submission-gate audit) and offer the remaining notes in one closing line.
+
+### Cross-Round Status
+
+Include inside the expandable details only when prior comments exist. Classify each tracked item as `resolved`, `partial`, `open`, `regressed`, `waived`, `new`, or `not verifiable`. If a prior blocking item regressed or remains open, surface it under **Must Fix** on the first screen.
+
+### Section-Linked Comments
+
+Include inside the expandable details when useful. Anchor comments to short fragments following the manuscript's actual reader functions. Distinguish validity, reporting, domain convention, venue rule, reviewer preference, and local prose improvement. Keep minor writing and presentation suggestions here rather than duplicating them.
+
+### Review Record
+
+Place metadata inside the collapsed `<details>` record (or show on request):
 
 ```text
 REVIEW PROFILE: [general scientific / named conditional overlay]
@@ -103,29 +127,9 @@ SOURCE BASIS: [current files, prior material, unavailable sources]
 READINESS: [named next-stage readiness and primary bottleneck]
 ```
 
-### Cross-Round Status
-
-Include only with prior evidence. Classify issues as resolved, partial, open, regressed, waived, new, or not verifiable.
-
-### Priority-Ranked Action Items
-
-For each material issue, give its location, classification, severity and evidence status, specific problem, bounded action or decision, affected artifacts, and whether it blocks the named next stage.
-
-### Section-Linked Comments
-
-Follow the manuscript's actual reader functions and structure. Anchor comments to short fragments. Distinguish validity, reporting, domain convention, venue rule, reviewer preference, and local prose improvement.
-
-### Writing and Presentation Flags
-
-Include representative cases and a revision direction. Do not rewrite unless authorized.
-
-### Next-Step Instruction
-
-State which issues, decisions, sources, and artifacts must be addressed before the next review.
-
 ### Functional-Completeness Retrospective
 
-Use the base retrospective. Name the lifecycle stage, modules loaded, selection evidence, unresolved ambiguity, prior-round evidence, artifacts covered, change propagation, checks performed, and readiness limits.
+Run this base check silently before delivering the memo to verify coverage of the lifecycle stage, loaded modules, prior-round evidence, artifacts, change propagation, and readiness limits. Include the written retrospective inside `Review Record` only for submission-gate audits or when explicitly requested.
 
 ## Safety and Restraint
 
