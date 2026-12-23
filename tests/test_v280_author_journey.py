@@ -392,3 +392,15 @@ def test_write_back_never_edits_a_shared_macro(tmp_path):
     with pytest.raises(avp.ApplyPassError, match="finding"):
         write_back_text(path, "The rule saves time.", "The rule saves money.")
     assert not path.with_name("out.tex").exists()
+
+
+@pytest.mark.parametrize("source, expected", [
+    ("\\newcommand{\\n}{100}{\\renewcommand{\\n}{200}Pilot \\n.} Full \\n.", "{Pilot 200.} Full 100."),
+    ("\\newcommand{\\n}{100}\\begin{quote}\\def\\n{200}\\n\\end{quote} \\n{} wells", "\\begin{quote}200\\end{quote} 100 wells"),
+    ("\\newcommand{\\row}{A\\\\}\nResults remain. \\row", "\nResults remain. A\\\\"),
+    ("\\newcommand{\\open}{A \\} never closed. Results remain.", "\\newcommand{\\open}{A \\} never closed. Results remain."),
+    ("\\newcommand{\\a}{x \\b}\\newcommand{\\b}{y}\\textbf{\\a} \\alpha", "\\textbf{x y} \\alpha"),
+    ("\\newcommand{\\a}{\\a}\\a", "\\a"),
+])
+def test_macro_scope_and_braces(source, expected):
+    assert expand_text_macros(source) == expected

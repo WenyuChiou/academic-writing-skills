@@ -70,42 +70,55 @@ def text_macro_definitions(text: str) -> list[tuple[int, int, str, str, str]]:
         if found and match.start() < found[-1][1]:
             continue
         depth, end = 0, match.end()
-        while end < len(text):
-            depth += (text[end] == "{") - (text[end] == "}") if text[end - 1] != "\\" else 0
-            end += 1
+        for token in re.finditer(r"\\.|[{}]", text[match.end():], re.S):   # "\\\\" and "\\}" are read as pairs
+            depth += (token[0] == "{") - (token[0] == "}")
             if depth == 0:
+                end = match.end() + token.end()
                 break
+        if depth or end == match.end():   # never closed: leave the text alone
+            continue
         found.append((match.start(), end, match["kind"] or "def", match["name"] or match["dname"],
                       ("#" if match["args"] or match["dargs"] else "") + text[match.end() + 1:end - 1]))   # "#": takes arguments
     return found
 
 
 def expand_text_macros(text: str) -> str:
-    """Put the value of argument-free macros such as \\newcommand{\\method}{FlowNet} where they are used, in document order."""
+    """Put the value of argument-free macros such as \\newcommand{\\method}{FlowNet} where they are used.
+
+    Definitions apply from where they stand to the end of their { } group or environment, as in LaTeX.
+    """
+    definitions = {start: (end, kind, name, value) for start, end, kind, name, value in text_macro_definitions(text)}
+    if not definitions:
+        return text
     names: dict[str, str] = {}
-    use = re.compile(r"\\([A-Za-z]+)(?:\{\}|\\(?= ))?")
-    limit = 4 * len(text) + 10000
+    outer: list[dict[str, str]] = []
+    out: list[str] = []
+    at = 0
+    token = re.compile(r"\\(?:(?P<name>[A-Za-z]+)(?P<tail>\{\}|\\(?= ))?|.)|[{}]", re.S)
 
-    def fill(part: str) -> str:
-        for _ in range(3):   # a macro may use another one
-            updated = use.sub(lambda m: names.get(m[1], m[0]), part)
-            if updated == part or len(updated) > limit:
-                break
-            part = updated
-        return part
+    def value_of(name: str, depth: int = 0) -> str:
+        return token.sub(lambda m: value_of(m["name"], depth + 1) if m["name"] in names and depth < 3 else m[0], names[name])
 
-    out, at = [], 0
-    for start, end, kind, name, value in text_macro_definitions(text):
-        out.append(fill(text[at:start]))
-        at = end
-        if name.startswith("the") or "#" in value or "\\begin" in value or len(value) > 200:
-            names.pop(name, None)   # a definition this function does not follow
-            out.append(text[start:end])
-        elif kind != "providecommand" or name not in names:
-            value = re.sub(r"\\xspace\b", "", value)
-            names[name] = re.sub(r"^\{\\(?:sc|bf|it|tt|em)\s+([^{}]*)\}$|^\\text(?:sc|bf|it|tt|sf)\{([^{}]*)\}$",
-                                 lambda m: m[1] or m[2], value)
-    out.append(fill(text[at:]))
+    while match := token.search(text, at):
+        out.append(text[at:match.start()])
+        at = match.end()
+        if match.start() in definitions:
+            at, kind, name, value = definitions[match.start()]
+            names = dict(names)
+            if name.startswith("the") or "#" in value or "\\begin" in value or len(value) > 200:
+                names.pop(name, None)   # a definition this function does not follow
+                out.append(text[match.start():at])
+            elif kind != "providecommand" or name not in names:
+                value = re.sub(r"\\xspace(?![A-Za-z])", "", value)
+                names[name] = re.sub(r"^\{\\(?:sc|bf|it|tt|em)\s+([^{}]*)\}$|^\\text(?:sc|bf|it|tt|sf)\{([^{}]*)\}$",
+                                     lambda m: m[1] or m[2], value)
+            continue
+        if match[0] == "{" or match["name"] == "begin":
+            outer.append(names)
+        elif (match[0] == "}" or match["name"] == "end") and outer:
+            names = outer.pop()
+        out.append(value_of(match["name"]) if match["name"] in names else match[0])
+    out.append(text[at:])
     return "".join(out)
 
 
