@@ -389,6 +389,7 @@ def test_citations_without_a_reference_list_are_reported(tmp_path):
     ("The temperature remained stable. The pressure increased.", "The pressure increased. Temperature was steady.", False),
     ("我們在田間，2020、2021 年均使用相同方法。", "我們在農田，2020、2021 年均使用相同方法。", False),
     ("In urban counties, flow did not rise. Rainfall rose.", "Flow did not rise in urban counties. Rainfall rose.", False),
+    ("We sampled in May. Flow did not rise, and rainfall rose.", "We sampled in May, and flow did not rise. Rainfall rose.", False),
     ("We sampled more than 50 sites.", "We sampled over 50 sites.", False),
     ("我們在冬季取樣，2020和2021年都採用相同流程。", "我們在冬季採樣，2020和2021年都採用相同流程。", False),
     ("Flow increased. We collected additional samples.", "Flow increased. We collected more samples.", False),

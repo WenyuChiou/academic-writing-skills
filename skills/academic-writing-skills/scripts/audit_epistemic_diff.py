@@ -320,8 +320,16 @@ def _claims(text: str, splitter: str = r"[;；]") -> list[str]:
     return [c for c in re.split(splitter, ";".join(_split_sents(text))) if c.strip(" .。;；")]
 
 
+_BASE_FORMS = {form: base for base, forms in {
+    "rise": "rose risen", "fall": "fell fallen", "grow": "grew grown", "shrink": "shrank shrunk", "find": "found",
+    "show": "shown", "hold": "held", "lead": "led", "become": "became", "begin": "began begun", "keep": "kept",
+    "lose": "lost", "make": "made", "give": "gave given", "take": "took taken", "see": "saw seen"}.items()
+    for form in forms.split()}
+
+
 def _stem(word: str) -> str:
     """'did not reduce' and 'reduced' must line up, so endings are cut."""
+    word = _BASE_FORMS.get(word, word)
     return re.sub(r"(?:ing|ed|es|s|e)$", "", word) if len(word) > 4 else word
 
 
@@ -379,7 +387,8 @@ def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) ->
         same_order = pairs == list(range(len(pairs)))
         if [n for _, n in b_contents] != [n for _, n in a_contents]:
             # A marker changed sentence. Only a moved full stop, which leaves the words in place, excuses that.
-            if same_order or SequenceMatcher(None, b_words, a_words, autojunk=False).ratio() < 0.9:
+            b_plain, a_plain = ([w for w in words if w not in ("and", "but")] for words in (b_words, a_words))
+            if SequenceMatcher(None, b_plain, a_plain, autojunk=False).ratio() < 0.9:
                 return True
         elif same_order and len(pairs) > 1:
             return any(_marker_moved(b, a, marker) for b, a in zip(_claims(before_text), _claims(after_text)))
