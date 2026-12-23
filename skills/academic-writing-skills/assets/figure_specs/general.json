@@ -1,0 +1,113 @@
+{
+  "about": "Start here for any field. Replace labels and data; delete figures you do not need.",
+  "data_status": "illustrative",
+  "style": {
+    "font_size": 8,
+    "locale": "en"
+  },
+  "figures": [
+    {
+      "id": "study_design",
+      "kind": "diagram",
+      "width": "double",
+      "height": 1.15,
+      "caption": "Study design. State what enters, what is done, and what each stage produces.",
+      "rows": [
+        {
+          "steps": [
+            {
+              "text": "Source or sample",
+              "detail": "who, where, when"
+            },
+            {
+              "text": "Measurement",
+              "detail": "instrument or coding"
+            },
+            {
+              "text": "Analysis",
+              "detail": "model or comparison",
+              "new": true
+            },
+            {
+              "text": "Evaluation",
+              "detail": "check on new cases"
+            },
+            {
+              "text": "Answer",
+              "detail": "what can be claimed"
+            }
+          ],
+          "feedback": {
+            "from": 4,
+            "to": 3,
+            "text": "revise if the check fails"
+          }
+        }
+      ]
+    },
+    {
+      "id": "main_comparison",
+      "kind": "intervals",
+      "width": "single",
+      "height": 2.0,
+      "caption": "Estimated effect by group. Points are means and lines are 95% confidence intervals (state n). The dashed line marks no effect.",
+      "categories": ["Group A", "Group B", "Group C", "Group D"],
+      "xlabel": "Effect (unit)",
+      "reference": 0,
+      "series": [
+        {
+          "name": "Condition 1",
+          "value": [0.12, 0.31, 0.24, -0.04],
+          "low": [0.02, 0.2, 0.11, -0.16],
+          "high": [0.22, 0.42, 0.37, 0.08]
+        },
+        {
+          "name": "Condition 2",
+          "value": [0.28, 0.44, 0.26, 0.07],
+          "low": [0.17, 0.32, 0.13, -0.05],
+          "high": [0.39, 0.56, 0.39, 0.19]
+        }
+      ]
+    },
+    {
+      "id": "change_over_time",
+      "kind": "lines",
+      "width": "single",
+      "height": 2.2,
+      "caption": "Outcome over time. Shading shows 95% confidence intervals (state n and how they were computed).",
+      "x": [1, 2, 3, 4, 5, 6],
+      "xlabel": "Time (unit)",
+      "ylabel": "Outcome (unit)",
+      "ylim": [0, 0.8],
+      "series": [
+        {
+          "name": "Observed",
+          "role": "reference",
+          "y": [0.14, 0.22, 0.34, 0.45, 0.56, 0.64]
+        },
+        {
+          "name": "Condition 1",
+          "y": [0.12, 0.17, 0.23, 0.3, 0.37, 0.43],
+          "low": [0.07, 0.11, 0.16, 0.22, 0.29, 0.35],
+          "high": [0.17, 0.23, 0.3, 0.38, 0.45, 0.51]
+        }
+      ]
+    },
+    {
+      "id": "summary_table",
+      "kind": "table",
+      "caption": "Main comparison. State the sample, split, and uncertainty measure.",
+      "columns": ["Condition", "Error ↓", "Coverage (%) ↑"],
+      "rows": [
+        ["Baseline", "0.42 ± 0.03", "81.2"],
+        ["Condition 1", "0.35 ± 0.02", "84.6"],
+        ["Condition 2", "0.31 ± 0.02", "84.1"]
+      ],
+      "best": {
+        "Error ↓": "low",
+        "Coverage (%) ↑": "high"
+      },
+      "note": "Values are mean ± standard deviation over 5 runs. Bold marks the best mean, not a significant difference."
+    }
+  ]
+}

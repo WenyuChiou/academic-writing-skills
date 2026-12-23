@@ -21,7 +21,7 @@ axes.unicode_minus: False
 axes.prop_cycle: cycler('color', ['2D3136', '0072B2', 'D55E00', '009E73', '7A5195', '6C757D'])
 
 font.family: sans-serif
-font.sans-serif: Arial, DejaVu Sans, Liberation Sans
+font.sans-serif: Arial, Liberation Sans, DejaVu Sans
 font.size: 13.5
 
 xtick.direction: out

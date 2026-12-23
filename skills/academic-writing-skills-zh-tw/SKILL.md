@@ -1,6 +1,6 @@
 ---
 name: academic-writing-skills-zh-tw
-description: "為學術論文建立研究定位與大綱、規劃並修訂相互銜接的段落，並在稿件各章節、摘要、補充資料、參考文獻及審稿意見回覆中，確保主張與證據保持一致。適用於具特定處理範圍的起草、實質修訂、校對或跨檔案整合。保留作者的研究目標、術語、清晰措辭與推論界線；並依據所要求的段落、章節或投稿文件調整檢查規模。"
+description: "為學術論文建立研究定位與大綱、規劃並修訂相互銜接的段落，並在稿件各章節、摘要、補充資料、參考文獻及審稿意見回覆中，確保主張與證據保持一致。適用於具特定處理範圍的起草、實質修訂、校對或跨檔案整合。保留作者的研究目標、術語、清晰措辭與推論界線；並依據所要求的段落、章節或投稿文件調整檢查規模。使用者以繁體中文溝通時選用，例如寫論文、改論文、潤稿、學位論文、投稿、看邏輯順不順；稿件本身可為任何語言。"
 ---
 
 > 本檔為 academic-writing-skills 的繁體中文指引。同一功能只需選一種語言入口；指引語言不改變作者指定的稿件或交付語言。程式、schema 與英文寫作範例保留原文。
@@ -22,7 +22,7 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 
 | 請求處理範圍 | 預設模式 | 執行內容（其餘跳過） |
 |---|---|---|
-| 單句或單段落修改 | 零設定輕量模式 | 僅修訂要求區段；檢查局部語意、連貫與已引用術語；不產生設定檔 |
+| 單句或單段落修改 | 零設定輕量模式 | 僅修訂要求區段；檢查局部語意、連貫與已引用術語；若改到內容、順序或連接詞，接著做改後連帶檢查；不產生設定檔 |
 | 核心章節或單章編修 | 限定範圍輕量模式（新草稿含藍圖） | 若跨章節起草或委派編輯則使用 `scripts/build_context_envelope.py`；不重跑全篇審查 |
 | 全文或修回投稿文件包 | 受管專案＋四輪審查 | 完整對齊、跨檔同步、`scripts/manuscript_check.py` 與交付前檢查 |
 
@@ -35,7 +35,7 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 <a id="confirm-venue-direction-format-and-style"></a>
 ## 確認發表管道方向、格式與風格
 
-針對發表管道導向規劃、實質重組、圖表／文獻格式或投稿檢查，先確認目標期刊、文章類型、讀者群與出版階段，並運用 [overlay-contract.md](references/overlay-contract.md) 的 **Venue Profile** 與 [audience-contract.md](references/audience-contract.md) 的六類 **Audience & Reading-Budget Contract**。沿用現行設定檔、核實已變更之官方規範、未選定期刊時保持臨時性建議，且勿因純文法編修觸發重選期刊。將 ABM 範例作為立足於來源的推理輔助，而非通用範本。
+針對發表管道導向規劃、實質重組、圖表／文獻格式或投稿檢查，先確認目標期刊、文章類型、讀者群與出版階段，並運用 [overlay-contract.md](references/overlay-contract.md) 的 **Venue Profile** 與 [audience-contract.md](references/audience-contract.md) 的六類 **Audience & Reading-Budget Contract**。沿用現行設定檔、核實已變更之官方規範、未選定期刊時保持臨時性建議，且勿因純文法編修觸發重選期刊。將 ABM 範例作為立足於來源的推理輔助，而非通用範本。為特定領域起草或重組時，載入 [field-writing-profiles.md](references/field-writing-profiles.md) 中對應的一節（電腦科學、水資源，或供其他領域填寫的空白設定）。
 
 針對擴展大綱或所要求的摘要／審稿回覆／圖表呈現示範，參閱 [professor-teaching-cases.md](references/professor-teaching-cases.md)（優先遵循作者範例；以附有引文與證據需求的清晰主題句串連論點）；切勿一次載入全部範例或將純文法編輯擴大為章節審查。
 
@@ -64,6 +64,7 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 
 1. **首句式延伸大綱：** 以編號主題句呈現從整體問題、分流文獻回顧到研究缺口與回應的完整邏輯鏈。
 2. **段落藍圖表（`WHAT / WHY / HOW`）：** 逐段列出讀者功能（`WHAT`）、設立理由（`WHY`）、分析推進（`HOW`）、最窄核心主張、獲授權證據、推論界線／不主張事項與銜接關係；Results 章節一併標明對照假設／`SQ/RQ`／總目標之由大到小、由淺至深階梯與兩階段證據價值分流。
+   確認後，依 [outline-to-paragraph.md](references/outline-to-paragraph.md) 一次展開一段：選定段落寫法、為每句註明作用，再動筆。圖表只在第一次出現時解釋；每組結果以意義及其回答的問題收尾。
 3. **目標期刊口吻與跨領域術語首次引導表：** 鎖定目標讀者，列出借用的跨學科、AI／LLM 或統計術語之首次出現位置、功能角色與數值方向；刪除非必要行話。
 
 若作者要求過載實證草稿改寫預覽（`Mode R`），產出不改動原檔的 `.md` 預覽稿，並附圖表省略對帳單與下游（`Abstract`、`Highlights`、`Discussion`、`Conclusion`）`Class B` 同步清單；數值精簡僅適用於 `plan`、`draft` 或獲授權的實質 `revise`（`proofread` 與定稿保留已核實數值）。若段落功能、證據或位置未過關，切勿僅潤飾語氣使其顯得流暢。
@@ -71,6 +72,9 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 - **批註／選取範圍編修：** 依 [comment-scoped-revision.md](references/comment-scoped-revision.md) 核對選取範圍與討論串，區分閱讀與編輯範圍、比對授權邊界、分開評估疑慮解答與字面改動，切勿將選區擴大為整段或將標題定位的廣義指示縮為僅改標題。
 - **實質起草或格式化檔編修：** 起草前先讀 [execution-and-acceptance.md](references/execution-and-acceptance.md)，依讀者路徑與圖說／本文／SM 配置執行，優先保留作者主要比較，並維持與專案狀態互通的階段紀錄（局部精簡、章節／全面審查邊界擴充）。
 - **讀者連貫與跨領域可讀性：** 將句間連貫列為首次交付前與任何實質修訂後的高優先關卡；套用 [workflow handoff test](references/prose-and-citation-editing.md#workflow-handoff-test) 與 [discussion-and-limitations.md](references/discussion-and-limitations.md) 的限制／缺陷分類（純文法局部編輯跳過擴展關卡）。於首次出現處補足最小必要脈絡，並在明確要求獨立可讀性審查、概念密集章節或反覆理解卡關時載入 [independent-reader-review.md](references/independent-reader-review.md)（切勿將 AI 讀者充當人類驗證）。
+- **改後連帶檢查。** 單一段落改好了，前後文仍可能因此斷掉。凡是改到內容、順序或連接詞，依 [structure-and-flow-review.md](references/structure-and-flow-review.md) 執行：記下這段承接什麼、交出什麼；連同前後段重讀；在全文搜尋依賴舊寫法的文字。獲准範圍以外需要連動的地方要回報，不可默默修改。兩個版本都有檔案時，執行 `scripts/audit_revision_coherence.py`，並逐句判斷重讀清單；樣式提示抓不到多數語意改變。
+- **跨多次要求的修改。** 作者持續修改同一篇論文時，依 [revising-across-requests.md](references/revising-across-requests.md) 執行。每次修改後，列出其他地方已不一致的*待改清單*，並把未完成項目帶到下一次要求，直到作者套用或拒絕。更改名稱、更換數字、文字讀起來像 AI、改寫，以及完整審稿前的一致性檢查，也用這份指引。
+- **深層架構檢核。** 使用者問到邏輯、架構或順暢度，或審查章節與全文時，先完成 [structure-and-flow-review.md](references/structure-and-flow-review.md) 的五輪閱讀，再潤飾句子，並以稿件本身的語言判讀。
 - **段落與讀者審查。** 實質修訂時，先將各段首句連起來讀，指出每段的任務、證據如何支持重點，以及讀者為何要接著看下一段。修復拆段或調序造成的斷點，保留功能完整的短段。先交代尚待解答的問題，再說研究計畫。關鍵資料應在使用前說明。自動檢查的 `PASS` 與 `reader_review` 分開回報，逐位說明讀者實際看過的範圍。
 
 <a id="apply-universal-integrity-gates"></a>
@@ -120,6 +124,7 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 - `scripts/audit_text_consistency.py`：擷取支援格式文本並掃描已鎖定字串、禁用異體詞與事實衝突
 - `scripts/audit_prose_patterns.py`：檢報完全重複、句首／片語重複、陳腔濫調、非技術字詞過度使用、圖表關聯行內數值過載（`PROSE018`）、中文節奏／句首單調（`PROSE027`）、跨段讓步句首依賴（`PROSE023`）、空洞段尾（`PROSE024`）、三件套密度（`PROSE025`）與均勻段落群（`PROSE026`），不聲稱 AI 撰寫
 - `scripts/audit_epistemic_diff.py`：比對改前改後文字，偵測未授權因果／情態強度漂移（`EPIST001`–`EPIST002`）、否定翻轉（`EPIST003`）與數字／引用／方向漂移（`EPIST004`）
+- `scripts/audit_revision_coherence.py`：`compare` 列出需對照修改重讀的未改句子，另附少數樣式提示（`COHER001`–`COHER008`、`COHER010`–`COHER011`：指代對象消失、句間關係改變、舊數字殘留、定義遺失、項數不符、章節指向失效、順序變動、重複敘述、名稱更改不完全、標題或分段改變）；`outline` 抽出章節與段落骨架；中英文提供完整提示，其他語言僅提供不依賴語言的提示
 - `scripts/audit_candidate_text.py`：依專案術語、禁用異體詞與散文設定檔掃描提議段落並記錄雜湊值
 - `scripts/build_context_envelope.py`：抽取確定性架構脊椎與受限脈絡信封（含唯讀 `.paper/`、狀態與下游依賴鎖）
 - `scripts/verify_delegate_numbers.py`：驗證 `strict_preservation` 或 `curated_salience` 數值溯源、正負號、省略對帳與 `Class B` 下游孤兒警示
@@ -148,4 +153,4 @@ description: "為學術論文建立研究定位與大綱、規劃並修訂相互
 <a id="work-with-formatted-files-and-report-the-outcome"></a>
 ## 處理格式化檔案並回報成果
 
-含資料表或圖表之交付須遵循 [figures-tables-and-supplements.md](references/figures-tables-and-supplements.md)、執行 `scripts/audit_companion_limits.py`（當交付包含 `.py`、`.png` 或 `.pdf` 圖表時並執行 `scripts/audit_figure_style.py`，`.svg`／`.docx` 則以對應格式工具檢查）並將渲染檢查納入 [execution-and-acceptance.md](references/execution-and-acceptance.md)（檔案操作與逐頁視覺驗證使用專屬文件／表格／簡報／PDF 技能；簡易定量 `(a)`/`(b)` 單圖可採內建 `assets/publication_figure_template.py`，複雜分領域繪圖／表格、4 步混合概念／架構圖與簡報演講圖組請路由至 `technical-visual-explainer` 搭配 `diagram-design`；純局部文字編輯不觸發整套逐表審查）。報告開頭先陳述就緒狀態與阻礙，並列明變更與保留內容、Class A–D 對語意／證據／數值／引文／中繼資料之影響、已核查與未核實項目、未解豁免及回顧結果——證據僅支持部分審查時絕不稱已定稿。
+含資料表或圖表之交付須遵循 [figures-tables-and-supplements.md](references/figures-tables-and-supplements.md)、執行 `scripts/audit_companion_limits.py`（當交付包含 `.py`、`.png` 或 `.pdf` 圖表時並執行 `scripts/audit_figure_style.py`，`.svg`／`.docx` 則以對應格式工具檢查）並將渲染檢查納入 [execution-and-acceptance.md](references/execution-and-acceptance.md)（檔案操作與逐頁視覺驗證使用專屬文件／表格／簡報／PDF 技能；常見圖表、簡單流程圖與三線表從 `assets/figure_kit.py` 搭配 `assets/figure_specs/` 中最接近的領域檔開始；自訂 `(a)`/`(b)` 圖可採 `assets/publication_figure_template.py`，複雜分領域繪圖／表格、4 步混合概念／架構圖與簡報演講圖組請路由至 `technical-visual-explainer` 搭配 `diagram-design`；純局部文字編輯不觸發整套逐表審查）。報告開頭先陳述就緒狀態與阻礙，並列明變更與保留內容、Class A–D 對語意／證據／數值／引文／中繼資料之影響、已核查與未核實項目、未解豁免及回顧結果——證據僅支持部分審查時絕不稱已定稿。

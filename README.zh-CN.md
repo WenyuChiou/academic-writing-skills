@@ -1,6 +1,6 @@
 [English](./README.md) | [繁體中文](./README.zh-TW.md) | 简体中文 · 本项目是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
 
-[![plugin version](https://img.shields.io/badge/plugin-v2.6.1-blue.svg)](./CHANGELOG.md) [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
+[![plugin version](https://img.shields.io/badge/plugin-v2.7.0-blue.svg)](./CHANGELOG.md) [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 ![学术写作流程：以证据为基础（Ground）、发展论证（Develop）、撰稿（Draft）、审阅（Review）、修订（Revise），将证据连结至手稿，并回到论证与撰稿阶段反复修订。](./docs/images/workflow-cover.png)
 
@@ -39,15 +39,23 @@
 | **1. 多子图：** 图内主标题与 Note、泛用 `Panel A`/`B`、内置图例与数值杂讯<br>![多子图修改前](./docs/images/examples/ex1_multipanel_before_zh-CN.png) | **1. 多子图 `(a)` / `(b)`＋组别标签：** 开放式 L 型轴、误差带、大字号、图外图例<br>![多子图修改后](./docs/images/examples/ex1_multipanel_after_zh-CN.png) |
 
 <details>
-<summary>展开更多图表修改前后示例（3 组）</summary>
+<summary>展开更多图表修改前后示例（5 组）</summary>
 
 | 修改前（Before） | 修改后（After） |
 |---|---|
 | **2. 误差阈值图：** 柱顶撞误差线与 `0.08`/`0.10` 刻度重叠<br>![误差阈值图修改前](./docs/images/examples/ex2_threshold_before_zh-CN.png) | **2. 误差阈值图：** `0.08` 专属阈值刻度与坐标轴注释<br>![误差阈值图修改后](./docs/images/examples/ex2_threshold_after_zh-CN.png) |
-| **3. >10 个分组情景：** 拥挤 15 条柱状图与 `$-40K` 笔误<br>![分布汇总修改前](./docs/images/examples/ex3_distribution_before_zh-CN.png) | **3. >10 个已分组情景：** 箱线＋抖动散点与 `-$40K`<br>![分布汇总修改后](./docs/images/examples/ex3_distribution_after_zh-CN.png) |
+| **3. >10 个分组情景：** 拥挤 15 条柱状图与 `$-40K` 笔误<br>![分布汇总修改前](./docs/images/examples/ex3_distribution_before_zh-CN.png) | **3. >10 个已分组情景：** 逐一画出每个情景并标示中位数，采用 `-$40K`<br>![分布汇总修改后](./docs/images/examples/ex3_distribution_after_zh-CN.png) |
 | **4. 数据表：** 全框竖线、`$-40K`、缺 `N` 与区间范围<br>![三线表修改前](./docs/images/examples/ex4_table_before_zh-CN.png) | **4. 表 1.（三线表／APA）：** 跨栏表头、最佳指标加粗、`^a` 脚注<br>![三线表修改后](./docs/images/examples/ex4_table_after_zh-CN.png) |
+| **5. 方法流程图：** 塞进所有组件、灰色粗体小字、箭头交错<br>![流程图修改前](./docs/images/examples/ex5_diagram_before_zh-CN.png) | **5. 方法流程图：** 只留关键步骤、上下对照原方法与本研究、只给新的一步填色<br>![流程图修改后](./docs/images/examples/ex5_diagram_after_zh-CN.png) |
+| **6. 印出大小：** 10 英寸画布缩进单栏，字小到难读<br>![印出大小修改前](./docs/images/examples/ex6_printsize_before_zh-CN.png) | **6. 印出大小：** 直接以栏宽绘图，字号与图注相当<br>![印出大小修改后](./docs/images/examples/ex6_printsize_after_zh-CN.png) |
 
 </details>
+
+**用模板做自己的图：** 从 [figure_specs](./skills/academic-writing-skills/assets/figure_specs/) 复制 `general.json`（通用）、`cs.json`（计算机科学）或 `water.json`（水资源），换掉标签与数据（范例数字是虚构的），再运行：
+
+```bash
+python skills/academic-writing-skills/assets/figure_kit.py my_figures.json --out figures
+```
 
 同步支持 **LaTeX**、**Word**（`.docx` 三线表与修订追踪）、**Markdown**、内置 `(a)`/`(b)` 绘图模板与 [technical-visual-explainer](https://github.com/WenyuChiou/technical-visual-explainer) 复杂图表路由。
 
@@ -61,6 +69,8 @@
 | 审查，默认不修改文件 | [paper-review](./skills/paper-review/SKILL.md) | [paper-review-zh-tw](./skills/paper-review-zh-tw/SKILL.md) | [paper-review-zh-cn](./skills/paper-review-zh-cn/SKILL.md) |
 
 - **研究定位与大纲 → 规划与撰写 → 检查与修改：** 先从架构发想厘清论证与证据再检查文字；章节审查确认各段推理连贯，整篇审查则从头到尾进行四轮，同时由上而下与由下而上核对问题与结论。
+- **先定大纲，再逐段展开：** 先同意每段一行的重点，选定段内顺序，再动笔。结果依序写：目的 → 图怎么看（只在第一次）→ 主要发现 → 数字 → 意义 → 回答了哪个问题。
+- **多次修改仍保持一致：** 润饰某一章、更改名称或更换数字后，会列出其他地方还要改什么，并带到下一次要求。
 - **依任务范围弹性缩放：** 单句语法修改不会启动所有阶段或新增管理文件；跨文件修订则自动回查摘要、图注、文献与补充材料。
 - **共用词汇纪录贯穿全程：** 持续沿用已确认定义，新提议的名称须与作者已确认的选择分开。
 
@@ -75,8 +85,11 @@
 | **Factory Droid / Codex / OpenCode / Hermes Agent** | 将 `skills/academic-writing-skills-zh-cn/`（审查加复制 `skills/paper-review-zh-cn/`）复制至 `.factory/skills/`、`.agents/skills/`、`.opencode/skills/` 或 `~/.hermes/skills/` | 完整技能＋脚本（需 shell） |
 | **ChatGPT / Claude.ai / Meta Muse App** | 上传 `skills/academic-writing-skills-zh-cn/SKILL.md` 或 `skills/paper-review-zh-cn/SKILL.md` 与草稿 | 纯规则引导（不含本地脚本） |
 
+*以下命令以本 repo 的 clone 为工作目录。若以 plugin 安装，直接说“帮 my_paper.docx 跑稿件检查”即可。*
+
 ```bash
 python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft
+python skills/academic-writing-skills/scripts/audit_revision_coherence.py compare before.docx after.docx
 ```
 
 <sub>**安装版本：** marketplace 跟踪 `main`，GitHub release 与本地缓存分别更新，更新后请确认实际安装版本。</sub>

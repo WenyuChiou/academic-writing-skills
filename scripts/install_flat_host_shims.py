@@ -30,6 +30,7 @@ DELEGATE_REQUIRED_SCRIPTS = (
     "audit_epistemic_diff.py",
     "audit_prose_patterns.py",
     "audit_reader_flow.py",
+    "audit_revision_coherence.py",
     "audit_candidate_text.py",
     "audit_text_consistency.py",
     "audit_docx_structure.py",
@@ -55,6 +56,9 @@ DELEGATE_REQUIRED_REFERENCES = (
     "figures-tables-and-supplements.md",
     "overlay-contract.md",
     "audience-contract.md",
+    "outline-to-paragraph.md",
+    "revising-across-requests.md",
+    "structure-and-flow-review.md",
 )
 DELEGATE_REQUIRED_ASSETS = (
     "manuscript_state_template.json",

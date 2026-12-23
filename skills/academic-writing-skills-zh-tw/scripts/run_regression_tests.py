@@ -2825,7 +2825,7 @@ def main() -> int:
                 "Jones (2020) and Williams (2019) studied floods in urban households.",
             ),
         ]:
-            p11_cite_ok = verify_strict_preservation(p11_cite_b, p11_cite_a)
+            p11_cite_ok = verify_strict_preservation(p11_cite_b, p11_cite_a, check_meaning=False)
             require(p11_cite_ok["status"] == "PASS", f"P1-1 falsely flagged real author/IEEE citations or calendar range: {p11_cite_ok}")
         require(
             verify_curated_salience(
@@ -3989,7 +3989,7 @@ def main() -> int:
             ("Floods rose (Smith, 1999; surveyed from 2018 to 2022).", "Floods rose in 2018–2022."),
             ("The study period was from 1991 to 2006.", "The study period was during 1991–2006."),
         ]:
-            fu2_strict = verify_strict_preservation(fu2_b, fu2_a)
+            fu2_strict = verify_strict_preservation(fu2_b, fu2_a, check_meaning=False)
             fu2_curated = verify_curated_salience(
                 after_text=fu2_a,
                 source_texts=["Table 1: N = 2000."],
@@ -4434,7 +4434,7 @@ def main() -> int:
             ("The mean study duration was from 1991 to 2006.", "The mean study duration was during 1991–2006."),
             ("Mean count was 2010 (Smith, 1999: 12; 95% CI from 1980 to 2040).", "Mean count was 2010 (95% CI from 1980 to 2040)."),
         ]:
-            di_cal_strict = verify_strict_preservation(di_cal_b, di_cal_a)
+            di_cal_strict = verify_strict_preservation(di_cal_b, di_cal_a, check_meaning=False)
             di_cal_curated = verify_curated_salience(
                 after_text=di_cal_a,
                 source_texts=["Table 1: N = 2000; Mean = 2010 [1980, 2040]."],

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Deterministic clean-room MIT generator for README Before/After example figures (ex1-ex4)."""
+"""Deterministic clean-room MIT generator for README Before/After example figures (ex1-ex6)."""
 
 from __future__ import annotations
 
+import json
 import sys
+import tempfile
 from pathlib import Path
 
 import matplotlib
@@ -24,6 +26,8 @@ from publication_figure_template import (  # noqa: E402
     plot_trajectory_with_band,
     style_open_axes,
 )
+
+import figure_kit  # noqa: E402
 
 
 LABELS = {
@@ -123,7 +127,7 @@ LABELS = {
 }
 
 FONTS = {
-    "en": ["Arial", "DejaVu Sans", "Liberation Sans"],
+    "en": ["Arial", "Liberation Sans", "DejaVu Sans"],
     "zh-TW": ["Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", "Noto Sans CJK JP", "WenQuanYi Zen Hei", "PingFang TC", "DejaVu Sans"],
     "zh-CN": ["Microsoft YaHei", "SimHei", "Noto Sans SC", "Noto Sans CJK SC", "Noto Sans CJK JP", "WenQuanYi Zen Hei", "DejaVu Sans"],
 }
@@ -383,43 +387,19 @@ def render_ex3_after(locale: str, out_path: Path) -> None:
     style_open_axes(ax)
 
     positions = np.array([1.0, 2.0, 3.0])
-    bp = ax.boxplot(
-        groups,
-        positions=positions,
-        vert=False,
-        widths=0.38,
-        patch_artist=True,
-        showfliers=False,
-        medianprops={"color": PALETTE["ink"], "linewidth": 2.2},
-        whiskerprops={"color": PALETTE["charcoal"], "linewidth": 1.3},
-        capprops={"color": PALETTE["charcoal"], "linewidth": 1.3},
-    )
-    for patch, color in zip(bp["boxes"], colors):
-        patch.set_facecolor(color)
-        patch.set_alpha(0.24)
-        patch.set_edgecolor(color)
-        patch.set_linewidth(1.5)
-
-    jitter_offsets = np.array([-0.10, -0.04, 0.02, 0.07, 0.11])
+    # Five scenarios per tier are too few for a boxplot: show each one and mark the median.
     for pos, vals, color in zip(positions, groups, colors):
-        ax.scatter(
-            vals,
-            np.full_like(vals, pos) + jitter_offsets,
-            s=76,
-            color=color,
-            edgecolors="#FFFFFF",
-            linewidths=1.3,
-            zorder=4,
-        )
+        ax.scatter(vals, np.full_like(vals, pos), s=90, color=color, edgecolors="#FFFFFF", linewidths=1.3, zorder=4)
+        ax.vlines(np.median(vals), pos - 0.26, pos + 0.26, color=PALETTE["ink"], linewidth=2.2, zorder=3)
 
     ax.axvline(0.0, color=PALETTE["charcoal"], linestyle="--", linewidth=1.3, zorder=1)
     ax.set_yticks(positions)
     ax.set_yticklabels(t["ex3_tiers"])
     ax.set_ylim(0.45, 3.55)
     ax.set_xticks([-60, -40, -20, 0])
-    ax.set_xticklabels(["-$60K", "-$40K", "-$20K", "$0K"])
+    ax.set_xticklabels(["-$60K", "-$40K", "-$20K", "$0"])
     ax.set_xlim(-65, 5)
-    ax.set_xlabel(t["ex3_xlabel"])
+    ax.set_xlabel(t["ex3_xlabel"].split("(")[0].split("（")[0].strip())  # ticks already carry the unit
     export_publication_figure(fig, out_path, dpi=220)
     plt.close(fig)
 
@@ -473,6 +453,97 @@ def render_ex4_after(locale: str, out_path: Path) -> None:
     plt.close(fig)
 
 
+KIT_LABELS = {
+    "en": {
+        "rows": ("Previous", "Ours"), "steps": ["Rain and flow data", "Fixed parameters", "Runoff model", "Forecast"],
+        "new": "Learned parameters",
+        "extra": ["DATA INGESTION", "Quality control", "Normalization", "Gap filling", "PARAMETER NETWORK", "RUNOFF MODEL",
+                  "Snow", "Soil", "Routing", "Loss", "Optimizer", "FORECAST OUTPUT"],
+        "names": ("Observed", "Model A", "Model B"), "x": "Lead time (days)", "y": "Error (m)",
+        "caption": "Figure 3. Forecast error by lead time.\nShading shows 95% confidence intervals.",
+    },
+    "zh-TW": {
+        "rows": ("原方法", "本研究"), "steps": ["雨量與流量資料", "固定參數", "逕流模型", "預報"], "new": "學習式參數",
+        "extra": ["資料匯入", "品質檢核", "正規化", "缺值填補", "參數網路", "逕流模型", "融雪", "土壤", "河道演算", "損失函數", "最佳化", "預報輸出"],
+        "names": ("觀測", "模型 A", "模型 B"), "x": "預報時距（天）", "y": "誤差（m）",
+        "caption": "圖 3. 不同預報時距的誤差。\n陰影為 95% 信賴區間。",
+    },
+    "zh-CN": {
+        "rows": ("原方法", "本研究"), "steps": ["雨量与流量数据", "固定参数", "径流模型", "预报"], "new": "学习式参数",
+        "extra": ["数据导入", "质量控制", "归一化", "缺值填补", "参数网络", "径流模型", "融雪", "土壤", "河道演算", "损失函数", "优化器", "预报输出"],
+        "names": ("观测", "模型 A", "模型 B"), "x": "预报时距（天）", "y": "误差（m）",
+        "caption": "图 3. 不同预报时距的误差。\n阴影为 95% 置信区间。",
+    },
+}
+
+
+def render_ex5_before(locale: str, out_path: Path) -> None:
+    """Every component in one diagram, small bold gray text, long crossing arrows."""
+    _configure_before_fonts(locale)
+    fig, ax = plt.subplots(figsize=(8.6, 4.2))
+    ax.set_xlim(0, 12)
+    ax.set_ylim(0, 6)
+    ax.axis("off")
+    spots = [(1.2, 5), (4.2, 5.3), (4.2, 4.2), (7.2, 5.3), (10.4, 5), (1.2, 2.6), (4.2, 3), (4.2, 1.9), (4.2, 0.8), (7.4, 2.8), (7.4, 1), (10.6, 2)]
+    fills = ["#E8D9F1", "#F3F3F3", "#F3F3F3", "#F3F3F3", "#FBE3C8", "#CFE8D5", "#F3F3F3", "#F3F3F3", "#F3F3F3", "#F9D4D4", "#F9D4D4", "#CDE3F7"]
+    for (x, y), name, fill in zip(spots, KIT_LABELS[locale]["extra"], fills):
+        ax.text(x, y, name, ha="center", va="center", fontsize=7.5, color="#777777", fontweight="bold",  # intentional-small-text
+                bbox={"boxstyle": "round,pad=0.7", "facecolor": fill, "edgecolor": "#BBBBBB"})
+    for a, b in [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4), (4, 5), (5, 6), (5, 7), (5, 8), (6, 9), (7, 9), (8, 9), (9, 10), (10, 4), (9, 11), (4, 11), (0, 5)]:
+        ax.annotate("", spots[b], spots[a], arrowprops={"arrowstyle": "->", "color": "#AAAAAA", "shrinkA": 24, "shrinkB": 24,
+                                                          "connectionstyle": "arc3,rad=0.15"})
+    export_publication_figure(fig, out_path, dpi=180)
+    plt.close(fig)
+
+
+def _kit_png(figure: dict, locale: str, out_path: Path) -> None:
+    spec = {"data_status": "illustrative", "style": {"locale": locale.lower()}, "figures": [figure]}
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "spec.json"
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        figure_kit.run(path, Path(folder))
+        out_path.write_bytes((Path(folder) / f"{figure['id']}.png").read_bytes())
+
+
+def render_ex5_after(locale: str, out_path: Path) -> None:
+    t = KIT_LABELS[locale]
+    ours = [t["steps"][0], {"text": t["new"], "new": True}, *t["steps"][2:]]
+    _kit_png({"id": "ex5", "kind": "diagram", "width": 6.4, "height": 1.4,
+              "rows": [{"name": t["rows"][0], "steps": t["steps"]}, {"name": t["rows"][1], "steps": ours}]}, locale, out_path)
+
+
+def render_ex6(locale: str, out_path: Path, good: bool) -> None:
+    """The same plot placed in one journal column: canvas far wider than the column, or equal to it."""
+    t = KIT_LABELS[locale]
+    x = np.arange(1, 8)
+    curves = [(t["names"][1], 0.12 + 0.075 * x, "#0072B2"), (t["names"][2], 0.10 + 0.045 * x, "#D55E00")]
+    with tempfile.TemporaryDirectory() as folder:
+        plot = Path(folder) / "ex6.png"
+        if good:
+            _kit_png({"id": "ex6", "kind": "lines", "width": "single", "height": 2.1, "x": x.tolist(), "xlabel": t["x"], "ylabel": t["y"],
+                      "ylim": [0, 0.8], "series": [{"name": n, "y": y.tolist(), "low": (y * 0.88).tolist(), "high": (y * 1.12).tolist()}
+                                                   for n, y, _ in curves]}, locale, plot)
+        else:
+            _configure_before_fonts(locale)
+            fig, ax = plt.subplots(figsize=(10, 6.3))
+            for name, y, color in curves:
+                ax.plot(x, y, color=color, label=name)
+                ax.fill_between(x, y * 0.88, y * 1.12, color=color, alpha=0.16)
+            ax.set_xlabel(t["x"], fontsize=10)  # intentional-small-text
+            ax.set_ylabel(t["y"], fontsize=10)  # intentional-small-text
+            ax.legend(fontsize=10)  # intentional-legend # intentional-small-text
+            fig.savefig(plot, dpi=300)
+            plt.close(fig)
+        _configure_before_fonts(locale)
+        image = plt.imread(plot)
+        page = plt.figure(figsize=(3.75, 2.75))
+        page.add_axes([0.2 / 3.75, 0.52 / 2.75, 3.35 / 3.75, 3.35 * image.shape[0] / image.shape[1] / 2.75]).imshow(image, aspect="auto")
+        page.axes[0].axis("off")
+        page.text(0.2 / 3.75, 0.42 / 2.75, t["caption"], fontsize=8, va="top")  # intentional-small-text
+        page.savefig(out_path, dpi=300, facecolor="#FFFFFF")
+        plt.close(page)
+
+
 def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for locale in ("en", "zh-TW", "zh-CN"):
@@ -483,7 +554,11 @@ def main() -> int:
         render_ex3_before(locale, OUT_DIR / f"ex3_distribution_before_{locale}.png")
         render_ex3_after(locale, OUT_DIR / f"ex3_distribution_after_{locale}.png")
         render_ex4_after(locale, OUT_DIR / f"ex4_table_after_{locale}.png")
-    print(f"Generated 21 quantitative example figures in {OUT_DIR}")
+        render_ex5_before(locale, OUT_DIR / f"ex5_diagram_before_{locale}.png")
+        render_ex5_after(locale, OUT_DIR / f"ex5_diagram_after_{locale}.png")
+        render_ex6(locale, OUT_DIR / f"ex6_printsize_before_{locale}.png", good=False)
+        render_ex6(locale, OUT_DIR / f"ex6_printsize_after_{locale}.png", good=True)
+    print(f"Generated 33 example figures in {OUT_DIR}")
     return 0
 
 

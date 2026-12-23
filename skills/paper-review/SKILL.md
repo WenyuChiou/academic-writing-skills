@@ -65,6 +65,8 @@ Add the module to the routing list and architecture tests. Keep professor, labor
 
 Apply the base skill's four passes, then use the selected modules to deepen—not duplicate—the review:
 
+Before the passes, on a section or whole manuscript, complete the five structure readings in `structure-and-flow-review.md` of the base skill, in the manuscript's own language. For a revised draft with an earlier version, also run its after-edit ripple check.
+
 1. **Framing and contribution:** verify that the literature supports the gap, the task matches the methods, and the contribution does not exceed the evidence.
 2. **Design and methods:** verify sampling or source selection, measurement, model logic, estimand, assumptions, uncertainty, comparison design, and reproducibility as applicable.
 3. **Results and claim scope:** verify question-to-result coverage, statistical or computational evidence, alternative explanations, mechanisms, formal versus descriptive comparisons, and **display–prose numeric redundancy** (flag paragraphs that transcribe routine conforming subscale rows or repetitive same-verdict `95% CI` walls from tables/figures into prose; ensure illustrative rewrite suggestions model selective high-value reporting rather than stuffing six to eight parenthetical statistics into one sentence).

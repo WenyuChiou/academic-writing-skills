@@ -1,6 +1,6 @@
 English | [繁體中文](./README.zh-TW.md) | [简体中文](./README.zh-CN.md) · Part of [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills)
 
-[![plugin version](https://img.shields.io/badge/plugin-v2.6.1-blue.svg)](./CHANGELOG.md) [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
+[![plugin version](https://img.shields.io/badge/plugin-v2.7.0-blue.svg)](./CHANGELOG.md) [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 ![Academic writing workflow: Ground, Develop, Draft, Review, and Revise, with evidence linked to the manuscript and a revision loop back to development and drafting.](./docs/images/workflow-cover.png)
 
@@ -39,15 +39,23 @@ English | [繁體中文](./README.zh-TW.md) | [简体中文](./README.zh-CN.md) 
 | **1. Multi-panel:** baked main title, in-figure Note, `Panel A`/`B`, inside legend & value clutter<br>![Multi-panel Before](./docs/images/examples/ex1_multipanel_before_en.png) | **1. Multi-panel `(a)` / `(b)` + group label:** open L-axes, CI bands, large type, external legend<br>![Multi-panel After](./docs/images/examples/ex1_multipanel_after_en.png) |
 
 <details>
-<summary>More figure and table examples (3)</summary>
+<summary>More figure and table examples (5)</summary>
 
 | Before | After |
 |---|---|
 | **2. Threshold bar:** colliding `0.08`/`0.10` ticks & floating text<br>![Threshold Before](./docs/images/examples/ex2_threshold_before_en.png) | **2. Threshold bar:** dedicated `0.08` cutoff tick & axis note<br>![Threshold After](./docs/images/examples/ex2_threshold_after_en.png) |
-| **3. >10 tiered scenarios:** cramped 15-bar chart & `$-40K` typo<br>![Distribution Before](./docs/images/examples/ex3_distribution_before_en.png) | **3. >10 pre-grouped scenarios:** boxplot + jitter & `-$40K`<br>![Distribution After](./docs/images/examples/ex3_distribution_after_en.png) |
+| **3. >10 tiered scenarios:** cramped 15-bar chart & `$-40K` typo<br>![Distribution Before](./docs/images/examples/ex3_distribution_before_en.png) | **3. >10 pre-grouped scenarios:** every scenario shown with its tier median & `-$40K`<br>![Distribution After](./docs/images/examples/ex3_distribution_after_en.png) |
 | **4. Data table:** full gridlines, `$-40K`, missing `N` & CI<br>![Table Before](./docs/images/examples/ex4_table_before_en.png) | **4. Table 1. (`booktabs`/APA):** grouped spanner header, bold best metric, `^a` key<br>![Table After](./docs/images/examples/ex4_table_after_en.png) |
+| **5. Method diagram:** every component at once, small bold gray text, crossing arrows<br>![Diagram Before](./docs/images/examples/ex5_diagram_before_en.png) | **5. Method diagram:** key steps only, previous above ours, only the new step filled<br>![Diagram After](./docs/images/examples/ex5_diagram_after_en.png) |
+| **6. Printed size:** 10-inch canvas shrunk into one column<br>![Printed size Before](./docs/images/examples/ex6_printsize_before_en.png) | **6. Printed size:** drawn at column width, text matches the caption<br>![Printed size After](./docs/images/examples/ex6_printsize_after_en.png) |
 
 </details>
+
+**Make your own from a template:** copy `general.json`, `cs.json`, or `water.json` from [figure_specs](./skills/academic-writing-skills/assets/figure_specs/), replace the labels and data (the example numbers are invented), and run:
+
+```bash
+python skills/academic-writing-skills/assets/figure_kit.py my_figures.json --out figures
+```
 
 Supports **LaTeX**, **Word** (`.docx` three-line tables & tracked changes), **Markdown**, built-in `(a)`/`(b)` Matplotlib styling, and complex diagram routing to [technical-visual-explainer](https://github.com/WenyuChiou/technical-visual-explainer).
 
@@ -61,6 +69,8 @@ Supports **LaTeX**, **Word** (`.docx` three-line tables & tracked changes), **Ma
 | Review without editing by default | [paper-review](./skills/paper-review/SKILL.md) | [paper-review-zh-tw](./skills/paper-review-zh-tw/SKILL.md) | [paper-review-zh-cn](./skills/paper-review-zh-cn/SKILL.md) |
 
 - **Frame & outline → Plan & write → Check & revise:** develop the argument architecture before checking prose. Section reviews verify connected reasoning; whole-paper reviews read top-to-bottom in four passes, checking alignment top-down and bottom-up.
+- **Outline first, then one paragraph at a time:** agree on one line per paragraph, choose each paragraph's order, and write. Findings run purpose → how to read the figure (first time only) → main finding → numbers → meaning → the question answered.
+- **Consistent across many edits:** when you polish one section, rename a method, or replace a number, the reply lists what still needs to change elsewhere and carries it into your next request.
 - **Scaled to your request:** A local grammar edit does not trigger every stage or create tracking files; cross-file revisions synchronize captions, references, supplements, and reviewer responses.
 - **One shared terminology record:** reuses confirmed definitions throughout. Proposed names remain separate until the author confirms them.
 
@@ -75,8 +85,11 @@ Try the **[3-minute interactive sandbox](./examples/quickstart/README.md)**, or 
 | **Factory Droid / Codex / OpenCode / Hermes Agent** | Copy `skills/academic-writing-skills/` (and `skills/paper-review/` for review) into `.factory/skills/`, `.agents/skills/`, `.opencode/skills/`, or `~/.hermes/skills/` | Full skills + scripts (with host shell) |
 | **ChatGPT / Claude.ai / Meta Muse App** | Upload `skills/academic-writing-skills/SKILL.md` or `skills/paper-review/SKILL.md` (or `-zh-tw` / `-zh-cn`) with your draft | Writing & review rules only |
 
+*The commands below use paths inside a clone of this repository. With a plugin install, ask instead: "run the manuscript check on my_paper.docx".*
+
 ```bash
 python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft
+python skills/academic-writing-skills/scripts/audit_revision_coherence.py compare before.docx after.docx
 ```
 
 ## Try it

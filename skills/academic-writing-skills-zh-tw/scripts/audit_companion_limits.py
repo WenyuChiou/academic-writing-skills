@@ -632,7 +632,11 @@ def check_text_formatting(path: Path) -> list[dict[str, Any]]:
     text = "\n".join(read_lines(path))
     findings: list[dict[str, Any]] = []
     cur_pattern = TEX_MISPLACED_CURRENCY_MINUS_RE if path.suffix.lower() == ".tex" else MISPLACED_CURRENCY_MINUS_RE
+    closed_math = [] if path.suffix.lower() == ".tex" else [
+        m.start() for m in re.finditer(r"(?<![\\$\w])\$-(?:[^$\n]{0,80}[^\s$\\])\$(?![\d$])", text)]
     for match in cur_pattern.finditer(text):
+        if match.start() in closed_math:   # Markdown math such as $-0.25$
+            continue
         findings.append({
             "code": "COMP004", "artifact": str(path), "match": match.group(0),
             "message": "misplaced minus after dollar sign ($-N); use -$N",
@@ -831,10 +835,12 @@ def check_latex_citations(tex_paths: list[Path], bib_paths: list[Path]) -> list[
             "message": f"LaTeX citation key '{key}' is missing from supplied .bib file(s)",
         })
     if not nocite_all:
-        for key in sorted(bib_keys - cited):
+        uncited = sorted(bib_keys - cited)
+        if uncited:   # BibTeX does not print these, and shared libraries hold many
             findings.append({
-                "code": "COMP008", "artifact": str(bib_paths[0]), "key": key,
-                "message": f"BibTeX entry '{key}' is uncited in supplied .tex file(s)",
+                "code": "COMP008", "severity": "diagnostic", "artifact": str(bib_paths[0]), "key": ", ".join(uncited),
+                "match": ", ".join(uncited[:5]),
+                "message": f"{len(uncited)} BibTeX entr{'y is' if len(uncited) == 1 else 'ies are'} uncited in supplied .tex file(s)",
             })
     return findings
 

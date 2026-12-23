@@ -18,14 +18,14 @@ from typing import Any
 
 # Tier 1 = associative / correlational, Tier 2 = predictive, Tier 3 = causal/proof
 CAUSAL_PATTERNS: list[tuple[int, str, re.Pattern[str]]] = [
-    (1, "associative", re.compile(r"\b(?:associated\s+with|correlated\s+with|correlates?\s+with|linked\s+to|related\s+to)\b|相關|相关", re.IGNORECASE)),
+    (1, "associative", re.compile(r"\b(?:associated\s+with|coincid(?:e[sd]?|ing)\s+with|correlated\s+with|correlates?\s+with|linked\s+to|related\s+to)\b|相關|相关", re.IGNORECASE)),
     (2, "predictive", re.compile(r"\b(?:predict(?:s|ed|ing)?|suggest(?:s|ed)?|indicat(?:e|es|ed)|is\s+consistent\s+with)\b|預測|预测|顯示|显示|表明|暗示", re.IGNORECASE)),
-    (3, "causal_or_proof", re.compile(r"\b(?:cause[sd]?|dr(?:ove|ive[sn]?)|prov(?:e[sdn]?)|determin(?:e[sd]?)|guarantees?)\b|導致|导致|驅動|驱动|證明|证明|證實|证实|決定|决定|保证|保證", re.IGNORECASE)),
+    (3, "causal_or_proof", re.compile(r"\b(?:cause[sd]?|dr(?:ove|ive[sn]?)|prov(?:e[sdn]?)|determin(?:e[sd]?)|guarantees?|(?:leads?|led|leading)\s+to|result(?:s|ed|ing)?\s+in)\b|導致|导致|造成|促使|引發|引发|驅動|驱动|證明|证明|證實|证实|決定|决定|保证|保證", re.IGNORECASE)),
 ]
 
 # Tier 1 = hedged/tentative, Tier 2 = moderate/likely, Tier 3 = absolute/certain
 MODAL_PATTERNS: list[tuple[int, str, re.Pattern[str]]] = [
-    (1, "hedged", re.compile(r"\b(?:may|might|could|possible|possibly|tentative|suggest(?:s|ed)?)\b|可能|或許|或许|似乎", re.IGNORECASE)),
+    (1, "hedged", re.compile(r"\b(?:may(?!\s+\d)|might|could|possible|possibly|tentative|suggest(?:s|ed)?)\b|可能|或許|或许|似乎", re.IGNORECASE)),
     (2, "moderate", re.compile(r"\b(?:likely|tends?\s+to|often|typically|generally)\b|傾向|倾向|通常|往往", re.IGNORECASE)),
     (3, "certain", re.compile(r"\b(?:will|must|definitely|certainly|always|invariably|universally|unquestionably)\b|必定|必然|一定|總是|总是|绝对|絕對", re.IGNORECASE)),
 ]
@@ -38,16 +38,16 @@ RHETORICAL_NOT_ONLY_RE = re.compile(
 
 NEGATION_RE = re.compile(
     r"\b(?:did\s+not|does\s+not|do\s+not|cannot|can['’]t|won['’]t|didn['’]t|doesn['’]t|don['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|"
-    r"not|no|never|neither|nor|none|without|fail(?:s|ed)?\s+to|unable\s+to)\b|"
-    r"(?:並非|并非|並未|并未|沒有|没有|不曾|不能|不是|不會|不会|不可|未|無|无|不)",
+    r"not|no|never|neither|nor|none|without|non-?significant(?:ly)?|insignificant(?:ly)?|fail(?:s|ed)?\s+to|unable\s+to)\b|"
+    r"(?:並非|并非|並未|并未|沒有|没有|不曾|不能|不是|不會|不会|不可|未(?![來来])|無(?!論)|无(?!论)|不(?![僅仅只過过斷断少]))",
     re.IGNORECASE,
 )
 
 # Directional sequence (preserves order so "A rose while B fell" != "A fell while B rose")
 DIRECTION_TOKEN_RE = re.compile(
-    r"\b(?:increas(?:e[sd]?|ing)|rose|ris(?:e|en|ing)|higher|greater|more|larger|outperform(?:s|ed)?|exceed(?:s|ed)?|improv(?:e[sd]?|ing)|gain(?:s|ed)?|"
-    r"decreas(?:e[sd]?|ing)|declin(?:e[sd]?|ing)|drop(?:s|ped)?|lower|less|smaller|reduc(?:e[sd]?|ing)|narrow(?:s|ed)?|fell|fall(?:s|ing)?)\b|"
-    r"上升|提高|增加|高於|高于|優於|优于|下降|降低|減少|减少|低於|低于|劣於|劣于",
+    r"\b(?:increas(?:e[sd]?|ing)|rose|ris(?:e|en|ing)|higher|greater|more|larger|outperform(?:s|ed)?|exceed(?:s|ed)?|improv(?:e[sd]?|ing)|gain(?:s|ed)?|gr(?:ew|ows?|own|owing)|"
+    r"decreas(?:e[sd]?|ing)|declin(?:e[sd]?|ing)|drop(?:s|ped)?|lower|less|smaller|reduc(?:e[sd]?|ing)|narrow(?:s|ed)?|fell|fall(?:s|ing)?|cuts?|shr(?:ank|inks?|unk|inking))\b|"
+    r"上升|提高|增加|高於|高于|優於|优于|升至|增至|上漲|上涨|增長|增长|成長|成长|下降|降低|減少|减少|低於|低于|劣於|劣于|降至|減至|减至|下跌|衰退|縮小|缩小",
     re.IGNORECASE,
 )
 _UP_WORDS = frozenset({
@@ -55,7 +55,15 @@ _UP_WORDS = frozenset({
     "higher", "greater", "more", "larger", "outperform", "outperforms", "outperformed",
     "exceed", "exceeds", "exceeded", "improve", "improves", "improved", "improving",
     "gain", "gains", "gained", "上升", "提高", "增加", "高於", "高于", "優於", "优于",
+    "grew", "grow", "grows", "grown", "growing", "升至", "增至", "上漲", "上涨", "增長", "增长", "成長", "成长",
 })
+
+# Limits on where a claim holds. "Not only ... but" is rhetorical and is removed first.
+SCOPE_RE = re.compile(r"\b(?:only|solely|exclusively)\b|(?<!不)(?:僅|仅)|只(?=[在有限見见於于對对適适])", re.IGNORECASE)
+# Common surnames, without characters that also end an ordinary word before a two-character name (于, 和, 由, 高, 方, 同).
+_ZH_SURNAME = ("[王李張张劉刘陳陈楊杨黃黄趙赵吳吴周徐孫孙馬马朱胡郭林何羅罗鄭郑梁謝谢宋唐許许韓韩馮冯鄧邓曹彭曾蕭萧肖蔡潘田董袁余葉叶蔣蒋"
+               "杜蘇苏魏程呂吕沈盧卢姚鍾钟譚谭范汪廖賴赖邱洪江顏颜柯莊庄詹簡简]")
+CJK_CITE_RE = re.compile(r"[\u4e00-\u9fff]*?(" + _ZH_SURNAME + r"?[\u4e00-\u9fff]{2})(?:等人?)?\s*(?:[（(]|[,，]\s*)((?:19|20)\d{2}[a-z]?)(?=[)）;；,，])")
 
 # Preserves optional comparison operator, optional sign/minus, commas normalized, and leading dot (.05)
 NUMBER_TOKEN_RE = re.compile(
@@ -117,6 +125,8 @@ def _extract_citations(text: str) -> list[str]:
     for m in LATEX_CITE_RE.finditer(text):
         for tok in m.group(1).split(","):
             keys.append(f"tex:{tok.strip()}")
+    for m in CJK_CITE_RE.finditer(text):   # last two characters, and a surname before them: Chinese does not mark where a name starts
+        keys.append(f"zh:{m.group(1)}:{m.group(2)}")
     return sorted(keys)
 
 
@@ -201,6 +211,17 @@ def _compare_pair(b_text: str, a_text: str, *, loc: str, allow_semantic_change: 
             "after": a_neg,
         })
 
+    b_scope, a_scope = (len(SCOPE_RE.findall(RHETORICAL_NOT_ONLY_RE.sub(r"\1", t))) for t in (b_text, a_text))
+    if a_scope < b_scope:
+        findings.append({
+            "code": "EPIST003",
+            "severity": "error",
+            "location": loc,
+            "message": f"Scope limit dropped ({loc}): 'only'-type words before={b_scope} -> after={a_scope}",
+            "before": b_scope,
+            "after": a_scope,
+        })
+
     # EPIST004: Ordered numeric tokens (preserving sign, operator, leading-dot), citations, direction sequence, winner pairs
     b_nums, a_nums = _extract_number_tokens(b_text), _extract_number_tokens(a_text)
     if b_nums != a_nums:
@@ -248,6 +269,76 @@ def _compare_pair(b_text: str, a_text: str, *, loc: str, allow_semantic_change: 
         })
 
     return findings
+
+
+_NAME = r"[A-Z\u00C0-\u00DE][\w'’-]+"
+_YEARS = (r"((?:19|20)\d{2}[a-z]?\b(?:\s*(?:[,，、&]|and\b|和|與|与)\s*(?:and\s+)?"
+          r"(?:(?:19|20)\d{2}[a-z]?\b|[a-z](?=\s*[,，、;；)）&])))*)")
+_LAST_NAME_YEAR_RE = re.compile(
+    rf"((?:{_NAME},\s+)*{_NAME},?\s+(?:and|&)\s+)?((?:{_NAME}\s+(?:of\s+|for\s+|the\s+)*)*{_NAME})(?:\s+et\s+al\.?|\s+and\s+others)?(?:,\s*|\s*[（(]\s*){_YEARS}")
+_OPENERS = frozenset("in as the following recently see while both and but although however similarly by from since when "
+                     "unlike like with for to also here earlier later after before consult read compare contrast using "
+                     "adapting adapted extending following per only even if whereas because thus then".split())
+_ZH_NOT_NAMES = frozenset("我們 我们 研究 本文 作者 結果 结果 資料 数据 模型 方法 他們 他们 兩者 两者 前者 後者 后者 發現 发现 理論 理论".split())
+_ZH_COAUTHORS_RE = re.compile(  # two characters before the conjunction: the start of a name is unmarked
+    r"(" + _ZH_SURNAME + r"?[\u4e00-\u9fff]{2})[與与和及、]([\u4e00-\u9fff]{2,4})\s*[（(,，]\s*" + _YEARS)
+_ZH_AUTHOR_YEARS_RE = re.compile(r"([\u4e00-\u9fff]{2})(?:等人?)?\s*[（(,，]\s*" + _YEARS)
+
+
+def _works(years: str) -> list[str]:
+    """'2020a, b, 2021' -> ['2020a', '2020b', '2021']."""
+    works: list[str] = []
+    for token in re.findall(r"(?:19|20)\d{2}[a-z]?|\b[a-z]\b", years):
+        works.append(token if token[0].isdigit() else works[-1][:4] + token)
+    return works
+
+
+def _citation_set(text: str) -> set[str]:
+    """Citations as a set, equal for 'World Bank (2022)' and '(Smith, 2020; World Bank, 2022)' forms."""
+    named = {"+".join(n for n in re.findall(_NAME, (m[1] or "") + m[2]) if n.lower() not in _OPENERS).lower() + f":{work}"
+             for m in _LAST_NAME_YEAR_RE.finditer(text) for work in _works(m[3])}
+    named |= {f"zh:{m[1]}+{m[2]}:{work}" for m in _ZH_COAUTHORS_RE.finditer(text)
+              if m[1] not in _ZH_NOT_NAMES for work in _works(m[3])}
+    named |= {f"zh-also:{work}" for m in _ZH_AUTHOR_YEARS_RE.finditer(text) for work in _works(m[2])[1:]}
+    return named | {key for key in _extract_citations(text) if key.startswith(("zh:", "num:", "tex:", "pandoc:"))}
+
+
+def meaning_drift(before_text: str, after_text: str) -> list[dict[str, Any]]:
+    """Changes that a proofread must not contain, using whole-passage counts so harmless rewording passes.
+
+    Only unambiguous shifts are listed: negation or scope lost or gained, hedges dropped, causal or
+    certain wording added, a direction reversed, or a citation changed.
+    """
+    drift: list[dict[str, Any]] = []
+
+    def add(kind: str, before: Any, after: Any) -> None:
+        drift.append({"kind": kind, "before": before, "after": after})
+
+    b_neg, a_neg = _negation_hits(before_text), _negation_hits(after_text)
+    if len(b_neg) != len(a_neg):
+        add("negation", b_neg, a_neg)
+    else:   # the same number of negations can still sit in different claims
+        b_claims, a_claims = ([len(_negation_hits(c)) for c in re.split(r"[;；]", ";".join(_split_sents(t))) if c.strip()]
+                              for t in (before_text, after_text))
+        if len(b_claims) == len(a_claims) and b_claims != a_claims:
+            add("negation moved to another claim", b_claims, a_claims)
+    b_scope, a_scope = (len(SCOPE_RE.findall(RHETORICAL_NOT_ONLY_RE.sub(r"\1", t))) for t in (before_text, after_text))
+    if b_scope != a_scope:
+        add("scope limit", b_scope, a_scope)
+    b_causal, a_causal = _tier_counts(before_text, CAUSAL_PATTERNS), _tier_counts(after_text, CAUSAL_PATTERNS)
+    if a_causal[3] > b_causal[3]:
+        add("causal strength", b_causal, a_causal)
+    b_modal, a_modal = _tier_counts(before_text, MODAL_PATTERNS), _tier_counts(after_text, MODAL_PATTERNS)
+    if a_modal[1] < b_modal[1] or a_modal[3] > b_modal[3]:
+        add("certainty", b_modal, a_modal)
+    b_dir, a_dir = _direction_sequence(before_text), _direction_sequence(after_text)
+    shift = {word: a_dir.count(word) - b_dir.count(word) for word in ("UP", "DOWN")}
+    if shift["UP"] * shift["DOWN"] < 0 or (sorted(b_dir) == sorted(a_dir) and b_dir != a_dir):
+        add("direction", b_dir, a_dir)
+    b_cites, a_cites = _citation_set(before_text), _citation_set(after_text)
+    if b_cites != a_cites:
+        add("citation", sorted(b_cites - a_cites), sorted(a_cites - b_cites))
+    return drift
 
 
 def compare_epistemic_stance(

@@ -731,6 +731,7 @@ GENERIC_PANEL_LABEL_RE = re.compile(
 )
 FIG007_TEXT_METHODS = frozenset({"text", "figtext", "annotate", "set_title", "suptitle", "title"})
 FIG008_MIN_FONT_PT = 11.0
+PRINT_MIN_PT = 7.0  # smallest printed size accepted when the placed width is known
 FIG008_SMALL_SIZE_NAMES = frozenset({"xx-small", "x-small", "small"})
 FIG008_TEXT_SIZE_CALLS = frozenset({
     "text", "figtext", "annotate", "set_xlabel", "set_ylabel", "xlabel", "ylabel",
@@ -987,7 +988,12 @@ def lint_png_file(path: Path, min_width: int = 900) -> list[dict[str, Any]]:
     return []
 
 
-def lint_pdf_file(path: Path, min_pt: float = 11.0) -> list[dict[str, Any]]:
+def _placed_minimum(page_width_pt: float, placed_width_in: float) -> float:
+    """Canvas font size that prints at PRINT_MIN_PT once the figure is scaled to the placed width."""
+    return round(PRINT_MIN_PT * page_width_pt / (placed_width_in * 72.0), 2)
+
+
+def lint_pdf_file(path: Path, min_pt: float = 11.0, placed_width_in: float | None = None) -> list[dict[str, Any]]:
     """Inspect exported PDF figures for Type 3 fonts/corruption (FIG010) and optional PyMuPDF < 11 pt micro-text checks (FIG008)."""
     raw = path.read_bytes()
     findings: list[dict[str, Any]] = []
@@ -1048,6 +1054,8 @@ def lint_pdf_file(path: Path, min_pt: float = 11.0) -> list[dict[str, Any]]:
                             "line": 0,
                             "message": f"embedded Type3 font {font_info[3]!r}; set pdf.fonttype=42",
                         })
+            if placed_width_in:
+                min_pt = _placed_minimum(float(page.rect.width), placed_width_in)
             page_spans: list[tuple[str, float, tuple[float, float, float, float]]] = []
             for blk in page.get_text("dict").get("blocks", []):
                 for ln in blk.get("lines", []):
@@ -1093,8 +1101,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", nargs="+", type=Path, help=".py scripts, .png figures, or .pdf figures")
     parser.add_argument("--min-width", type=int, default=900)
+    parser.add_argument("--placed-width-in", type=float, default=None,
+                        help="printed width of the .pdf figure in inches; judges text at its printed size (>= 7 pt) "
+                             "instead of the 11 pt canvas floor")
     parser.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args()
+    if args.placed_width_in is not None and not args.placed_width_in > 0:
+        parser.error("--placed-width-in must be positive")
 
     findings: list[dict[str, Any]] = []
     for item in args.paths:
@@ -1104,7 +1117,7 @@ def main() -> int:
         elif suffix == ".png":
             findings.extend(lint_png_file(item, args.min_width))
         elif suffix == ".pdf":
-            findings.extend(lint_pdf_file(item))
+            findings.extend(lint_pdf_file(item, placed_width_in=args.placed_width_in))
 
     result = {"status": "FINDINGS" if findings else "PASS", "findings": findings}
     if args.as_json:

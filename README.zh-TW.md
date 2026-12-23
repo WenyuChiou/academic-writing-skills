@@ -1,6 +1,6 @@
 [English](./README.md) | 繁體中文 | [简体中文](./README.zh-CN.md) · 本專案是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
 
-[![plugin version](https://img.shields.io/badge/plugin-v2.6.1-blue.svg)](./CHANGELOG.md) [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
+[![plugin version](https://img.shields.io/badge/plugin-v2.7.0-blue.svg)](./CHANGELOG.md) [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 ![學術寫作流程：以證據為基礎（Ground）、發展論證（Develop）、撰稿（Draft）、審閱（Review）、修訂（Revise），將證據連結至手稿，並回到論證與撰稿階段反覆修訂。](./docs/images/workflow-cover.png)
 
@@ -39,15 +39,23 @@
 | **1. 多子圖：** 圖內主標題與 Note、泛用 `Panel A`/`B`、內置圖例與數值雜訊<br>![多子圖修改前](./docs/images/examples/ex1_multipanel_before_zh-TW.png) | **1. 多子圖 `(a)` / `(b)`＋組別標籤：** 開放式 L 型軸、誤差帶、大字級、圖外圖例<br>![多子圖修改後](./docs/images/examples/ex1_multipanel_after_zh-TW.png) |
 
 <details>
-<summary>展開更多圖表修改前後範例（3 組）</summary>
+<summary>展開更多圖表修改前後範例（5 組）</summary>
 
 | 修改前（Before） | 修改後（After） |
 |---|---|
 | **2. 誤差門檻圖：** 柱頂撞誤差線與 `0.08`/`0.10` 刻度重疊<br>![誤差門檻圖修改前](./docs/images/examples/ex2_threshold_before_zh-TW.png) | **2. 誤差門檻圖：** `0.08` 專屬門檻刻度與座標軸註記<br>![誤差門檻圖修改後](./docs/images/examples/ex2_threshold_after_zh-TW.png) |
-| **3. >10 個分組情境：** 擁擠 15 條長條圖與 `$-40K` 筆誤<br>![分布摘要修改前](./docs/images/examples/ex3_distribution_before_zh-TW.png) | **3. >10 個已分組情境：** 盒鬚＋抖動散點與 `-$40K`<br>![分布摘要修改後](./docs/images/examples/ex3_distribution_after_zh-TW.png) |
+| **3. >10 個分組情境：** 擁擠 15 條長條圖與 `$-40K` 筆誤<br>![分布摘要修改前](./docs/images/examples/ex3_distribution_before_zh-TW.png) | **3. >10 個已分組情境：** 逐一畫出每個情境並標示中位數，採 `-$40K`<br>![分布摘要修改後](./docs/images/examples/ex3_distribution_after_zh-TW.png) |
 | **4. 資料表：** 滿版直框線、`$-40K`、缺 `N` 與區間範圍<br>![三線表修改前](./docs/images/examples/ex4_table_before_zh-TW.png) | **4. 表 1.（三線表／APA）：** 跨欄表頭、最佳指標粗體、`^a` 註腳<br>![三線表修改後](./docs/images/examples/ex4_table_after_zh-TW.png) |
+| **5. 方法流程圖：** 塞進所有元件、灰色粗體小字、箭頭交錯<br>![流程圖修改前](./docs/images/examples/ex5_diagram_before_zh-TW.png) | **5. 方法流程圖：** 只留關鍵步驟、上下對照原方法與本研究、只塗色新的一步<br>![流程圖修改後](./docs/images/examples/ex5_diagram_after_zh-TW.png) |
+| **6. 印出大小：** 10 吋畫布縮進單欄，字小到難讀<br>![印出大小修改前](./docs/images/examples/ex6_printsize_before_zh-TW.png) | **6. 印出大小：** 直接以欄寬繪圖，字級與圖說相當<br>![印出大小修改後](./docs/images/examples/ex6_printsize_after_zh-TW.png) |
 
 </details>
+
+**用公版做自己的圖：** 從 [figure_specs](./skills/academic-writing-skills/assets/figure_specs/) 複製 `general.json`（通用）、`cs.json`（電腦科學）或 `water.json`（水資源），換掉標籤與資料（範例數字是虛構的），再執行：
+
+```bash
+python skills/academic-writing-skills/assets/figure_kit.py my_figures.json --out figures
+```
 
 同步支援 **LaTeX**、**Word**（`.docx` 三線表與追蹤修訂）、**Markdown**、內建 `(a)`/`(b)` 繪圖範本與 [technical-visual-explainer](https://github.com/WenyuChiou/technical-visual-explainer) 複雜圖表路由。
 
@@ -61,6 +69,8 @@
 | 審查，預設不修改檔案 | [paper-review](./skills/paper-review/SKILL.md) | [paper-review-zh-tw](./skills/paper-review-zh-tw/SKILL.md) | [paper-review-zh-cn](./skills/paper-review-zh-cn/SKILL.md) |
 
 - **研究定位與大綱 → 規劃與撰寫 → 檢查與修改：** 先從架構發想釐清論證與證據再檢查文字；章節審查確認各段推理連貫，整篇審查則從頭到尾進行四輪，同時由上而下與由下而上核對問題與結論。
+- **先定大綱，再逐段展開：** 先同意每段一行的重點，選定段內順序，再動筆。結果依序寫：目的 → 圖怎麼看（只在第一次）→ 主要發現 → 數字 → 意義 → 回答了哪個問題。
+- **多次修改仍保持一致：** 潤飾某一章、更改名稱或更換數字後，會列出其他地方還要改什麼，並帶到下一次要求。
 - **依任務範圍彈性縮放：** 單句文法修改不會啟動所有階段或新增管理檔案；跨檔案修訂則自動回查摘要、圖說、文獻與補充資料。
 - **共用詞彙紀錄貫穿全程：** 持續沿用已確認定義，新提議的名稱須與作者已確認的選擇分開。
 
@@ -75,8 +85,11 @@
 | **Factory Droid / Codex / OpenCode / Hermes Agent** | 將 `skills/academic-writing-skills-zh-tw/`（審查加複製 `skills/paper-review-zh-tw/`）複製至 `.factory/skills/`、`.agents/skills/`、`.opencode/skills/` 或 `~/.hermes/skills/` | 完整技能＋腳本（需 shell） |
 | **ChatGPT / Claude.ai / Meta Muse App** | 上傳 `skills/academic-writing-skills-zh-tw/SKILL.md` 或 `skills/paper-review-zh-tw/SKILL.md` 與草稿 | 純規則引導（不含本機腳本） |
 
+*以下指令以本 repo 的 clone 為工作目錄。若以 plugin 安裝，直接說「幫 my_paper.docx 跑稿件檢查」即可。*
+
 ```bash
 python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft
+python skills/academic-writing-skills/scripts/audit_revision_coherence.py compare before.docx after.docx
 ```
 
 ## 直接試用
