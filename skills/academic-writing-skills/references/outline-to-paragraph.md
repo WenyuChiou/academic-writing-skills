@@ -11,7 +11,7 @@
 
 ## Work in Four Layers
 
-Settle one layer before expanding the next. A fault found in a lower layer is repaired in the layer where it began.
+State the readers in one line first; see [audience-contract.md](audience-contract.md). They decide where the paper opens and what needs explaining. Then settle one layer before expanding the next. A fault found in a lower layer is repaired in the layer where it began.
 
 | Layer | What to write | Settled when |
 |---|---|---|

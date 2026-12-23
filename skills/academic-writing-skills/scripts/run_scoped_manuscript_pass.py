@@ -43,6 +43,7 @@ from audit_text_consistency import audit_fragment  # noqa: E402
 from build_context_envelope import (  # noqa: E402
     _as_str_list,
     build_scoped_context_envelope,
+    readers_line,
     compute_block_sha256,
     compute_content_anchor,
     load_or_build_spine,
@@ -1459,6 +1460,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--task", default="Revise ONLY the authorized target unit using the architecture spine and two-stage evidence-salience contract.")
     parser.add_argument("--workdir", type=Path, required=True, help="Directory to store envelope, schema, and evidence_refs")
+    parser.add_argument("--readers", default=None, help="Who the text is for, what they know and do not know (default: `audience` in --state)")
     parser.add_argument("--companion", type=Path, nargs="*", default=[], help="Optional companion CSV/TSV/SM files")
     parser.add_argument("--state", type=Path, default=None, help="Optional manuscript_state.json")
     parser.add_argument("--ledger", type=Path, default=None, help="Optional .writing/<stem>.ledger.json (read-only)")
@@ -1568,6 +1570,7 @@ def main(argv: list[str] | None = None) -> int:
             max_tokens=args.max_tokens,
             target_blocks=target_block_list,
             frozen_blocks=frozen_block_list,
+            readers=readers_line(args.readers, args.state),
         )
         if not env_meta["within_budget"]:
             print(

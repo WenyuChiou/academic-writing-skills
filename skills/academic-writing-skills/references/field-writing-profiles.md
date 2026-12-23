@@ -11,7 +11,7 @@
 
 ## How to Use a Profile
 
-A profile says what readers in a field look for and in what order. Pick one by the paper's intended readers, not by its tools: a water paper that uses a neural network is still written for water readers. For a hybrid, choose one main readership, use that profile's order, and explain the borrowed field's terms at first use.
+A profile says what readers in a field look for and in what order. Pick one by the paper's intended readers, not by its topic or its tools. The same study is written one way for its own field and another way for a journal in a different field. When a paper crosses fields, choose one main readership, use that profile's order, and explain the other field's terms at first use. How to choose the readers, and what to change for them, is in [audience-contract.md](audience-contract.md).
 
 Venue instructions and the author's decisions override a profile. Items below are questions to ask, not findings to invent. When the study lacks something, say so or list it as a limitation; never write as if it existed.
 

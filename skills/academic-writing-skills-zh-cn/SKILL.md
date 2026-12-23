@@ -28,14 +28,14 @@ description: "为学术论文建立研究定位与大纲、规划并修订相互
 
 有界限的文字工作使用 **lightweight mode**；全文整合、随附文件协调或发布认证使用 **managed-project mode**。在受管项目中进行局部工作时沿用既有脉络，切勿将段落编修扩大为全篇审查。依 [lifecycle-and-routing.md](references/lifecycle-and-routing.md) 分流检查项目。
 
-**编辑范围 ≠ 脉络锚定范围（`Agent A → Agent B` 跨代理交接合约）：** 轻量模式限制的是*写入权限*，绝非切断*全篇架构脉络*。无论检查或修改中段章节，或由主控对话（`Agent A`）委派子代理、Plugin 或外部 CLI（`Agent B`）编修局部单元，皆须通过 `scripts/build_context_envelope.py` 建立确定性脊椎信封（或执行 `scripts/run_scoped_manuscript_pass.py`），严禁仅传递手写摘要；写入仍锁定目标单元，回传后须经 `scripts/verify_delegate_numbers.py` 与 `scripts/audit_candidate_text.py` 验收方可采纳。
+**编辑范围 ≠ 脉络锚定范围（`Agent A → Agent B` 跨代理交接合约）：** 轻量模式限制的是*写入权限*，绝非切断*全篇架构脉络*。无论检查或修改中段章节，或由主控对话（`Agent A`）委派子代理、Plugin 或外部 CLI（`Agent B`）编修局部单元，皆须通过 `scripts/build_context_envelope.py` 建立确定性脊椎信封（或执行 `scripts/run_scoped_manuscript_pass.py`），严禁仅传递手写摘要；并用 `--readers` 说明读者，让对方写给同一群人看；写入仍锁定目标单元，回传后须经 `scripts/verify_delegate_numbers.py` 与 `scripts/audit_candidate_text.py` 验收方可采纳。
 
 受管项目模式或项目术语作业请依 [state-and-authority.md](references/state-and-authority.md) 执行：沿用既有状态，仅在持续协调确实缺乏记录时运行 `scripts/init_manuscript_state.py`（切勿为单次编辑或新回合重建），动笔前先读已确认术语，新建议应与确认选择分离，并区分设定扫描与词汇完整性。
 
 <a id="confirm-venue-direction-format-and-style"></a>
 ## 确认发表管道方向、格式与风格
 
-针对发表管道导向规划、实质重组、图表／文献格式或投稿检查，先确认目标期刊、文章类型、读者群与出版阶段，并运用 [overlay-contract.md](references/overlay-contract.md) 的 **Venue Profile** 与 [audience-contract.md](references/audience-contract.md) 的六类 **Audience & Reading-Budget Contract**。沿用现行设定档、核实已变更之官方规范、未选定期刊时保持临时性建议，且勿因纯语法编修触发重选期刊。将 ABM 范例作为立足于来源的推理辅助，而非通用范本。为特定领域起草或重组时，加载 [field-writing-profiles.md](references/field-writing-profiles.md) 中对应的一节（计算机科学、水资源，或供其他领域填写的空白配置）。
+**起草或更动任何内容之前，即使只有一段，也先用一行写明目标读者：他们是谁、知道什么、不知道什么。** 依论文要投到哪里决定，不依题目决定；两群可能的读者需要不同写法时，先问作者（[audience-contract.md](references/audience-contract.md)）。针对发表管道导向规划、实质重组、图表／文献格式或投稿检查，先确认目标期刊、文章类型、读者群与出版阶段，并运用 [overlay-contract.md](references/overlay-contract.md) 的 **Venue Profile** 与 [audience-contract.md](references/audience-contract.md) 的六类 **Audience & Reading-Budget Contract**。沿用现行设定档、核实已变更之官方规范、未选定期刊时保持临时性建议，且勿因纯语法编修触发重选期刊。将 ABM 范例作为立足于来源的推理辅助，而非通用范本。为特定领域起草或重组时，加载 [field-writing-profiles.md](references/field-writing-profiles.md) 中对应的一节（计算机科学、水资源，或供其他领域填写的空白配置）。
 
 针对扩展大纲或所要求的摘要／审稿回复／图表呈现示范，参阅 [professor-teaching-cases.md](references/professor-teaching-cases.md)（优先遵循作者范例；以附有引文与证据需求的清晰主题句串连论点）；切勿一次载入全部范例或将纯语法编辑扩大为章节审查。
 
