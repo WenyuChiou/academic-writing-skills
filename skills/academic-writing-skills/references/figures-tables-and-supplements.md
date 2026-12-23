@@ -157,11 +157,29 @@ For plots, distinguish axis spines, reference lines, and reading grids from tabl
 
 When the user asks for scientific data figures, data tables, or manuscript illustrations without specifying a conflicting journal rule, follow these defaults across English, Traditional Chinese, and Simplified Chinese deliverables:
 
+### Start From a Field Template
+
+Copy the closest file in `assets/figure_specs/` (`general.json`, `cs.json`, or `water.json`), then change labels, data, and captions. No plotting code is needed:
+
+```bash
+python assets/figure_kit.py assets/figure_specs/water.json --out figures
+```
+
+Available kinds: `diagram`, `lines`, `intervals`, `scatter`, `hydrograph`, `heatmap`, and `table` (LaTeX and Markdown). Combine plots under `panels`. Any list can come from a CSV column. For a new field, start from `general.json` and keep only the displays its readers expect in [field-writing-profiles.md](field-writing-profiles.md).
+
+- **The example numbers are invented.** Replace every value from verified output before changing `data_status` to `real`. Never fill a gap with a template value.
+- **Draw at the printed width.** Set `width` to the column width in the venue template, use 8 pt text, and place the file without scaling. Text should look about as large as the caption. For a figure drawn on a larger canvas, printed size equals canvas font size times placed width divided by canvas width; check a PDF with `scripts/audit_figure_style.py --placed-width-in 3.35`.
+- **One diagram, one idea.** Show the key steps, fill only the step that is new, and put the previous approach above it when the contrast is the point. Put the complete pipeline in a later figure or the supplement.
+- **Diagram style:** black sans-serif text, thin black borders, short straight arrows, no shadows, no all-capital labels, and no bold body text.
+- The template refuses mismatched lists, reversed intervals, points outside the axis, and labels wider than their box. It cannot tell whether the display is the right one or the values are correct.
+
+Some of these display rules adapt Zhuang Liu's [Figure & Table Guide](https://github.com/zlab-princeton-internal/figure-guide), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reworded and combined with this skill's own rules. All template code and example images are original to this project.
+
 ### Exclude Flowcharts and Route Complex Domain Displays (`technical-visual-explainer` + `diagram-design`)
 
-Do **not** draw conceptual frameworks, system architectures, or workflow flowcharts inside Matplotlib data-plotting scripts:
+Keep diagrams out of data-plotting scripts. Use the field template for a simple left-to-right flow or a previous-versus-new comparison, and route anything with branches, nested parts, or many components:
 
-- **Quick simple plots (`academic-writing-skills`):** use built-in `assets/publication_clean.mplstyle` and `assets/publication_figure_template.py` for clean 1–2 panel quantitative charts with `(a)` / `(b)` panel defaults, and run `scripts/audit_figure_style.py` (`FIG001`–`FIG010`, including `/Type3` PDF bitmap font detection).
+- **Custom plots (`academic-writing-skills`):** use built-in `assets/publication_clean.mplstyle` and `assets/publication_figure_template.py` for clean 1–2 panel quantitative charts with `(a)` / `(b)` panel defaults, and run `scripts/audit_figure_style.py` (`FIG001`–`FIG010`, including `/Type3` PDF bitmap font detection).
 - **Complex multi-domain figures, publication tables, 4-step hybrid diagrams, and progressive talk visuals:** route to [technical-visual-explainer](https://github.com/WenyuChiou/technical-visual-explainer) (and pair with `diagram-design` for editable HTML/SVG schematics). Keep dataset/split integrity auditing with `research-analysis-verifier`.
 - **Manuscript audit lock:** within `academic-writing-skills`, always verify **text–display consistency**—identical construct names, arrow/stage direction, condition labels, and sample/step counts across prose, caption, and figure/table.
 
@@ -178,10 +196,10 @@ Unless an active [venue profile](overlay-contract.md) requires otherwise, use ou
 
 1. **Zero baked-in titles or subtitles inside the figure image (and zero in-figure `Note:` lines):** omit main figure titles (e.g., `Model ...`) and explanatory `Note:` text from the plotted image so the canvas maximizes data legibility; place titles, data notes, and interpretive takeaways in the manuscript caption and main text.
 2. **Parenthesized lowercase `(a)`, `(b)`, `(c)` panel tags by default + concise group or facet labels:** place bold `(a)`, `(b)`, `(c)` consistently above-left outside each plotting frame—never generic `Panel A` / `Panel B` headers, switching to unparenthesized `a` / `b` (*Nature*) or `A` / `B` (*Science/Cell/PNAS*) only when required by the active venue—and pair each tag with a concise group, region, or outcome label (e.g., `(a) North District` / `(b) South District` or `(a) Adoption Trajectory` / `(b) Wave 6 Outcome`).
-3. **Minimalist Open L-axes, generous typography, Type 42 PDF fonts, and zero micro-text (`< 11 pt`):** drop unnecessary top/right box spines and busy background gridlines (`top=False`, `right=False`, `grid=False`) with crisp outward ticks, enforce `14–16 pt` axis labels and `13–15 pt` tick/legend text at standard two-panel figure width with wide inter-panel gaps (`wspace >= 0.35`), verify `FIG008` (`>= 11 pt`) and `FIG010` (`pdf.fonttype = 42` so PDF exports embed TrueType rather than `/Type3` bitmap fonts).
+3. **Minimalist Open L-axes, generous typography, Type 42 PDF fonts, and zero micro-text (`< 11 pt`):** drop unnecessary top/right box spines and busy background gridlines (`top=False`, `right=False`, `grid=False`) with crisp outward ticks, enforce `14–16 pt` axis labels and `13–15 pt` tick/legend text at standard two-panel figure width with wide inter-panel gaps (`wspace >= 0.35`), verify `FIG008` (`>= 11 pt` on that enlarged canvas, about 7 pt once printed) and `FIG010` (`pdf.fonttype = 42` so PDF exports embed TrueType rather than `/Type3` bitmap fonts).
 4. **External non-overlapping legends:** place shared multi-panel legends outside the axes (centered above or below with `frameon=False`), never inside the plotting box covering bars, curves, or error bars.
 5. **No `.bar_label()` clutter on bars/points and no floating threshold text inside axes:** avoid bar-top numeric clutter checked by `FIG009` and keep exact numbers in companion three-line tables or captions. Represent evaluation cutoffs with a dashed reference line, a **dedicated cutoff tick** on the axis (omitting colliding neighbor ticks such as `0.10` beside `0.08`), and an axis-label parenthetical such as `RMSEA (threshold <= 0.08)`.
-6. **Many-category layout conditioned on compatible source data:** when `>10` scenarios, runs, or items share compatible underlying observations and an explicit grouping rationale, summarize them with horizontal boxplots and jittered points while reporting item-level numbers in a companion table; when each category has only a single distinct point estimate without a justified pooling structure, preserve individual category identities with a dot plot, small multiples, or a table rather than pooling unrelated constructs.
+6. **Many-category layout conditioned on compatible source data:** when `>10` scenarios, runs, or items share compatible underlying observations and an explicit grouping rationale, group them and report item-level numbers in a companion table: show every point with a median mark when a group has fewer than about 10 observations, and add horizontal boxplots only for larger groups; when each category has only a single distinct point estimate without a justified pooling structure, preserve individual category identities with a dot plot, small multiples, or a table rather than pooling unrelated constructs.
 7. **Accessible palette, translucent uncertainty bands, white-haloed markers, currency signs, test–summary clarity, and trilingual fonts:** use a high-contrast colorblind-safe palette (`#333333` / `#2D3136` observed/human benchmark, `#0072B2` blue, `#D55E00` vermilion), soft uncertainty ribbons with white-haloed markers so curves stay distinct, place the minus sign before currency symbols (`-$40K`, never `$-40K`), ensure significance markers (`*`) reflect what the statistical test actually compares and state both the plotted summary and the test target in the caption whenever they differ, and configure safe font stacks (`Arial` for English, `Microsoft JhengHei` with math `$\leq$` for Traditional Chinese, `Microsoft YaHei` or `SimHei` for Simplified Chinese, plus `axes.unicode_minus = False`).
 
 ### Default Three-Line Data Table Standard

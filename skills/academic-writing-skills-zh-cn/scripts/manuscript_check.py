@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 import sys
 from typing import Any
@@ -22,6 +23,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 from audit_analysis_report import evaluate_analysis_audit  # noqa: E402
 from audit_citations import audit_citations  # noqa: E402
 from audit_companion_limits import (  # noqa: E402
+    _extract_cite_keys_from_tex,
     check_abstract,
     check_caption_duplicates_and_order,
     check_caption_sync,
@@ -39,6 +41,7 @@ from audit_docx_structure import inspect as inspect_docx  # noqa: E402
 from audit_manuscript_state import audit as audit_state_records, load_state  # noqa: E402
 from audit_prose_patterns import audit_text as audit_prose_text, clean_latex_prose  # noqa: E402
 from audit_reader_flow import reader_lines, reader_review  # noqa: E402
+from audit_revision_coherence import compare as compare_revision, read_manuscript, structure_cues  # noqa: E402
 from audit_revision_triad import audit_revision_triad  # noqa: E402
 from audit_text_consistency import audit as audit_state_consistency  # noqa: E402
 
@@ -47,6 +50,98 @@ DIAGNOSTIC_PROSE_CODES = frozenset({
     "PROSE009", "PROSE010", "PROSE012", "PROSE013", "PROSE014", "PROSE015",
     "PROSE019", "PROSE020", "PROSE021", "PROSE022",
 })
+
+
+# Unfinished text that must not reach a journal, in any file format.
+PLACEHOLDER_RE = re.compile(
+    r"\b(?:TODO|TBD|FIXME)\b|\[(?:INSERT|ADD|CHECK|CITATION|CITE|REF)\b[^\]]*\]|\bXX+(?:\.X+)?\s?\\?%|"
+    r"\b(?:Figure|Fig\.|Table|Section|Eq\.)\s*[?]{2}|\\todo\b(?:\[[^\]]*\])?\{|\blorem ipsum\b|"
+    r"[\[【（(](?:待補|待补|待填|待確認|待确认|待查)[^\]】）)]{0,20}[\]】）)]", re.IGNORECASE)
+_DISPLAY_MENTION_RE = re.compile(
+    r"\b(Figure|Fig\.|Table)\s+(\d{1,2})(?![\d.]*\d)|(圖|图|表)\s*(\d{1,2})(?![\d.]*\d)", re.IGNORECASE)
+
+
+def _strip_code_and_comments(raw: str, suffix: str) -> str:
+    if suffix == ".tex":
+        return re.sub(r"(?<!\\)%.*", "", raw)
+    raw = re.sub(r"^\s{0,3}(```|~~~).*?^\s{0,3}\1[^\n]*$", "", raw, flags=re.M | re.S)
+    return re.sub(r"`[^`\n]*`|<!--.*?-->", "", raw, flags=re.S)
+
+
+def _missing_display_captions(raw: str) -> list[str]:
+    """Numbered figures and tables that the text mentions but no line captions."""
+    captioned, mentioned = set(), []
+    for line in raw.splitlines():
+        for index, match in enumerate(_DISPLAY_MENTION_RE.finditer(line)):
+            word = (match[1] or match[3]).lower()
+            key = ("table" if word in {"table", "表"} else "figure", match[2] or match[4])
+            before, after = line[:match.start()], line[match.end():]
+            if index == 0 and not re.search(r"\w", before) and re.match(r"[*_]*\s*(?:[.:：|。、]|$|[\u4e00-\u9fff ]+$)", after):
+                captioned.add(key)
+            elif not re.match(r"\s+(?:of|in)\s+[A-Z(]", after):
+                mentioned.append(key)
+    return [f"{kind} {number}" for kind, number in dict.fromkeys(mentioned) if (kind, number) not in captioned]
+
+
+def _latex_project(main: Path) -> tuple[list[Path], list[str]]:
+    """Main file plus every readable \\input or \\include, and the names that could not be read."""
+    files, missing, queue = [], [], [main]
+    while queue:
+        path = queue.pop(0)
+        if path in files:
+            continue
+        files.append(path)
+        text = _strip_code_and_comments(path.read_text(encoding="utf-8-sig"), ".tex")
+        for name in re.findall(r"\\(?:input|include|subfile)\s*\{([^}]+)\}", text):
+            target = main.parent / name.strip()
+            if not target.is_file():
+                target = target.with_name(target.name + ".tex")
+            if target.is_file():
+                queue.append(target.resolve())
+            elif "\\" not in name and "#" not in name:
+                missing.append(name.strip())
+    return files, missing
+
+
+def _latex_reference_findings(files: list[Path], missing: list[str], bib_path: Path | None) -> tuple[list[dict[str, Any]], str]:
+    """Undefined \\ref and \\cite keys. Returns findings and how citations were checked."""
+    text = "\n".join(_strip_code_and_comments(f.read_text(encoding="utf-8-sig"), ".tex") for f in files)
+    artifact, findings = files[0].name, []
+    for name in missing:
+        findings.append({"code": "TEX003", "artifact": artifact, "match": name, "severity": "diagnostic",
+                         "message": f"\\input file '{name}' was not found, so its content was not checked"})
+    labels = set(re.findall(r"\\label\s*\{([^}]+)\}", text)) | set(re.findall(r"\blabel\s*=\s*\{?([\w:.-]+)", text))
+    if not missing and not re.search(r"\\externaldocument\b", text):
+        used = [key.strip() for group in re.findall(r"\\(?:auto|page|name|eq|[cC]|v)?ref\*?\s*\{([^}]+)\}", text)
+                for key in group.split(",")]
+        for key in dict.fromkeys(used):
+            if key and key not in labels and "#" not in key:
+                findings.append({"code": "TEX001", "artifact": artifact, "match": key,
+                                 "message": f"\\ref{{{key}}} has no matching \\label; the PDF will show an undefined reference"})
+    bibs = [bib_path] if bib_path is not None else []
+    if bib_path is None:
+        named = [n.strip() for g in re.findall(r"\\(?:bibliography|addbibresource)\s*(?:\[[^\]]*\])?\{([^}]+)\}", text)
+                 for n in g.split(",")]
+        for name in named:
+            target = files[0].parent / (name if name.endswith(".bib") else name + ".bib")
+            if target.is_file():
+                bibs.append(target)
+        if len(bibs) < len(named):
+            bibs = []
+    items = set(re.findall(r"\\bibitem\s*(?:\[[^\]]*\])?\{([^}]+)\}", text))
+    if bibs:
+        findings += check_latex_citations(files, bibs)
+        return findings, "bib"
+    if items:
+        cited, _all = _extract_cite_keys_from_tex(text)
+        for key in sorted(cited - items):
+            findings.append({"code": "COMP008", "artifact": artifact, "key": key, "match": key,
+                             "message": f"LaTeX citation key '{key}' has no \\bibitem"})
+        return findings, "bibitem"
+    if _extract_cite_keys_from_tex(text)[0]:
+        findings.append({"code": "TEX002", "artifact": artifact, "severity": "diagnostic",
+                         "message": "Citations were NOT checked: no readable .bib file was found. Pass it with --bib"})
+    return findings, "none"
 
 
 def _is_diagnostic(item: dict[str, Any]) -> bool:
@@ -82,6 +177,7 @@ def run_manuscript_check(
     require_analysis_audit: bool = False,
     analysis_waiver: str | None = None,
     analysis_accept_warn: list[str] | str | None = None,
+    baseline_path: Path | None = None,
 ) -> dict[str, Any]:
     """Run applicable deterministic manuscript checks and return a unified report."""
     ms_path = manuscript.expanduser().resolve()
@@ -103,6 +199,7 @@ def run_manuscript_check(
         ("bib", bib_path),
         ("highlights", highlights_path),
         ("abstract", abstract_path),
+        ("baseline", baseline_path),
     ):
         if extra_path is not None and not extra_path.expanduser().resolve().is_file():
             return {
@@ -258,7 +355,9 @@ def run_manuscript_check(
 
     elif suffix == ".tex":
         try:
-            raw_tex = ms_path.read_text(encoding="utf-8")
+            tex_files, tex_missing = _latex_project(ms_path)
+            tex_parts = [f.read_text(encoding="utf-8-sig") for f in tex_files]
+            raw_tex = "\n\n".join(tex_parts)
         except (OSError, UnicodeDecodeError) as exc:
             return {
                 "status": "ERROR",
@@ -276,13 +375,18 @@ def run_manuscript_check(
         _append_findings(check_latex_tables(ms_path), blocking, diagnostics)
         _append_findings(check_table_notes(ms_path), blocking, diagnostics)
         _append_findings(check_caption_duplicates_and_order(extract_caption_occurrences(ms_path)), blocking, diagnostics)
-        if bib_path is not None:
+        tex_findings, citation_source = _latex_reference_findings(
+            tex_files, tex_missing, bib_path.expanduser().resolve() if bib_path is not None else None)
+        checks_run.append("latex_references")
+        if citation_source != "none":
             checks_run.append("latex_citations")
-            _append_findings(check_latex_citations([ms_path], [bib_path.expanduser().resolve()]), blocking, diagnostics)
+        _append_findings(tex_findings, blocking, diagnostics)
+        if len(tex_files) > 1:
+            metadata["latex_files"] = [f.name for f in tex_files]
 
     else:
         try:
-            prose_text = ms_path.read_text(encoding="utf-8")
+            prose_text = ms_path.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError) as exc:
             return {
                 "status": "ERROR",
@@ -297,6 +401,31 @@ def run_manuscript_check(
         _append_findings(check_text_formatting(ms_path), blocking, diagnostics)
         _append_findings(check_table_notes(ms_path), blocking, diagnostics)
         _append_findings(check_caption_duplicates_and_order(extract_caption_occurrences(ms_path)), blocking, diagnostics)
+
+    if not prose_text.strip():
+        return {
+            "status": "ERROR",
+            "manuscript": str(ms_path),
+            "stage": stage,
+            "error": "No prose was found, so nothing was checked",
+            "checks_run": checks_run,
+            "blocking_findings": [],
+            "diagnostic_findings": [],
+        }
+    visible = _strip_code_and_comments(raw_tex if suffix == ".tex" else prose_text, suffix)
+    found = list(dict.fromkeys(m[0].strip() for m in PLACEHOLDER_RE.finditer(visible)))
+    if suffix == ".docx":   # DOCX003 already covers its own markers
+        found = [item for item in found if item not in docx_report["placeholders"]]
+    if found:
+        (blocking if stage == "submission" else diagnostics).append({
+            "code": "TEXT001", "artifact": artifact_label, "match": ", ".join(found[:5]),
+            "message": "Unfinished placeholder text"})
+    if suffix != ".tex":
+        absent = _missing_display_captions(visible)
+        if absent:
+            diagnostics.append({
+                "code": "TEXT002", "severity": "diagnostic", "artifact": artifact_label, "match": ", ".join(absent[:8]),
+                "message": "The text mentions figures or tables that have no caption in this file; confirm they exist"})
 
     if suffix in {".docx", ".md", ".markdown", ".txt"}:
         cit_report = audit_citations(ms_path, style=citation_style)
@@ -323,6 +452,30 @@ def run_manuscript_check(
 
     if prose_text.strip():
         _append_findings(audit_prose_text(prose_text, artifact_label, state_obj), blocking, diagnostics)
+
+    # Structure and revision cues ask for a reading; they never block and never certify logic.
+    try:
+        checks_run.append("structure")
+        current_text = read_manuscript(ms_path)
+        cues = structure_cues(current_text)
+        if baseline_path is not None:
+            checks_run.append("revision_coherence")
+            revision = compare_revision(read_manuscript(baseline_path.expanduser().resolve()), current_text)
+            metadata["revision_coherence"] = {k: revision[k] for k in ("language_support", "changed_paragraphs", "sentences", "reread")}
+            known = {(cue["code"], cue["at"]["search"]) for cue in revision["cues"]}
+            cues = revision["cues"] + [cue for cue in cues if (cue["code"], cue["at"]["search"]) not in known]
+    except (OSError, UnicodeDecodeError, KeyError, zipfile.BadZipFile, ET.ParseError) as exc:
+        return {
+            "status": "ERROR",
+            "manuscript": str(ms_path),
+            "stage": stage,
+            "error": f"Structure check could not read the manuscript or --baseline file: {exc}",
+            "checks_run": checks_run,
+            "blocking_findings": [],
+            "diagnostic_findings": [],
+        }
+    diagnostics.extend({**cue, "severity": "diagnostic", "artifact": artifact_label, "match": cue["at"]["search"]}
+                       for cue in cues)
 
     if highlights_path is not None:
         checks_run.append("highlights")
@@ -454,6 +607,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manuscript", type=Path, help="Path to .docx, .tex, .md, or .txt manuscript")
     parser.add_argument("--stage", choices=("draft", "revision", "submission"), default="draft")
+    parser.add_argument("--baseline", type=Path, default=None,
+                        help="Manuscript before this revision; locates logic the edit may have broken")
     parser.add_argument("--state", type=Path, default=None, help="Optional manuscript_state.json")
     parser.add_argument(
         "--project-root",
@@ -496,6 +651,7 @@ def main(argv: list[str] | None = None) -> int:
         require_analysis_audit=args.require_analysis_audit,
         analysis_waiver=args.analysis_waiver,
         analysis_accept_warn=args.analysis_accept_warn,
+        baseline_path=args.baseline,
     )
     if args.as_json:
         print(json.dumps(report, indent=2, ensure_ascii=False))

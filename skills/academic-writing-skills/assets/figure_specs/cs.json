@@ -1,0 +1,118 @@
+{
+  "about": "Computer science and machine learning. Replace labels and data; delete figures you do not need.",
+  "data_status": "illustrative",
+  "style": {
+    "font_size": 8,
+    "locale": "en"
+  },
+  "figures": [
+    {
+      "id": "method_overview",
+      "kind": "diagram",
+      "width": "text",
+      "height": 1.5,
+      "caption": "Previous approach and ours. Only the filled step is new; everything else is unchanged.",
+      "rows": [
+        {
+          "name": "Previous",
+          "steps": ["Input tokens", "Fixed routing", "Encoder", "Prediction"]
+        },
+        {
+          "name": "Ours",
+          "steps": [
+            "Input tokens",
+            {
+              "text": "Learned routing",
+              "new": true
+            },
+            "Encoder",
+            "Prediction"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "training",
+      "width": "text",
+      "height": 2.3,
+      "caption": "(a) Validation loss during training. Shading spans one standard deviation over 5 seeds. (b) Accuracy at each training-set size, with 95% confidence intervals over 5 seeds.",
+      "panels": [
+        {
+          "kind": "lines",
+          "title": "Convergence",
+          "x": [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100],
+          "xlabel": "Epoch",
+          "ylabel": "Validation loss",
+          "ylim": [0.5, 2.5],
+          "series": [
+            {
+              "name": "Baseline",
+              "y": [2.297, 2.015, 1.795, 1.614, 1.471, 1.362, 1.278, 1.205, 1.147, 1.095, 1.063, 1.031, 1.006, 0.987, 0.974, 0.971, 0.96, 0.953, 0.947, 0.935, 0.932],
+              "low": [2.247, 1.965, 1.745, 1.564, 1.421, 1.312, 1.228, 1.155, 1.097, 1.045, 1.013, 0.981, 0.956, 0.937, 0.924, 0.921, 0.91, 0.903, 0.897, 0.885, 0.882],
+              "high": [2.347, 2.065, 1.845, 1.664, 1.521, 1.412, 1.328, 1.255, 1.197, 1.145, 1.113, 1.081, 1.056, 1.037, 1.024, 1.021, 1.01, 1.003, 0.997, 0.985, 0.982]
+            },
+            {
+              "name": "Ours",
+              "y": [2.302, 1.898, 1.597, 1.373, 1.195, 1.077, 0.984, 0.913, 0.857, 0.822, 0.789, 0.778, 0.761, 0.745, 0.733, 0.734, 0.725, 0.725, 0.722, 0.716, 0.713],
+              "low": [2.262, 1.858, 1.557, 1.333, 1.155, 1.037, 0.944, 0.873, 0.817, 0.782, 0.749, 0.738, 0.721, 0.705, 0.693, 0.694, 0.685, 0.685, 0.682, 0.676, 0.673],
+              "high": [2.342, 1.938, 1.637, 1.413, 1.235, 1.117, 1.024, 0.953, 0.897, 0.862, 0.829, 0.818, 0.801, 0.785, 0.773, 0.774, 0.765, 0.765, 0.762, 0.756, 0.753]
+            }
+          ]
+        },
+        {
+          "kind": "intervals",
+          "title": "Data efficiency",
+          "categories": ["1% data", "10% data", "100% data"],
+          "xlabel": "Accuracy (%)",
+          "series": [
+            {
+              "name": "Baseline",
+              "value": [41.2, 63.5, 76.1],
+              "low": [39.6, 62.4, 75.6],
+              "high": [42.8, 64.6, 76.6]
+            },
+            {
+              "name": "Ours",
+              "value": [48.9, 67.8, 77.3],
+              "low": [47.1, 66.7, 76.8],
+              "high": [50.7, 68.9, 77.8]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ablation",
+      "kind": "heatmap",
+      "width": "single",
+      "height": 1.9,
+      "caption": "Accuracy change from the full model when one component is removed (percentage points). Blue is lower.",
+      "rows": ["No routing", "No warm-up", "No mixing"],
+      "columns": ["Vision", "Text", "Audio"],
+      "values": [
+        [-4.1, -3.2, -2.6],
+        [-1.2, -0.4, -0.9],
+        [-0.3, 0.2, -1.5]
+      ],
+      "center": 0,
+      "decimals": 1,
+      "clabel": "Change (points)"
+    },
+    {
+      "id": "main_results",
+      "kind": "table",
+      "caption": "Test accuracy and cost. All methods use the same split and tuning budget.",
+      "columns": ["Method", "Accuracy (%) ↑", "Params (M)", "Latency (ms) ↓"],
+      "rows": [
+        ["Baseline", "76.1 ± 0.3", "25.6", "4.1"],
+        ["Baseline, tuned", "76.8 ± 0.2", "25.6", "4.1"],
+        ["Ours", "77.3 ± 0.2", "26.1", "4.5"]
+      ],
+      "best": {
+        "Accuracy (%) ↑": "high",
+        "Latency (ms) ↓": "low"
+      },
+      "note": "Mean ± standard deviation over 5 seeds. Latency: batch size 1 on one named device. Bold marks the best mean."
+    }
+  ]
+}

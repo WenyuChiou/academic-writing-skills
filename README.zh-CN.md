@@ -1,6 +1,6 @@
 # Academic Writing Skills
 
-[![plugin version](https://img.shields.io/badge/plugin-v2.6.0-blue.svg)](./CHANGELOG.md)
+[![plugin version](https://img.shields.io/badge/plugin-v2.7.0-blue.svg)](./CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 [English](./README.md) | [繁體中文](./README.zh-TW.md) | 简体中文 · 本项目是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
@@ -31,14 +31,22 @@
 
 - **使用前后的核心差异：**（1）清除“在当今快速发展…发挥至关重要的作用…赋能全新范式…总而言之”等空洞 AI 套话与冗长破折号；（2）起草前先输出蓝图等待确认，保持水资源学科语境并在首次出现“零样本 LLM”与“零变化基线规则”时即给出白话功能解释；（3）用既有回归智能体先例取代缺乏实证依据的“尚无任何研究”，同时保留提示词变长的复合条件边界；（4）严谨区分县级群体均值拟合与个体轨迹误差。完整草稿前蓝图见[完整使用指南](./docs/USER_GUIDE.zh-CN.md#before-and-after-walkthrough)。
 
-### 四张代表性科学图表修改前后示例
+### 六组代表性科学图表修改前后示例
 
 | 修改前（Before） | 修改后（After） |
 |---|---|
 | **1. 多子图：** 图内主标题与 Note、泛用 `Panel A`/`B`、内置图例与数值杂讯<br>![多子图修改前](./docs/images/examples/ex1_multipanel_before_zh-CN.png) | **1. 多子图 `(a)` / `(b)`＋组别标签：** 开放式 L 型坐标轴、半透明误差带、大字号无小字、去标题与 Note、图外图例<br>![多子图修改后](./docs/images/examples/ex1_multipanel_after_zh-CN.png) |
 | **2. 误差阈值图：** 柱顶撞误差线与 `0.08`/`0.10` 刻度重叠<br>![误差阈值图修改前](./docs/images/examples/ex2_threshold_before_zh-CN.png) | **2. 误差阈值图：** `0.08` 专属阈值刻度与坐标轴注释<br>![误差阈值图修改后](./docs/images/examples/ex2_threshold_after_zh-CN.png) |
-| **3. >10 个分组情景：** 拥挤 15 条柱状图与 `$-40K` 笔误<br>![分布汇总修改前](./docs/images/examples/ex3_distribution_before_zh-CN.png) | **3. >10 个已分组情景：** 箱线＋抖动散点与 `-$40K`（未分组时改点图）<br>![分布汇总修改后](./docs/images/examples/ex3_distribution_after_zh-CN.png) |
+| **3. >10 个分组情景：** 拥挤 15 条柱状图与 `$-40K` 笔误<br>![分布汇总修改前](./docs/images/examples/ex3_distribution_before_zh-CN.png) | **3. >10 个已分组情景：** 逐一画出每个情景并标示中位数，采用 `-$40K`<br>![分布汇总修改后](./docs/images/examples/ex3_distribution_after_zh-CN.png) |
 | **4. 数据表：** 全框竖线、`$-40K`、缺 `N` 与区间范围<br>![三线表修改前](./docs/images/examples/ex4_table_before_zh-CN.png) | **4. 表 1.（三线表／APA）：** 跨栏表头、最佳指标加粗、`^a` 脚注与精简数据表注<br>![三线表修改后](./docs/images/examples/ex4_table_after_zh-CN.png) |
+| **5. 方法流程图：** 塞进所有组件、灰色粗体小字、箭头交错<br>![流程图修改前](./docs/images/examples/ex5_diagram_before_zh-CN.png) | **5. 方法流程图：** 只留关键步骤、上下对照原方法与本研究、只给新的一步填色<br>![流程图修改后](./docs/images/examples/ex5_diagram_after_zh-CN.png) |
+| **6. 印出大小：** 10 英寸画布缩进单栏，字小到难读<br>![印出大小修改前](./docs/images/examples/ex6_printsize_before_zh-CN.png) | **6. 印出大小：** 直接以栏宽绘图，字号与图注相当<br>![印出大小修改后](./docs/images/examples/ex6_printsize_after_zh-CN.png) |
+
+**用模板做自己的图：** 从 [figure_specs](./skills/academic-writing-skills/assets/figure_specs/) 复制 `general.json`（通用）、`cs.json`（计算机科学）或 `water.json`（水资源），换掉标签与数据（范例数字是虚构的），再运行：
+
+```bash
+python skills/academic-writing-skills/assets/figure_kit.py my_figures.json --out figures
+```
 
 同步支持 **LaTeX**（`.tex`／`.bib`、`booktabs` 与 Type 42 矢量 `.pdf` 图档）、**Word**（`.docx` 三线表与修订追踪）、**Markdown**、内置 `(a)`/`(b)` 简易绘图模板，并可将复杂分领域图表与 4 步混合架构图路由至 [technical-visual-explainer](https://github.com/WenyuChiou/technical-visual-explainer)（参考 [PaperDraw](https://github.com/xzx34/PaperDraw)、[figures4papers](https://github.com/ChenLiu-1996/figures4papers) 与 [SciencePlots](https://github.com/garrettj403/SciencePlots)）。
 
@@ -66,9 +74,16 @@
 | **Factory Droid / Codex / OpenCode / Hermes Agent** | 将 `skills/` 下选定的文件夹（连同 `references/`、`scripts/` 与 `assets/`）复制到 `~/.factory/skills/`（或 `.factory/skills/`）、`.agents/skills/`、`.opencode/skills/` 或 `~/.hermes/skills/` | 完整技能＋脚本（依 host 是否提供 shell 而定） |
 | **ChatGPT / Claude.ai / Meta Muse App（免装 CLI）** | 上传或粘贴 `skills/academic-writing-skills-zh-cn/SKILL.md`（或英文版）与草稿／审稿意见 | 纯规则引导与检查（不含本地 Python 脚本） |
 
+*以下命令以本 repo 的 clone 为工作目录。若以 plugin 安装，直接说“帮 my_paper.docx 跑稿件检查”即可。*
+
 - **一键整篇体检命令（`.docx` / `.tex` / `.md`）：**
   ```bash
   python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft
+  ```
+- **列出修改后该重读的句子，或列出全文骨架：**
+  ```bash
+  python skills/academic-writing-skills/scripts/audit_revision_coherence.py compare before.docx after.docx
+  python skills/academic-writing-skills/scripts/audit_revision_coherence.py outline my_paper.docx
   ```
 
 本源码已含繁／简体中文入口（**安装版本：** marketplace 跟踪 `main`，GitHub release 与本地缓存分别更新，更新后请确认实际安装版本）。如需配置课题组规范，可参考模板 [examples/lab-overlay-template.md](./examples/lab-overlay-template.md)。

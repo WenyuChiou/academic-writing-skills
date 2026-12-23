@@ -2515,7 +2515,36 @@ def _is_resumable_back_heading(heading: str) -> bool:
     return _is_non_title_top_heading(clean_h)
 
 
+_ZH_HEADING_NUMBER_RE = re.compile(
+    r"^#{0,6}\s*(?:第\s*[一二三四五六七八九十\d]+\s*[章節节]|[（(]?[一二三四五六七八九十]+[)）]?\s*[、.．]?(?=\s*[\u4e00-\u9fff])|\d+(?:\.\d+)*[.、]?)?\s*"
+)
+_ZH_HEADINGS: tuple[tuple[re.Pattern[str], str], ...] = tuple((re.compile(rf"^(?:{zh})$"), en) for zh, en in (
+    (r"(?:中文|英文)?摘\s*要", "Abstract"),
+    (r"前言|引言|緒論|绪论|導論|导论|緒言|绪言|研究背景|研究動機|研究动机|研究背景[與与和及].*", "Introduction"),
+    (r"文獻(?:回顧|探討|綜述)|文献(?:回顾|探讨|综述)|相關(?:研究|工作)|相关(?:研究|工作)", "Literature Review"),
+    (r"(?:研究|實驗|实验|分析)?方法|(?:材料|資料|数据|數據|研究區域?|研究区域?|资料)[與与和及](?:研究)?方法|研究設計|研究设计|實驗設計|实验设计|方法論|方法论", "Methods"),
+    (r"(?:研究|實驗|实验|分析)?結果|(?:研究|实验|分析)?结果|結果分析|结果分析|實驗|实验|實驗結果[與与和及]分析|实验结果[與与和及]分析", "Results"),
+    (r"(?:研究)?(?:結果|结果)[與与和及](?:討論|讨论)", "Results and Discussion"),
+    (r"(?:綜合|综合)?(?:討論|讨论)", "Discussion"),
+    (r"(?:研究)?限制|(?:研究)?局限(?:性)?", "Limitations"),
+    (r"(?:結論|结论|結語|结语|總結|总结)(?:[與与和及].*)?", "Conclusion"),
+    (r"(?:參考|参考|引用)(?:文獻|文献)", "References"),
+    (r"附\s*[錄录].*", "Appendix"),
+    (r"致\s*[謝谢]", "Acknowledgements"),
+))
+
+
+def _zh_heading_to_english(heading: str) -> str:
+    """Give standard Chinese section headings the English name that the role rules use."""
+    name = _ZH_HEADING_NUMBER_RE.sub("", heading.strip()).strip(" *：:")
+    for pattern, english in _ZH_HEADINGS:
+        if pattern.match(name):
+            return english
+    return heading
+
+
 def classify_section_role(heading: str, parent_role: str = "other") -> str:
+    heading = _zh_heading_to_english(heading)
     raw_h_clean = re.sub(r"^#{1,6}\s+", "", heading.strip()).strip()
     h = heading.lower().strip()
     h_clean = re.sub(r"^#{1,6}\s+", "", h).strip()

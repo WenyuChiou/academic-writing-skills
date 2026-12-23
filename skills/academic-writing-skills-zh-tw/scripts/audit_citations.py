@@ -2061,7 +2061,7 @@ def _merge_split_reference_continuations(ref_lines: list[str], *, numeric: bool)
                 r"[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F'’.-]{1,35}\s+(?:[A-Z]\.|[A-Z]{1,2}\.(?:\s|$))",
                 st,
             )
-            or re.match(r"^[\u4e00-\u9fff]{2,5}(?:\s*[,，、等]|\s*[（(])", st)
+            or re.match(r"^[\u4e00-\u9fff]{2,5}(?:\s*[,，、等.．]|\s*[（(])", st)
             or (not numeric and _starts_markdown_ref_entry(st, require_entry_cue=True))
         )
         if merged and is_cont_cue and not starts_new_entry:
@@ -2479,12 +2479,93 @@ def _parse_ref_author_list(author_clean: str, lead_norm: str, lead_initial: str)
     return parsed_people
 
 
+_GIVEN_FIRST_YEAR_RE = re.compile(r"(?<![\d.:/-])((?:19|20)\d{2}[a-z]?)(?![\d-])")
+
+
+def _given_first_to_surname_first(text: str) -> tuple[str, str]:
+    """Rewrite 'Andrew M. Dai and Quoc V. Le. 2015. Title' as 'Dai, A. M., & Le, Q. V. (2015). Title'.
+
+    ACL and natbib styles common in computer science put given names first, with the year after the
+    authors or at the end. Returns (text, "") unchanged unless every author reads as a personal name.
+    A single author stays unchanged, with the surname as an alias, because 'Jane Doe' and
+    'Hugging Face' have the same shape.
+    """
+    head = re.match(r"^(.+?(?:[^\W\d_]{2}|\bal))\.\s+(?=\S)", text)
+    if not head or "(" in head[1] or re.search(r"\d", head[1]) or _looks_like_org_phrase(head[1]):
+        return text, ""
+    rest = text[head.end():]
+    after_authors = re.match(r"^((?:19|20)\d{2}[a-z]?)\.?\s*", rest)
+    years = _GIVEN_FIRST_YEAR_RE.findall(rest)
+    if not years:
+        return text, ""
+    year = after_authors[1] if after_authors else years[-1]
+    names = re.sub(r",?\s+(?:et\s+al|and\s+others)$", "", head[1], flags=re.IGNORECASE)
+    et_al = names != head[1]
+    people, compound = [], ""
+    for segment in re.split(r",\s*(?:and|&)\s+|\s+(?:and|&)\s+|,\s*", names):
+        tokens = segment.split()
+        if tokens and re.fullmatch(r"(?:Jr|Sr|II|III|IV)\.?", tokens[-1]):
+            tokens = tokens[:-1]
+        if not tokens and segment.strip():
+            continue
+        cut = next((i for i, tok in enumerate(tokens) if i and tok.lower() in SURNAME_PARTICLES), len(tokens) - 1)
+        given, surname = tokens[:cut], tokens[cut:]
+        # 'Smith J' and 'Smith, J.' end in initials; those layouts are already handled.
+        if (not given or len(tokens) > 6 or not re.fullmatch(r"[^\W\d_]{2,}(?:['’-][^\W\d_]+)*", surname[-1])
+                or surname[-1].isupper() and len(surname[-1]) <= 3
+                or not all(re.match(r"[^\W\d_a-z]", tok) for tok in (*given, surname[-1]))):
+            return text, ""
+        initials = " ".join(tok[0] + "." for tok in given)
+        people.append((" ".join(surname), initials))
+        # 'Erik F Tjong Kim Sang': everything after the middle initial is the surname.
+        last_initial = max((i for i, tok in enumerate(given) if len(tok.rstrip(".")) == 1), default=-1)
+        if len(people) == 1 and 0 <= last_initial < cut - 1:
+            compound = " ".join(tokens[last_initial + 1:])
+    if not people:
+        return text, ""
+    if len(people) == 1 and not et_al:
+        full_given = not re.fullmatch(r"[^\W\d_](?:\.-?[^\W\d_])*\.?", names.split()[0])
+        if full_given:
+            return (text if after_authors else f"{names}. {year}. {rest}"), people[0][0]
+    listed = [f"{surname}, {initials}" for surname, initials in people]
+    joined = listed[0] if len(listed) == 1 else ", ".join(listed[:-1]) + ", & " + listed[-1]
+    return f"{joined}{', et al.' if et_al else ''} ({year}). {rest}", compound
+
+
+_GBT_REF_RE = re.compile(
+    r"^(?P<names>[\u4e00-\u9fff·]{2,16}(?:\s*[,，、]\s*[\u4e00-\u9fff·]{2,16})*?)(?P<more>\s*[,，]?\s*等)?\s*[.．]\s*"
+    r"(?P<title>.+?\[[A-Z]{1,2}(?:/[A-Z]{2})?\].*?[,，]\s*)(?P<year>(?:19|20)\d{2}[a-z]?)(?P<rest>.*)$"
+)
+
+
+def _gbt_to_author_year(text: str) -> str:
+    """Rewrite a GB/T 7714 entry ('王大明, 周大同. 题名[J]. 刊名, 2019, 12(3): 1-10.') with the year after the authors."""
+    match = _GBT_REF_RE.match(text)
+    if not match:
+        return text
+    names = "、".join(name.strip() for name in re.split(r"[,，、]", match["names"]))
+    return f"{names}{'等' if match['more'] else ''}（{match['year']}）。{match['title']}{match['rest']}"
+
+
+_COLON_TITLE_REF_RE = re.compile(
+    r"^(?P<authors>[^:()]*?\b[^\W\d_a-z]\.(?:,?\s*et\s+al\.)?):\s+(?P<rest>.+[,.]\s*)(?P<year>(?:19|20)\d{2}[a-z]?)\.?\s*$")
+
+
+def _colon_title_to_author_year(text: str) -> str:
+    """Rewrite Copernicus entries ('Beven, K. and Freer, J.: Title, Journal, 249, 11-29, 2001.')."""
+    match = _COLON_TITLE_REF_RE.match(text)
+    return f"{match['authors']} ({match['year']}). {match['rest'].rstrip(' ,')}." if match else text
+
+
 def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
     """Parse an author-year reference entry into normalized lead surname(s), aliases, year, and suffix."""
     text = line.strip()
     if not text:
         return None
     text = re.sub(r"^(?:[-*•+]|\d+[.)])\s+", "", text).strip()
+    raw_text = text
+    text = _colon_title_to_author_year(_gbt_to_author_year(text))
+    text, surname_alias = _given_first_to_surname_first(text)
 
     m_paren = YEAR_PAREN_RE.search(text)
     m_pub_fall = YEAR_PUB_FALLBACK_RE.search(text)
@@ -2505,7 +2586,7 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
     if not author_block:
         return None
 
-    aliases: set[str] = set()
+    aliases: set[str] = {_norm_author(surname_alias)} if surname_alias else set()
     for br in re.finditer(r"\[([A-Za-z0-9&.-]{2,20})\]", author_block):
         aliases.add(_norm_author(br.group(1)))
     author_clean = re.sub(r"\s*\[[^\]]+\]", "", author_block).strip()
@@ -2582,7 +2663,7 @@ def _parse_author_year_ref(line: str) -> dict[str, Any] | None:
     )
 
     return {
-        "raw": text,
+        "raw": raw_text,
         "lead": lead_norm,
         "lead_initial": lead_initial,
         "aliases": aliases,
@@ -2950,7 +3031,7 @@ def _resolve_narrative_author(
     if re.search(r"[\u4e00-\u9fff]", raw_clean):
         stripped_cjk_res: tuple[str, tuple[str, ...], list[str], bool, str] = ("", (), [], False, "")
         trimmed = re.sub(
-            r"^(?:根據|依據|依|如|見|參見|參考|参见|参考|由|從|从|據|据|按|而|但|且|若|對|对|為|为|以|關於|关于)+",
+            r"^(?:以及|與|和|及|与|根據|根据|依據|依据|依|如|見|參見|參考|参见|参考|由|從|从|據|据|按|而|但|且|若|對|对|為|为|以|關於|关于)+",
             "",
             raw_clean,
         )
@@ -3055,7 +3136,7 @@ def _extract_in_text_author_year(
     narrative_re = re.compile(
         rf"(?<![A-Za-z0-9_])"
         rf"(?P<author>(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+(?:{_particle}|and|of|the|for|[{_lat_u}0-9][0-9{_lat_c}]*)){{0,7}}(?:\s*\[[A-Za-z0-9&.-]{{2,24}}\])?|"
-        rf"[\u4e00-\u9fff]{{2,5}})"
+        rf"[\u4e00-\u9fff]{{2,16}})"
         rf"(?:(?:,\s*(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+){{0,3}}|、\s*[\u4e00-\u9fff]{{2,5}}){{0,4}}\s*,?\s*(?:&|and|、|與|和|与)\s*(?:(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+){{0,3}}|[\u4e00-\u9fff]{{2,5}})|(?:,\s*(?:{_particle}\s+){{0,2}}[{_lat_u}][{_lat_c}]+(?:\s+[{_lat_u}][{_lat_c}]+){{0,3}}|、\s*[\u4e00-\u9fff]{{2,5}}){{0,4}}\s*,?\s*(?:et\s+al\.?(?:['’]s)?|等))?)"
         rf"\s*[（(](?P<years>{year_list_pat})(?:[,，]\s*(?i:{_CITE_LOCATOR_PAT})(?:[^()（）]|\([^()]*\)|（[^（）]*）)*|[:：]\s*(?:pp?\.?\s*)?\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*|[,，]\s*(?!{YEAR_DIGITS}[a-z]?\b)\d+(?:\s*[-–—]\s*\d+)?)?[)）]"
     )
@@ -3078,6 +3159,7 @@ def _extract_in_text_author_year(
                     _collect_paren_spans(seg_text, abs_start + 1 + seg_rel_start)
 
     for para in body_paragraphs:
+        para = re.sub(r"(?<=[\u4e00-\u9fff])等人(?=\s*[（(,，]\s*(?:1[5-9]|20)\d{2})", "等", para)
         seen_spans_per_para.clear()
         for om in narrative_org_alias_re.finditer(para):
             raw_acr = om.group("acr").strip()
@@ -3111,6 +3193,14 @@ def _extract_in_text_author_year(
                 nm.group("author"),
                 known_ref_authors=known_ref_authors,
             )
+            if lead not in known_ref_authors and re.match(r"[\u4e00-\u9fff]{6}", nm.group("author")):
+                # The long window exists for organizations in the reference list. Otherwise keep the name-sized tail.
+                run = re.match(r"[\u4e00-\u9fff]+", nm.group("author"))[0]
+                named = re.split(r"[與和及与]", run)[-1]
+                lead, coauthor, aliases, has_et_al, lead_initial = _resolve_narrative_author(
+                    (named if len(named) >= 2 else run)[-5:] + nm.group("author")[len(run):],
+                    known_ref_authors=known_ref_authors,
+                )
             if not lead:
                 continue
             years = _expand_year_list(nm.group("years"))

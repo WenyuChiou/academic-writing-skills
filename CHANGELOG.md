@@ -11,6 +11,34 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-23
+
+### Added
+- **After-edit ripple check and deep structure review (`references/structure-and-flow-review.md`, EN/zh-TW/zh-CN):** what to record before an edit, what to reread after it, five structure readings (spine, promise and delivery, paragraph outline, seams, proportion), and flow guidance for English, Chinese, and other languages.
+- **`scripts/audit_revision_coherence.py`:** `compare` ranks the unchanged sentences most likely to depend on each edited paragraph and adds a few pattern cues (`COHER001`-`COHER008`), which miss most changes of meaning; `outline` extracts the section and paragraph skeleton and flags unanswered numbered questions (`COHER009`). Reads `.docx`, `.tex`, `.md`, `.txt`. Cues only; never blocks. Languages other than English and Chinese receive language-neutral checks, and the report says so.
+- **`manuscript_check.py --baseline`:** adds the comparison above as diagnostics.
+- **Field writing profiles (`references/field-writing-profiles.md`):** computer science and machine learning, water resources and hydrology, and a fill-in profile for any other field.
+- **Field-adaptable figure templates (`assets/figure_kit.py`, `assets/figure_specs/`):** diagram, lines, intervals, scatter, hydrograph, heatmap, and three-line table, edited through JSON or CSV and drawn at printed size. Mismatched data, reversed intervals, clipped points, and overflowing labels are refused.
+- **`audit_figure_style.py --placed-width-in`:** judges PDF text at its printed size.
+- README examples for a flow diagram and for printed text size.
+
+### Changed
+- A local paragraph edit that changes content, order, or a connective now triggers the ripple check.
+- Example 3 shows each scenario with a median mark; five points per group were too few for a boxplot.
+- English figures fall back to Liberation Sans, which matches Arial's widths, before DejaVu Sans.
+
+### Fixed
+Found by an independent audit and by running the tools on published papers:
+- **Proofread verification accepted reversed meaning.** `verify_strict_preservation` now fails on changed negation, scope, certainty, causal strength, direction, or citations (`MEANING_DRIFT`), in English and Chinese. Previously "did not differ significantly" could become "differed significantly" with a `PASS` receipt.
+- **Citation matching:** given-name-first entries (ACL, natbib), Copernicus entries (HESS), GB/T 7714 entries, long Chinese organization names, `等人`, and the second author in 「甲（年）與乙（年）」. On one published ACL-style paper, false missing-reference findings fell from 43 to 1.
+- **`manuscript_check.py`:** placeholders block submission in `.md` and `.tex`; `\input` files, `\ref`, and `\cite` are checked, and unchecked citations are stated; empty files are an error; figure or table mentions without a caption are reported.
+- **Context envelope:** standard Chinese section headings now receive roles, so methods, limits, and abstract sync locks are no longer blank.
+- Chinese sentence repetition is detected; stock-phrase matching tolerates particles; ordinary or technical wording such as "in recent years" and 「閉環」 is reported without blocking.
+- Uncited BibTeX entries are one diagnostic instead of one blocker each; Markdown math such as `$-0.25$` is no longer a currency error.
+
+### Credits
+- The computer science profile and some display rules adapt Zhuang Liu's Writing Guide and Figure & Table Guide (CC BY 4.0), reworded; no images or code were copied.
+
 ## [2.6.0] - 2026-12-22
 
 ### Added

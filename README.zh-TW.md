@@ -1,6 +1,6 @@
 # Academic Writing Skills
 
-[![plugin version](https://img.shields.io/badge/plugin-v2.6.0-blue.svg)](./CHANGELOG.md)
+[![plugin version](https://img.shields.io/badge/plugin-v2.7.0-blue.svg)](./CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 [English](./README.md) | 繁體中文 | [简体中文](./README.zh-CN.md) · 本專案是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
@@ -31,14 +31,22 @@
 
 - **使用前後的核心差別：**（1）清除「在當今快速演進…扮演至關重要角色…綜上所述」等空洞 AI 腔與冗贅破折號；（2）起草前先輸出藍圖待確認，維持水資源領域口吻並在首次提及「零樣本 LLM」與「零變化基準規則」時立即白話說明；（3）以既有迴歸代理人先例取代缺乏依據的「從未有任何研究」，同時完整交代提示變長的複合條件限制；（4）精準區隔群體均值趨勢與個體軌跡誤差。完整草稿前藍圖見[完整使用指南](./docs/USER_GUIDE.zh-TW.md#before-and-after-walkthrough)。
 
-### 四張代表性科學圖表修改前後範例
+### 六組代表性科學圖表修改前後範例
 
 | 修改前（Before） | 修改後（After） |
 |---|---|
 | **1. 多子圖：** 圖內主標題與 Note、泛用 `Panel A`/`B`、內置圖例與數值雜訊<br>![多子圖修改前](./docs/images/examples/ex1_multipanel_before_zh-TW.png) | **1. 多子圖 `(a)` / `(b)`＋組別標籤：** 開放式 L 型座標軸、半透明誤差帶、大字級無小字、去標題與 Note、圖外圖例<br>![多子圖修改後](./docs/images/examples/ex1_multipanel_after_zh-TW.png) |
 | **2. 誤差門檻圖：** 柱頂撞誤差線與 `0.08`/`0.10` 刻度重疊<br>![誤差門檻圖修改前](./docs/images/examples/ex2_threshold_before_zh-TW.png) | **2. 誤差門檻圖：** `0.08` 專屬門檻刻度與座標軸註記<br>![誤差門檻圖修改後](./docs/images/examples/ex2_threshold_after_zh-TW.png) |
-| **3. >10 個分組情境：** 擁擠 15 條長條圖與 `$-40K` 筆誤<br>![分布摘要修改前](./docs/images/examples/ex3_distribution_before_zh-TW.png) | **3. >10 個已分組情境：** 盒鬚＋抖動散點與 `-$40K`（未分組時改點圖）<br>![分布摘要修改後](./docs/images/examples/ex3_distribution_after_zh-TW.png) |
+| **3. >10 個分組情境：** 擁擠 15 條長條圖與 `$-40K` 筆誤<br>![分布摘要修改前](./docs/images/examples/ex3_distribution_before_zh-TW.png) | **3. >10 個已分組情境：** 逐一畫出每個情境並標示中位數，採 `-$40K`<br>![分布摘要修改後](./docs/images/examples/ex3_distribution_after_zh-TW.png) |
 | **4. 資料表：** 滿版直框線、`$-40K`、缺 `N` 與區間範圍<br>![三線表修改前](./docs/images/examples/ex4_table_before_zh-TW.png) | **4. 表 1.（三線表／APA）：** 跨欄表頭、最佳指標粗體、`^a` 註腳與精簡資料表註<br>![三線表修改後](./docs/images/examples/ex4_table_after_zh-TW.png) |
+| **5. 方法流程圖：** 塞進所有元件、灰色粗體小字、箭頭交錯<br>![流程圖修改前](./docs/images/examples/ex5_diagram_before_zh-TW.png) | **5. 方法流程圖：** 只留關鍵步驟、上下對照原方法與本研究、只塗色新的一步<br>![流程圖修改後](./docs/images/examples/ex5_diagram_after_zh-TW.png) |
+| **6. 印出大小：** 10 吋畫布縮進單欄，字小到難讀<br>![印出大小修改前](./docs/images/examples/ex6_printsize_before_zh-TW.png) | **6. 印出大小：** 直接以欄寬繪圖，字級與圖說相當<br>![印出大小修改後](./docs/images/examples/ex6_printsize_after_zh-TW.png) |
+
+**用公版做自己的圖：** 從 [figure_specs](./skills/academic-writing-skills/assets/figure_specs/) 複製 `general.json`（通用）、`cs.json`（電腦科學）或 `water.json`（水資源），換掉標籤與資料（範例數字是虛構的），再執行：
+
+```bash
+python skills/academic-writing-skills/assets/figure_kit.py my_figures.json --out figures
+```
 
 同步支援 **LaTeX**（`.tex`／`.bib`、`booktabs` 與 Type 42 向量 `.pdf` 圖檔）、**Word**（`.docx` 三線表與追蹤修訂）、**Markdown**、內建 `(a)`/`(b)` 簡易繪圖範本，並可將複雜分領域圖表與 4 步混合架構圖路由至 [technical-visual-explainer](https://github.com/WenyuChiou/technical-visual-explainer)（參考 [PaperDraw](https://github.com/xzx34/PaperDraw)、[figures4papers](https://github.com/ChenLiu-1996/figures4papers) 與 [SciencePlots](https://github.com/garrettj403/SciencePlots)）。
 
@@ -66,9 +74,16 @@
 | **Factory Droid / Codex / OpenCode / Hermes Agent** | 將 `skills/` 下選定的資料夾（連同 `references/`、`scripts/` 與 `assets/`）複製至 `~/.factory/skills/`（或 `.factory/skills/`）、`.agents/skills/`、`.opencode/skills/` 或 `~/.hermes/skills/` | 完整技能＋腳本（依 host 是否提供 shell 而定） |
 | **ChatGPT / Claude.ai / Meta Muse App（免裝 CLI）** | 上傳或貼上 `skills/academic-writing-skills-zh-tw/SKILL.md`（或英文版）與草稿／審稿意見 | 純規則引導與檢查（不含本機 Python 腳本） |
 
+*以下指令以本 repo 的 clone 為工作目錄。若以 plugin 安裝，直接說「幫 my_paper.docx 跑稿件檢查」即可。*
+
 - **一鍵整篇體檢指令（`.docx` / `.tex` / `.md`）：**
   ```bash
   python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft
+  ```
+- **列出修改後該重讀的句子，或列出全文骨架：**
+  ```bash
+  python skills/academic-writing-skills/scripts/audit_revision_coherence.py compare before.docx after.docx
+  python skills/academic-writing-skills/scripts/audit_revision_coherence.py outline my_paper.docx
   ```
 
 本來源樹已內含繁／簡中文入口；若需設定實驗室規範，可參考範本 [examples/lab-overlay-template.md](./examples/lab-overlay-template.md)。

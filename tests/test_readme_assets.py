@@ -110,14 +110,14 @@ def test_readmes_include_before_and_after_example(name, expected_heading, lang, 
     assert "LaTeX" in text and "Word" in text
     for marker in native_markers:
         assert marker in text, (name, marker)
-    for stem in ("ex1_multipanel", "ex2_threshold", "ex3_distribution", "ex4_table"):
+    for stem in ("ex1_multipanel", "ex2_threshold", "ex3_distribution", "ex4_table", "ex5_diagram", "ex6_printsize"):
         for variant in ("before", "after"):
             rel = f"./docs/images/examples/{stem}_{variant}_{lang}.png"
             assert rel in text, (name, rel)
 
 
 @pytest.mark.parametrize("lang", ["en", "zh-TW", "zh-CN"])
-@pytest.mark.parametrize("stem", ["ex1_multipanel", "ex2_threshold", "ex3_distribution", "ex4_table"])
+@pytest.mark.parametrize("stem", ["ex1_multipanel", "ex2_threshold", "ex3_distribution", "ex4_table", "ex5_diagram", "ex6_printsize"])
 @pytest.mark.parametrize("variant", ["before", "after"])
 def test_representative_example_pngs_are_valid_and_compact(stem, variant, lang):
     path = ROOT / "docs" / "images" / "examples" / f"{stem}_{variant}_{lang}.png"

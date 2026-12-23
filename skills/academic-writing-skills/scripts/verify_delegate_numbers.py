@@ -3,7 +3,8 @@
 
 Supports two verification contracts:
   1. strict_preservation: exact multiset conservation of numbers/signs (allowing explicit
-     negative-sign <-> negative-polarity-verb equivalence) for proofread / Class D passes.
+     negative-sign <-> negative-polarity-verb equivalence) for proofread / Class D passes, plus a
+     word-level check that negation, scope, certainty, causal strength, direction and citations survive.
   2. curated_salience: entity + sign provenance check, Mode R partitioned conservation
      (every number in `before` must be either retained in `after` or declared in
      `declared_omitted_to_display`), downstream Class B orphan detection against
@@ -28,6 +29,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from audit_epistemic_diff import meaning_drift  # noqa: E402
 from build_context_envelope import (  # noqa: E402
     _CI_QUALIFIER_WORDS,
     ATTACHED_MEASUREMENT_UNIT_BODY,
@@ -1297,8 +1299,12 @@ def verify_strict_preservation(
     before_text: str,
     after_text: str,
     allow_sign_verb_pairs: bool = True,
+    check_meaning: bool = True,
 ) -> dict[str, Any]:
-    """Mode 1: strict multiset conservation of all data numbers and signs."""
+    """Mode 1: strict multiset conservation of all data numbers and signs, and of stated meaning.
+
+    check_meaning=False limits the report to numbers.
+    """
     before_toks = extract_numeric_tokens(before_text) if isinstance(before_text, str) else []
     if not isinstance(after_text, str) or not after_text.strip():
         return {
@@ -1541,6 +1547,11 @@ def verify_strict_preservation(
     if added:
         findings.append({"code": "NUM_ADDED_IN_STRICT_MODE", "tokens": added})
     findings.extend(group_swaps)
+    for drift in meaning_drift(before_text, after_text) if check_meaning else []:
+        findings.append({
+            "code": "MEANING_DRIFT", **drift,
+            "detail": f"A proofread must not change {drift['kind']}. Restore it, or use a revise pass the author approved.",
+        })
     if meta_leaks:
         findings.append({"code": "META_COMMENTARY_LEAKAGE", "matches": meta_leaks})
 

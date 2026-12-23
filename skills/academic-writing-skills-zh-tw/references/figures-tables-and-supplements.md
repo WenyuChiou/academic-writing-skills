@@ -173,11 +173,29 @@ SM 應與「方法」及「結果」同步撰寫發展。將核心方法邏輯�
 
 當使用者要求科學數據圖、資料表或論文插圖而未指定衝突的期刊規範時，在英文、繁體中文與簡體中文產出中預設遵循以下標準：
 
+### 從領域公版開始
+
+複製 `assets/figure_specs/` 中最接近的檔案（`general.json`、`cs.json` 或 `water.json`），再修改標籤、資料與圖說，不必寫繪圖程式：
+
+```bash
+python assets/figure_kit.py assets/figure_specs/water.json --out figures
+```
+
+可用種類：`diagram`、`lines`、`intervals`、`scatter`、`hydrograph`、`heatmap` 與 `table`（輸出 LaTeX 與 Markdown）。多張圖可放進 `panels` 合併。任何清單都可取自 CSV 欄位。新領域請從 `general.json` 開始，只保留 [field-writing-profiles.md](field-writing-profiles.md) 中該領域讀者期待的圖表。
+
+- **範例數字是虛構的。** 每個數值都要換成已核實的輸出，才能把 `data_status` 改成 `real`。絕不可用公版數字填補缺漏。
+- **以印出寬度繪圖。** 將 `width` 設為期刊範本的欄寬，文字用 8 pt，插入時不要縮放。圖中文字看起來應與圖說差不多大。若圖畫在較大的畫布上，印出字級等於畫布字級乘以置入寬度再除以畫布寬度；可用 `scripts/audit_figure_style.py --placed-width-in 3.35` 檢查 PDF。
+- **一張流程圖只講一個重點。** 只畫關鍵步驟，只把新的步驟塗色；重點在對照時，把原有做法放在上方。完整流程留給後面的圖或補充資料。
+- **流程圖樣式：** 黑色無襯線文字、細黑框、短直箭頭；不用陰影、不用全大寫標籤，內文不加粗。
+- 公版會拒絕長度不一的清單、上下限顛倒的區間、超出座標的點，以及比方框還寬的標籤。它無法判斷圖選得對不對，也無法判斷數值是否正確。
+
+部分圖表規則改寫自劉壯的 [Figure & Table Guide](https://github.com/zlab-princeton-internal/figure-guide)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），並與本技能原有規則合併。公版程式與範例圖均為本專案自行製作。
+
 ### 將流程圖自數據程式碼排除並路由進階跨領域視覺（`technical-visual-explainer` ＋ `diagram-design`）
 
-切勿在 Matplotlib 數據繪圖腳本內拼湊概念框架、系統架構或工作流程方塊圖：
+流程圖不要混進數據繪圖腳本。由左至右的簡單流程或新舊做法對照可用領域公版；含分支、巢狀結構或元件眾多者則改用下列工具：
 
-- **快速簡易數據圖（`academic-writing-skills-zh-tw`）：** 使用內建 `assets/publication_clean.mplstyle` 與 `assets/publication_figure_template.py` 產出預設採 `(a)` / `(b)` 子圖標籤的 1–2 子圖定量圖表，並以 `scripts/audit_figure_style.py` 檢查（`FIG001`–`FIG010`，含 `/Type3` PDF 點陣字體偵測）。
+- **自訂數據圖（`academic-writing-skills-zh-tw`）：** 使用內建 `assets/publication_clean.mplstyle` 與 `assets/publication_figure_template.py` 產出預設採 `(a)` / `(b)` 子圖標籤的 1–2 子圖定量圖表，並以 `scripts/audit_figure_style.py` 檢查（`FIG001`–`FIG010`，含 `/Type3` PDF 點陣字體偵測）。
 - **複雜分領域圖表、學術排表、4 步混合概念／架構圖與簡報圖組：** 一律路由至 [technical-visual-explainer](https://github.com/WenyuChiou/technical-visual-explainer)（需要可編輯 HTML/SVG 系統模板時搭配 `diagram-design`）。實驗數據與 split 真偽稽核則交給 `research-analysis-verifier`。
 - **稿件圖文稽核鎖定：** 在 `academic-writing-skills-zh-tw` 內負責核對**圖文一致性**——確認正文、圖說與圖表之間的構念名稱、箭頭方向、條件標記與樣本／步驟數完全吻合。
 
@@ -194,10 +212,10 @@ SM 應與「方法」及「結果」同步撰寫發展。將核心方法邏輯�
 
 1. **圖內零標題、零副標題與圖內 `Note:`：** 繪圖檔內不放主標題（如 `Model ...`）與說明性 `Note:` 文字，將標題、資料說明與結論重點留給正文圖說與主文，讓繪圖區保留給數據呈現。
 2. **預設小寫括號 `(a)`、`(b)`、`(c)` 並附上精簡組別／子圖標籤：** 於各子圖外框左上角之外統一放置粗體 `(a)`、`(b)`、`(c)`，避免使用泛用的 `Panel A`／`Panel B` 字樣；僅當期刊規定時切換為無括號的 `a`／`b`（*Nature*）或 `A`／`B`（*Science/Cell/PNAS*），並緊鄰標籤附上精簡組別或結果名稱（例如 `(a) North District`／`(b) South District` 或 `(a) Adoption Trajectory`／`(b) Wave 6 Outcome`）。
-3. **極簡開放式 L 型座標軸、大字級、Type 42 PDF 字體與零微小文字（`< 11 pt`）：** 移除多餘頂側與右側框線及背景網格（`top=False`、`right=False`、`grid=False`）並搭配向外刻度，雙欄寬度時維持座標軸標籤 `14–16 pt`、刻度與圖例 `13–15 pt` 及寬鬆子圖間距（`wspace >= 0.35`），並以 `FIG008` 檢查大於 `>= 11 pt` 與 `FIG010` 檢查（`pdf.fonttype = 42` 以確保 PDF 內嵌 TrueType 而非 `/Type3` 點陣字體）。
+3. **極簡開放式 L 型座標軸、大字級、Type 42 PDF 字體與零微小文字（`< 11 pt`）：** 移除多餘頂側與右側框線及背景網格（`top=False`、`right=False`、`grid=False`）並搭配向外刻度，雙欄寬度時維持座標軸標籤 `14–16 pt`、刻度與圖例 `13–15 pt` 及寬鬆子圖間距（`wspace >= 0.35`），並以 `FIG008` 檢查大於 `>= 11 pt`（指該放大畫布，印出後約 7 pt）與 `FIG010` 檢查（`pdf.fonttype = 42` 以確保 PDF 內嵌 TrueType 而非 `/Type3` 點陣字體）。
 4. **圖例一律置於座標軸外：** 多子圖共用單一圖例置於圖上方或下方（`frameon=False`），絕不放入繪圖框內遮擋柱狀、曲線或誤差棒。
 5. **圖內不放 `.bar_label()` 柱頂／點旁數值文字與懸浮門檻註字：** 透過 `FIG009` 擋下柱頂數字雜訊，精確數值改由三線表或圖說呈現。評估門檻改以虛線搭配**座標軸專屬門檻刻度**（並刪除緊鄰會撞在一起的刻度，例如保留 `0.08` 時移除 `0.10`），同時於座標軸標籤括號標明，例如 `RMSEA (threshold <= 0.08)`（對應繁中為 RMSEA（門檻值 ≤ 0.08））。
-6. **依資料相容性決定多類別版面：** 當 `>10` 個情境、重複執行或細項具備相容底層觀測值與明確分組依據時，改以水平盒鬚圖疊加抖動散點呈現分布，並將細項數字列於附表；若各類別僅有單一獨立估計值且無合理合併結構，則改用點圖（dot plot）、小多圖（small multiples）或表格保留各類別身分，切勿強行合併異質構念。
+6. **依資料相容性決定多類別版面：** 當 `>10` 個情境、重複執行或細項具備相容底層觀測值與明確分組依據時，改為分組呈現，並將細項數字列於附表：每組少於約 10 個觀測值時，畫出每個點並標示中位數；組內數量較多時才加上水平盒鬚圖；若各類別僅有單一獨立估計值且無合理合併結構，則改用點圖（dot plot）、小多圖（small multiples）或表格保留各類別身分，切勿強行合併異質構念。
 7. **配色、半透明誤差帶與白框標記點、負號與貨幣符號、檢定與摘要統計說明及三語字型：** 採用色盲友善高對比配色（觀測或人類基準 `#333333` / `#2D3136`、藍 `#0072B2`、橘紅 `#D55E00`），搭配半透明信賴區間帶與白邊外框標記點讓折線清晰不互吃；負金額負號必須在貨幣符號前（`-$40K`，不可寫 `$-40K`）；確認顯著標記 `*` 忠實反映統計檢定實際比較的目標量，若圖中摘要量與檢定比較對象不同，須於圖說同時載明；並依語系配置安全字型（英文 `Arial`、繁中 `Microsoft JhengHei` 搭配數學符號 `$\leq$` 以防缺字、簡中 `Microsoft YaHei` 或 `SimHei`，並設定 `axes.unicode_minus = False`）。
 
 ### 預設科學三線表標準

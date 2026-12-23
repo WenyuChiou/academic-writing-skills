@@ -48,6 +48,12 @@ DEFAULT_STOCK_PHRASES = {
     "obvious",
     "obviously",
 }
+# Also ordinary or technical wording ("closed-loop control", "the obvious limitation"): report, never block.
+AMBIGUOUS_STOCK_PHRASES = frozenset({
+    "in recent years", "moving forward", "at the forefront", "obvious", "obviously",
+    "閉環", "闭环", "抓手", "多面向", "全方位", "多维度", "內在机理", "内在机理", "助力", "填补了",
+})
+_CJK_PARTICLE_RE = re.compile(r"[了著着的]")
 DEICTIC_OPENINGS = {"this", "these", "those", "such"}
 SHORT_TRANSITION_OPENINGS = {
     "additionally", "furthermore", "however", "moreover", "overall", "therefore",
@@ -101,6 +107,8 @@ CJK_STOCK_PHRASES = (
     # Simplified Chinese academic / grant boilerplate
     "受到广泛关注", "具有重要的理论意义和现实意义", "填补了", "奠定了坚实基础",
     "提供理论依据和技术支撑", "内在机理", "多维度", "助力",
+    "具有重要意義", "具有重要意义", "扮演至關重要的角色", "扮演至关重要的角色", "毋庸置疑",
+    "為未來研究奠定", "为未来研究奠定",
 )
 CONCESSION_OPENER_RE = re.compile(
     r"^\s*(?:(?:while|although|whereas|though)\b|雖然|儘管|虽然|尽管)",
@@ -829,6 +837,11 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
         " ".join(repeat_tokens.findall(list_marker.sub("", sentence))).casefold().replace("’", "'")
         for sentence, item in zip(sentence_list, sentence_tokens) if len(item) >= 8
     ]
+    # Chinese has no word tokens here; compare sentences of 12 or more characters directly.
+    for sentence in sentence_list:
+        bare = re.sub(r"[\s，。；：、！？,.;:!?「」『』“”‘’（）()]", "", list_marker.sub("", sentence))
+        if len(CJK_CHAR_RE.findall(bare)) >= 12:
+            normalized_sentences.append(bare)
     for sentence, count in Counter(normalized_sentences).most_common():
         if count < 2:
             break
@@ -849,9 +862,8 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
                 "count": len(locations), "message": "repeated sentence opening",
             })
 
-    stock_phrases = DEFAULT_STOCK_PHRASES | {
-        normalized(str(value)) for value in profile.get("discouraged_phrases", [])
-    }
+    discouraged = {normalized(str(value)) for value in profile.get("discouraged_phrases", [])}
+    stock_phrases = DEFAULT_STOCK_PHRASES | discouraged
     lowered = normalized(text)
     protected_spans: list[tuple[int, int]] = []
     for prot in protected:
@@ -871,6 +883,7 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
             findings.append({
                 "code": "PROSE003", "artifact": artifact, "match": phrase,
                 "count": count, "message": "stock or project-discouraged phrase; inspect in context",
+                **({"severity": "diagnostic"} if phrase in AMBIGUOUS_STOCK_PHRASES and phrase not in discouraged else {}),
             })
 
     raw_protected_cjk = {
@@ -886,15 +899,17 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
         ln.strip() for ln in text.splitlines()
         if ln.strip() and not ln.strip().startswith("#")
     ]
-    cjk_prose_text = "\n".join(cjk_prose_lines)
+    cjk_prose_bare = _CJK_PARTICLE_RE.sub("", "\n".join(cjk_prose_lines))
     for cjk_phrase in CJK_STOCK_PHRASES:
         if any(cjk_phrase in rp for rp in raw_protected_cjk):
             continue
-        count = cjk_prose_text.count(cjk_phrase)
+        # 奠定了堅實的基礎 and 奠定堅實基礎 are the same phrase
+        count = cjk_prose_bare.count(_CJK_PARTICLE_RE.sub("", cjk_phrase))
         if count:
             findings.append({
                 "code": "PROSE003", "artifact": artifact, "match": cjk_phrase,
                 "count": count, "message": "stock or buzzword Chinese phrase; inspect in context",
+                **({"severity": "diagnostic"} if cjk_phrase in AMBIGUOUS_STOCK_PHRASES else {}),
             })
 
     allow_parallel = {
