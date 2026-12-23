@@ -302,7 +302,7 @@ def _citation_set(text: str) -> set[str]:
               if m[1] not in _ZH_NOT_NAMES for work in _works(m[3])}
     # The author is kept only for a surname in citation brackets: '我們在田間，2020、2021年' does not cite '田間'.
     def author(m: re.Match[str]) -> str:
-        bracketed = re.search(r"[（(]", m[0]) or text[max(0, m.start() - 1):m.start()] in tuple("（(;；")
+        bracketed = re.search(r"[（(]", m[0]) or text[:m.start()].rstrip().endswith(("（", "(", ";", "；"))
         return m[1] if bracketed and re.match(_ZH_SURNAME, m[1]) else ""
 
     named |= {f"zh-also:{author(m)}:{work}"
