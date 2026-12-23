@@ -100,7 +100,7 @@ def build_outline_nodes(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "section_heading": str(block.get("section_heading") or ""),
                 "human_authored": _default_human_authored(),
                 "auto_snapshot": {
-                    "opening_sentence": _opening_sentence(text),
+                    "opening_sentence": " ".join(text.split())[:240] if is_heading else _opening_sentence(text),
                     "word_count": 0 if is_heading else _word_count(text),
                 },
             }
@@ -261,7 +261,8 @@ def render_outline_markdown(ledger: dict[str, Any], extended_outline: bool = Fal
         human = node.get("human_authored") or {}
         opening = str(snap.get("opening_sentence") or "")
         wc = snap.get("word_count", 0)
-        suffix = f" ({wc}w)" if kind != "heading" else f" [{node.get('section_role', 'other')}]"
+        suffix = f" ({wc}w)" if kind != "heading" else (
+            f" [{node['section_role']}]" if node.get("section_role", "other") != "other" else "")
         lines.append(f"{indent}- **{dec}** `[{bid} | anchor:{anc}]` {opening}{suffix}")
         for hkey in ("function", "claim", "bridge_to"):
             hval = str(human.get(hkey) or "").strip()

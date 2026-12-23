@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import copy
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -26,6 +27,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from audit_docx_structure import inspect as inspect_docx  # noqa: E402
+from audit_text_consistency import tex_project_files, text_macro_definitions  # noqa: E402
 from build_context_envelope import (  # noqa: E402
     M_NS,
     W_NS,
@@ -164,6 +166,167 @@ def _max_docx_revision_id(doc_root: ET.Element) -> int:
     return max_id
 
 
+_POINT_TAGS = frozenset({"bookmarkStart", "bookmarkEnd", "permStart", "permEnd"})
+
+
+def _paragraph_characters(p_elem: ET.Element) -> tuple[list[tuple[str, int]], list[ET.Element | None], list[tuple[int, ET.Element]]]:
+    """Visible characters with their run format, the formats, and markers such as bookmarks with their position."""
+    chars: list[tuple[str, int]] = []
+    formats: list[ET.Element | None] = []
+    keys: dict[bytes, int] = {}
+    points: list[tuple[int, ET.Element]] = []
+
+    def walk(node: ET.Element, fmt: int) -> None:
+        local = _local_tag(node.tag)
+        if local in {"pPr", "rPr", "del", "moveFrom", "delText", "instrText", "sdtPr", "sdtEndPr", "proofErr"}:
+            return
+        if local in _POINT_TAGS:
+            points.append((len(chars), node))
+            return
+        if local == "r":
+            r_pr = node.find(f"./{{{W_NS}}}rPr")
+            key = ET.tostring(r_pr) if r_pr is not None and len(r_pr) else b""
+            if key not in keys:
+                keys[key] = len(formats)
+                formats.append(r_pr if key else None)
+            fmt = keys[key]
+        if local == "t":
+            chars.extend((c, fmt) for c in node.text or "")
+        elif local in {"tab", "br", "cr"}:
+            chars.append((" ", fmt))
+        for child in node:
+            walk(child, fmt)
+
+    for child in p_elem:
+        walk(child, 0)
+    return chars, formats or [None], points
+
+
+def _plan_paragraph(p_elem: ET.Element, old_text: str, new_text: str) -> dict[str, Any]:
+    """Segments (kind, text, format) that turn the old paragraph into the new one while unchanged words keep their look."""
+    chars, formats, points = _paragraph_characters(p_elem)
+    # The manuscript reader joins white space, so do the same and keep marker positions in step.
+    joined: list[tuple[str, int]] = []
+    moved: list[int] = []
+    for char, fmt in chars:
+        moved.append(len(joined))
+        if char.isspace():
+            if not joined or joined[-1][0] == " ":
+                continue
+            char = " "
+        joined.append((char, fmt))
+    moved.append(len(joined))
+    while joined and joined[-1][0] == " ":
+        joined.pop()
+    points = [(min(moved[at], len(joined)), node) for at, node in points]
+    if "".join(c for c, _ in joined) != old_text:   # e.g. equations written as text after --allow-flatten
+        first = joined[0][1] if joined else 0
+        joined = [(c, first) for c in old_text]
+        points = [(0, node) for _, node in points]
+
+    counts: dict[int, int] = {}
+    for _, fmt in joined:
+        counts[fmt] = counts.get(fmt, 0) + 1
+    base = max(counts, key=counts.get, default=0)
+
+    pattern = re.compile(r"\s+|[\u3400-\u9fff]|[^\W\u3400-\u9fff]+|[^\w\s]")
+    old_tokens: list[tuple[int, int]] = []
+    for match in pattern.finditer(old_text):   # a superscript glued to a word is a token of its own
+        start = match.start()
+        for k in range(match.start() + 1, match.end() + 1):
+            if k == match.end() or joined[k][1] != joined[k - 1][1]:
+                old_tokens.append((start, k))
+                start = k
+    edges = {a for a, _ in old_tokens}
+    old_words = {old_text[a:b] for a, b in old_tokens}
+    new_tokens: list[str] = []
+    for match in pattern.finditer(new_text):
+        word = match[0]
+        cut = next((n for n in range(len(word) - 1, 0, -1)
+                    if word not in old_words and word[:n] in old_words and word[n:] in old_words
+                    and any(old_text.startswith(word, a) and a + n in edges for a in edges)), None)
+        new_tokens += [word[:cut], word[cut:]] if cut else [word]
+
+    segments: list[tuple[str, str, int, int]] = []   # kind, text, format, old position
+    lost: list[str] = []
+    old_values = [old_text[a:b] for a, b in old_tokens]
+    codes: list[tuple[str, int, int, int, int]] = []
+    matched = SequenceMatcher(None, old_values, new_tokens, autojunk=False).get_opcodes()
+    for n, (op, i1, i2, j1, j2) in enumerate(matched):
+        # One readable change instead of two around a shared space.
+        gap = op == "equal" and 0 < n < len(matched) - 1 and not "".join(old_values[i1:i2]).strip()
+        if codes and (gap or op != "equal") and codes[-1][0] != "equal":
+            codes[-1] = ("replace", codes[-1][1], i2, codes[-1][3], j2)
+        else:
+            codes.append((op, i1, i2, j1, j2))
+
+    def runs(a: int, b: int, kind: str) -> list[tuple[str, str, int, int]]:
+        found, start = [], a
+        for k in range(a + 1, b + 1):
+            if k == b or joined[k][1] != joined[k - 1][1]:
+                found.append((kind, old_text[start:k], joined[start][1], start))
+                start = k
+        return found
+
+    for op, i1, i2, j1, j2 in codes:
+        a = old_tokens[i1][0] if i1 < len(old_tokens) else len(old_text)
+        b = old_tokens[i2 - 1][1] if i2 > i1 else a
+        if op == "equal":
+            segments += runs(a, b, "keep")
+            continue
+        fmt = base
+        if i2 > i1:
+            segments += runs(a, b, "delete")
+            used = {joined[k][1] for k in range(a, b) if not joined[k][0].isspace()}
+            if len(used) == 1:
+                fmt = used.pop()
+            elif j2 > j1:
+                lost += [text for _, text, f, _ in runs(a, b, "delete") if f != base and text.strip()]
+        elif 0 < a < len(joined) and joined[a - 1][1] == joined[a][1]:
+            fmt = joined[a][1]
+        if j2 > j1:
+            segments.append(("insert", "".join(new_tokens[j1:j2]), fmt, b))
+    return {"segments": segments, "formats": formats, "points": points, "lost_formatting": lost}
+
+
+def _rewrite_paragraph(p_elem: ET.Element, plan: dict[str, Any], *, docx_mode: str, author: str,
+                       timestamp: str, next_rev_id: int) -> int:
+    p_pr = p_elem.find(f"./{{{W_NS}}}pPr")
+    for existing in list(p_elem):
+        if existing is not p_pr:
+            p_elem.remove(existing)
+    points = list(plan["points"])
+
+    def add_run(parent: ET.Element, text: str, fmt: int, tag: str) -> None:
+        run = ET.SubElement(parent, f"{{{W_NS}}}r")
+        if plan["formats"][fmt] is not None:
+            run.append(copy.deepcopy(plan["formats"][fmt]))
+        node = ET.SubElement(run, f"{{{W_NS}}}{tag}")
+        node.set(f"{{{XML_NS}}}space", "preserve")
+        node.text = text
+
+    def place(until: int) -> None:
+        while points and points[0][0] <= until:
+            p_elem.append(points.pop(0)[1])
+
+    for kind, text, fmt, at in plan["segments"]:
+        place(at)
+        if kind == "insert" and docx_mode == "clean-replace" or kind == "keep":
+            while kind == "keep" and points and points[0][0] < at + len(text):   # a marker inside this run
+                cut = points[0][0] - at
+                add_run(p_elem, text[:cut], fmt, "t")
+                text, at = text[cut:], at + cut
+                place(at)
+            add_run(p_elem, text, fmt, "t")
+        elif docx_mode != "clean-replace":
+            change = ET.SubElement(p_elem, f"{{{W_NS}}}{'del' if kind == 'delete' else 'ins'}", {
+                f"{{{W_NS}}}id": str(next_rev_id), f"{{{W_NS}}}author": author, f"{{{W_NS}}}date": timestamp})
+            next_rev_id += 1
+            add_run(change, text, fmt, "delText" if kind == "delete" else "t")
+    place(10 ** 9)
+    return next_rev_id
+
+
 def _apply_docx_edits(
     *,
     ms_path: Path,
@@ -191,6 +354,7 @@ def _apply_docx_edits(
     next_rev_id = _max_docx_revision_id(doc_root) + 1
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     planned: list[dict[str, Any]] = []
+    formatting_notes: list[str] = []
 
     for rep in replacements:
         child_idx = rep.get("xml_child_index")
@@ -221,71 +385,26 @@ def _apply_docx_edits(
                 f"Block {rep['block_id']} contains inline OOXML tags {unsafe}; pass --allow-flatten to overwrite",
                 exit_code=1,
             )
+        plan = _plan_paragraph(p_elem, rep["old_text"], rep["new_text"])
+        if plan["lost_formatting"]:
+            formatting_notes.append(
+                f"{rep['block_id']}: check the formatting of {', '.join(repr(x) for x in plan['lost_formatting'][:6])}")
         planned.append({
             "block_id": rep["block_id"],
             "xml_child_index": child_idx,
             "before_sha256": rep["before_sha256"],
             "after_sha256": compute_block_sha256(rep["new_text"]),
             "unsafe_tags": unsafe,
+            "lost_formatting": plan["lost_formatting"],
         })
         if dry_run:
             continue
 
-        p_pr = p_elem.find(f"./{{{W_NS}}}pPr")
-        p_pr_copy = copy.deepcopy(p_pr) if p_pr is not None else None
-        first_r = p_elem.find(f".//{{{W_NS}}}r")
-        r_pr = first_r.find(f"./{{{W_NS}}}rPr") if first_r is not None else None
-        r_pr_copy = copy.deepcopy(r_pr) if r_pr is not None else None
-
-        for existing in list(p_elem):
-            p_elem.remove(existing)
-        if p_pr_copy is not None:
-            p_elem.append(p_pr_copy)
-
-        if docx_mode == "clean-replace":
-            r_el = ET.SubElement(p_elem, f"{{{W_NS}}}r")
-            if r_pr_copy is not None:
-                r_el.append(copy.deepcopy(r_pr_copy))
-            t_el = ET.SubElement(r_el, f"{{{W_NS}}}t")
-            t_el.set(f"{{{XML_NS}}}space", "preserve")
-            t_el.text = rep["new_text"]
-        else:
-            del_el = ET.SubElement(
-                p_elem,
-                f"{{{W_NS}}}del",
-                {
-                    f"{{{W_NS}}}id": str(next_rev_id),
-                    f"{{{W_NS}}}author": author,
-                    f"{{{W_NS}}}date": timestamp,
-                },
-            )
-            next_rev_id += 1
-            del_r = ET.SubElement(del_el, f"{{{W_NS}}}r")
-            if r_pr_copy is not None:
-                del_r.append(copy.deepcopy(r_pr_copy))
-            del_t = ET.SubElement(del_r, f"{{{W_NS}}}delText")
-            del_t.set(f"{{{XML_NS}}}space", "preserve")
-            del_t.text = rep["old_text"]
-
-            ins_el = ET.SubElement(
-                p_elem,
-                f"{{{W_NS}}}ins",
-                {
-                    f"{{{W_NS}}}id": str(next_rev_id),
-                    f"{{{W_NS}}}author": author,
-                    f"{{{W_NS}}}date": timestamp,
-                },
-            )
-            next_rev_id += 1
-            ins_r = ET.SubElement(ins_el, f"{{{W_NS}}}r")
-            if r_pr_copy is not None:
-                ins_r.append(copy.deepcopy(r_pr_copy))
-            ins_t = ET.SubElement(ins_r, f"{{{W_NS}}}t")
-            ins_t.set(f"{{{XML_NS}}}space", "preserve")
-            ins_t.text = rep["new_text"]
+        next_rev_id = _rewrite_paragraph(p_elem, plan, docx_mode=docx_mode, author=author,
+                                         timestamp=timestamp, next_rev_id=next_rev_id)
 
     if dry_run:
-        return {"applied_blocks": planned, "docx_inspection": None}
+        return {"applied_blocks": planned, "docx_inspection": None, "formatting_notes": formatting_notes}
 
     updated_xml = ET.tostring(doc_root, encoding="utf-8", xml_declaration=True)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -308,6 +427,7 @@ def _apply_docx_edits(
         tmp_path.unlink(missing_ok=True)
     return {
         "applied_blocks": planned,
+        "formatting_notes": formatting_notes,
         "docx_inspection": {
             "status": inspection["status"],
             "tracked_changes": inspection["tracked_changes"],
@@ -332,13 +452,40 @@ def _apply_text_edits(
     for rep in replacements:
         old_text = rep["old_text"]
         new_text = rep["new_text"]
+        # One sentence per line and wrapped lines are the same paragraph; a blank line is not crossed.
+        flexible = re.compile(r"(?:[ \t]+|[ \t]*\n[ \t]*)".join(map(re.escape, old_text.split())))
+        if updated.count(old_text) != 1 and old_text.split():
+            spans = [m[0] for m in flexible.finditer(updated)]
+            if len(spans) == 1:
+                old_text = spans[0]
         matches = updated.count(old_text)
         if matches == 0:
+            reason = "it may contain markup that the reader removes"
+            if ms_path.suffix.lower() == ".tex":
+                reason = ("the paragraph contains LaTeX commands, math, or escaped characters that the verified text does not have, "
+                          "so replacing it would delete them")
+                for part in tex_project_files(ms_path)[0][1:]:
+                    if flexible.search(part.read_text(encoding="utf-8-sig").replace("\r\n", "\n")):
+                        reason = f"it is in the included file {part.name}; run the pass on that file"
+                        break
             raise ApplyPassError(
                 "SOURCE_SPAN_NOT_FOUND",
-                f"Exact block text for {rep['block_id']} was not found verbatim in {ms_path.name}",
+                f"Block {rep['block_id']} was not found verbatim in {ms_path.name}: {reason}. Nothing was changed. "
+                "Otherwise edit the source by hand from the verified reply and keep its commands.",
                 exit_code=1,
             )
+        if ms_path.suffix.lower() == ".tex" and matches == 1:
+            spot = updated.index(old_text)
+            for start, end, _kind, name, _value in text_macro_definitions(updated):
+                if start < spot + len(old_text) and spot < end:
+                    raise ApplyPassError(
+                        "SOURCE_SPAN_IN_MACRO",
+                        f"The text of {rep['block_id']} is defined in \\{name}, which other places may use. Nothing was changed. "
+                        "Edit the definition by hand if every use should change.",
+                        exit_code=1,
+                    )
+        if ms_path.suffix.lower() == ".tex":   # an unescaped % would comment out the rest of the line
+            new_text = re.sub(r"(?<!\\)([%&#])", r"\\\1", new_text)
         if matches > 1:
             raise ApplyPassError(
                 "AMBIGUOUS_SOURCE_MATCH",

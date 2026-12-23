@@ -706,7 +706,8 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
                 "message": "consecutive demonstrative sentence openings; inspect referents and cadence",
             })
 
-    syntactic_dashes = re.findall(r"\s[—–]\s|—", text)
+    # A dash in a table cell means "no value".
+    syntactic_dashes = re.findall(r"\s[—–]\s|—", re.sub(r"^\s*\|.*$", "", text, flags=re.M))
     if syntactic_dashes:
         findings.append({
             "code": "PROSE007", "artifact": artifact,
@@ -922,12 +923,18 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
     paragraphs = re.split(r"\n\s*\n", text)
     prev_para_non_cjk: str | None = None
     non_empty_paras: list[tuple[int, str]] = []
+    in_references = False   # entries look alike by design
     for paragraph_index, paragraph in enumerate(paragraphs, start=1):
         stripped = paragraph.strip()
         if not stripped:
             prev_para_non_cjk = None
             continue
-        if not stripped.startswith("#"):
+        first_line = stripped.splitlines()[0]
+        if re.match(r"^(?:#+\s*)?(?:[\d.]+\s*)?(?:references|bibliography|works cited|參考文獻|参考文献|引用文獻|引用文献)\s*$", first_line, re.I):
+            in_references = True
+        elif first_line.startswith("#"):
+            in_references = False
+        if not stripped.startswith("#") and not in_references:
             non_empty_paras.append((paragraph_index, stripped))
 
         # PROSE024: hollow synthesis paragraph ending (EN + CJK)
@@ -1246,7 +1253,7 @@ def main() -> int:
         message = str(exc)
         if state_path.suffix.lower() in {".md", ".tex", ".docx", ".txt"}:
             message = ("this script reads a manuscript_state.json file, not a manuscript; "
-                       f'to check the manuscript run: python scripts/manuscript_check.py "{state_path.name}"')
+                       f'to check the manuscript run: python scripts/manuscript_check.py "{state_path}"')
         findings = [{"code": "PROSE000", "artifact": "project", "message": message}]
     result = {"status": "FINDINGS" if findings else "PASS", "findings": findings}
     if args.as_json:

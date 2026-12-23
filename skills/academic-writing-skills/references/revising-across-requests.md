@@ -4,10 +4,12 @@
 
 1. Why this guide exists
 2. The Still-to-change list
-3. Match the check to the request
-4. Text that sounds like AI
-5. Paraphrase
-6. Before the full review
+3. Keep the version before the edit
+4. Match the check to the request
+5. Text that sounds like AI
+6. Paraphrase
+7. Before the full review
+8. Hand the paper to someone else
 
 ## Why This Guide Exists
 
@@ -23,11 +25,16 @@ End every edit that leaves text elsewhere out of date with a short list in the r
 - A proposed wording may use only confirmed facts. Where a fact is missing, write the question instead of a guess.
 - If nothing is left, say in one line what was checked.
 - Say so first when the paper contradicts itself until an item is applied.
-- When a project record exists, keep the items under its `issues`. Otherwise the reply is enough. Offer to save a list beside the manuscript when work will continue in another session.
+- When a project record exists, keep the items under its `issues`, and only there. Otherwise the reply is enough within one session. If work will continue in another session, offer to save the open and declined items as `revision_notes.md` beside the manuscript.
+- When a session starts on a paper that was edited before, look for that record or `revision_notes.md` first. Check each open item against the current file before relying on it.
 
 | Place | Now | Proposed | Why |
 |---|---|---|---|
 | Abstract, last sentence | "in two drought years" | "in three drought years" | Results now include 2019 |
+
+## Keep the Version Before the Edit
+
+Before the first edit of a request, copy the file as it is, for example to `paper_before.docx`; for LaTeX copy the whole folder, because sections and tables are separate files. Editing in place without a copy makes the after-edit comparison impossible. Use the version control the author already has instead of a copy when there is one. Do not leave copies inside a submission folder.
 
 ## Match the Check to the Request
 
@@ -35,14 +42,16 @@ End every edit that leaves text elsewhere out of date with a short list in the r
 |---|---|---|
 | Polish the language of the whole paper | Keep terms, numbers, citations, claim strength, and paragraph order | That each defined term still has one name, and that figure, section, and question labels still match |
 | Revise one section | Read the outline and the neighboring sections first; use the paper's existing terms | Names, numbers, and claims this section shares with the Abstract, Methods, Discussion, and Conclusion |
-| Rename something | Use the new name where asked, even if it differs from the rest. Check that the new name still explains itself, or define it at first use | List every other use, including captions, tables, and abbreviations, and ask one question: rename everywhere, or keep the old name? |
+| Rename something | Use the new name where asked, even if it differs from the rest. Check that the new name still explains itself, or define it at first use | List every other use, including captions, tables, headings, abbreviations, and labels inside figure images (open each figure; no script reads them), and ask one question: rename everywhere, or keep the old name? |
 | Replace a number, year, group, or sample | Change it and every value in the part that depends on it | The same value elsewhere; counts written in words; rounded or derived values; claims based on the old value. Ask for values that were computed from the old data and not supplied. If units were added or removed, ask how they were assigned, whether every period covers the same units, and whether a result for the original sample exists; the comparison itself may no longer hold |
-| Shorten or remove a passage | Keep definitions and conditions that later text needs | Later text that points back to it |
+| Shorten, move, or remove a passage | Keep definitions and conditions that later text needs | Later text that points back to it. List each removed fact with the place where it now stands; "moved to Methods" is finished only when the fact is there |
+| Correct a number the author confirms was wrong | Edit it directly and name the source of the new value. A delegated scoped pass protects the old number, so do not declare it "omitted" to make the pass succeed | Tables, figures, and every value derived from it |
+| Translate a passage or the paper | Translate sentence by sentence first, then smooth. Keep terms, numbers, units, citations, certainty, and conditions | Compare the two texts by hand. The wording checks compare one language with itself and report false changes across languages |
 | Change the main claim or question | Return to the outline and agree on it again | The whole chain from title to Conclusion |
 
 An author may prefer a new name in one section because it reads better. Follow the request, then explain that two names look like two things to a reader. The author decides.
 
-After any of these, use the after-edit check in [structure-and-flow-review.md](structure-and-flow-review.md). When both versions exist as files, `scripts/audit_revision_coherence.py` lists old years, values, counts, and English names that remain.
+After any of these, use the after-edit check in [structure-and-flow-review.md](structure-and-flow-review.md). When both versions exist as files, `scripts/audit_revision_coherence.py` lists old years, values, counts, and names that remain, and names changed table cells, captions, displayed equations, and references. It finds candidates only; the reading decides.
 
 ## Text That Sounds Like AI
 
@@ -96,3 +105,14 @@ Before calling the draft ready or starting a reviewer-style review, make one pas
 - the requested length, and whether caveats added one by one now crowd the Abstract or a Methods paragraph; keep each limit once, where it matters most.
 
 Then read the paper from start to finish as in the deep structure review, and use the paper-review skill for scientific criticism. A review by the assistant that wrote the text is a self-check, not an independent review; say so. Write the review in the author's language, in plain words, unless the author asks for the coded template.
+
+## Hand the Paper to Someone Else
+
+When a coauthor or student takes over, offer one page, in the author's language, that they can act on without this conversation:
+
+- what the paper asks and answers now, and which decisions are settled;
+- what changed since the version they last saw, with references added and removed and why;
+- what nobody has verified yet: for each item, the exact sentence, the question, and the file or person that can answer it;
+- open and declined items from the *Still to change* list, and the name of the current file.
+
+Do not write that something is confirmed unless the author said so or you checked the source.

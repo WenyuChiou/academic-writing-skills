@@ -184,7 +184,7 @@ python assets/figure_kit.py assets/figure_specs/water.json --out figures
 可用種類：`diagram`、`lines`、`intervals`、`scatter`、`hydrograph`、`heatmap` 與 `table`（輸出 LaTeX 與 Markdown）。多張圖可放進 `panels` 合併。任何清單都可取自 CSV 欄位。新領域請從 `general.json` 開始，只保留 [field-writing-profiles.md](field-writing-profiles.md) 中該領域讀者期待的圖表。
 
 - **範例數字是虛構的。** 每個數值都要換成已核實的輸出，才能把 `data_status` 改成 `real`。絕不可用公版數字填補缺漏。
-- **以印出寬度繪圖。** 將 `width` 設為期刊範本的欄寬，文字用 8 pt，插入時不要縮放。圖中文字看起來應與圖說差不多大。若圖畫在較大的畫布上，印出字級等於畫布字級乘以置入寬度再除以畫布寬度；可用 `scripts/audit_figure_style.py --placed-width-in 3.35` 檢查 PDF。
+- **以印出寬度繪圖。** 將 `width` 設為期刊範本的欄寬，文字用 8 pt，插入時不要縮放。圖中文字看起來應與圖說差不多大。若圖畫在較大的畫布上，印出字級等於畫布字級乘以置入寬度再除以畫布寬度；可用 `scripts/audit_figure_style.py --placed-width-in 3.35` 檢查 PDF。以印出寬度繪製的圖一定要加上這個寬度；不加的話，8 pt 文字會被拿來和放大畫布的 11 pt 規則比較而誤報。
 - **一張流程圖只講一個重點。** 只畫關鍵步驟，只把新的步驟塗色；重點在對照時，把原有做法放在上方。完整流程留給後面的圖或補充資料。
 - **流程圖樣式：** 黑色無襯線文字、細黑框、短直箭頭；不用陰影、不用全大寫標籤，內文不加粗。
 - 公版會拒絕長度不一的清單、上下限顛倒的區間、超出座標的點，以及比方框還寬的標籤。它無法判斷圖選得對不對，也無法判斷數值是否正確。

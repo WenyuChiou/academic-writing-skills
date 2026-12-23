@@ -37,6 +37,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audit_prose_patterns import clean_latex_prose, split_sentences_unified  # noqa: E402
+from audit_text_consistency import expand_text_macros  # noqa: E402
 
 SAME = 0.62       # below this a sentence no longer counts as the same sentence
 REREAD_LIMIT = 8  # dependents listed per edited paragraph
@@ -89,7 +90,7 @@ _NUMBER = re.compile(r"(?<![\w.])[-+−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s?
 _YEAR = re.compile(r"^(?:18|19|20)\d\d$")
 _CITATION = re.compile(r"\([^()]*\b(?:19|20)\d\d[a-z]?[^()]*\)|\[[\d,\s–-]+\]|\[@[^\]]+\]|"
                        r"(?:Figs?\.|Figures?|Tables?|Sections?|Eqs?\.|Equations?|圖|图|表|第)\s*S?\d+(?:\.\d+)*", re.I)
-_DEFINE = re.compile(r"[(（]\s*([A-Z][A-Za-z]*[A-Z][A-Za-z0-9]*?)s?\s*(?:[,;，；][^()（）]*)?[)）]")
+_DEFINE = re.compile(r"[(（]\s*(?:([A-Za-z][^()（）,，;；]*)[,，;；]\s*)?([A-Z][A-Za-z]*[A-Z][A-Za-z0-9]*?)s?\s*(?:[,;，；][^()（）]*)?[)）]")
 _SECTION_REF = re.compile(r"\b(?:Sections?|Sec\.|§)\s*(\d+(?:\.\d+)*)|第\s*(\d+(?:\.\d+)*)\s*[節节章]", re.I)
 _RQ = re.compile(r"\b((?:RQ|SQ))\s?(\d)\b")
 _REFERENCES = re.compile(r"^(?:\d+\.?\s*)?(?:references|bibliography|works cited|參考文獻|参考文献|引用文獻|引用文献)\s*$", re.I)
@@ -119,9 +120,44 @@ def read_manuscript(path: Path) -> str:
         text = re.sub(r"\\(sub)?(sub)?section\*?(?:\[[^\]]*\])?\{([^{}]*)\}",
                       lambda m: "\n\n" + "#" * (1 + bool(m[1]) + bool(m[2])) + f" {m[3]}\n\n", text)
         # Displays would otherwise leak caption and cell text into neighbouring prose.
-        text = re.sub(r"\\begin\{((?:table|figure)\*?)\}.*?\\end\{\1\}", "\n\n", text, flags=re.S)
+        text = expand_text_macros(text)
+        count, figures = iter(range(1, 1000)), iter(range(1, 1000))
+        grids: list[str] = []
+
+        def keep_table(match: re.Match[str]) -> str:
+            if match[1].startswith("figure"):
+                caption = re.search(r"\\caption(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}", match[0])
+                grids.append(f"Figure {next(figures)}. " + " ".join(re.sub(r"[{}]", "", clean_latex_prose(caption[1])).split()) if caption else "")
+                return f"\n\nTABLEGRID{len(grids) - 1}X\n\n"
+            grids.append(_latex_grid(match[0], next(count)))
+            return f"\n\nTABLEGRID{len(grids) - 1}X\n\n"
+
+        def keep_equation(match: re.Match[str]) -> str:
+            grids.append("$$" + match[2].strip() + "$$")
+            return f"\n\nTABLEGRID{len(grids) - 1}X\n\n"
+
+        text = re.sub(r"\\begin\{((?:equation|align|gather|multline|algorithm|algorithmic)\*?)\}(.*?)\\end\{\1\}", keep_equation, text, flags=re.S)
+        text = re.sub(r"(\\)\[(.*?)\\\]", keep_equation, text, flags=re.S)
+        text = re.sub(r"\\begin\{((?:table|figure)\*?)\}.*?\\end\{\1\}", keep_table, text, flags=re.S)
         text = clean_latex_prose(text)
+        text = re.sub(r"TABLEGRID(\d+)X", lambda m: grids[int(m[1])], text)
     return text
+
+
+def _latex_grid(table: str, number: int) -> str:
+    """A LaTeX table as a caption line and pipe rows, so that its cells can be compared."""
+    def plain(value: str) -> str:
+        value = re.sub(r"\\(?:multicolumn|multirow)\s*\{[^{}]*\}\s*\{[^{}]*\}", "", value)
+        value = re.sub(r"\\(?:top|mid|bottom|c?mid)rule(?:\([^)]*\))?(?:\{[^{}]*\})?|\\hline|\\cline\{[^{}]*\}|\\centering", " ", value)
+        value = re.sub(r"\\(?!pm\b|[%&_#$])[A-Za-z]+\*?\s*", "", value).replace("\\pm", "±")
+        return " ".join(re.sub(r"[{}$]|\\(?=[%&_#$])", "", value).split())
+
+    caption = re.search(r"\\caption(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}", table)
+    label = re.search(r"\\label\{([^}]+)\}", table)
+    body = re.search(r"\\begin\{(tabular[x*]?|array)\}(?:\[[^\]]*\])?(?:\{[^{}]*\})?\{(?:[^{}]|\{[^{}]*\})*\}(.*?)\\end\{\1\}", table, re.S)
+    rows = [[plain(c) for c in re.split(r"(?<!\\)&", row)] for row in re.split(r"\\\\(?:\[[^\]]*\])?", body[2])] if body else []
+    lines = [f"Table {number}. {plain(caption[1]) if caption else label[1] if label else ''}", ""]
+    return "\n".join(lines + ["| " + " | ".join(row) + " |" for row in rows if any(row)])
 
 
 def expand_inputs(text: str, root: Path, open_files: tuple[Path, ...]) -> str:
@@ -147,7 +183,7 @@ def _read_docx(path: Path) -> str:
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     with zipfile.ZipFile(path) as archive:
         root = ET.fromstring(archive.read("word/document.xml"))
-    skipped = {f"{w}del", f"{w}moveFrom", f"{w}tbl", f"{w}txbxContent"}
+    skipped = {f"{w}del", f"{w}moveFrom", f"{w}txbxContent"}
 
     def text_of(node: ET.Element) -> str:
         if node.tag in skipped:
@@ -162,13 +198,17 @@ def _read_docx(path: Path) -> str:
         for child in node:
             if child.tag in skipped:
                 continue
-            if child.tag == f"{w}p":
+            if child.tag in (f"{w}p", f"{w}tbl"):
                 yield child
             else:
                 yield from paragraphs(child)
 
     blocks = []
     for para in paragraphs(root):
+        if para.tag == f"{w}tbl":
+            grid = [[" ".join(text_of(cell).replace("|", "/").split()) for cell in row.iter(f"{w}tc")] for row in para.iter(f"{w}tr")]
+            blocks.append("\n".join("| " + " | ".join(row) + " |" for row in grid if any(row)))
+            continue
         value = text_of(para).strip()
         style = para.find(f"{w}pPr/{w}pStyle")
         level = re.search(r"heading\s*([1-6])", style.get(f"{w}val", ""), re.I) if style is not None else None
@@ -223,6 +263,123 @@ def paragraphs_of(text: str) -> list[dict[str, Any]]:
             number += 1
         row["paragraph"] = number if row["text"] else None
     return rows
+
+
+_CAPTION = re.compile(r"^[*_]*((?:Table|表)\s*[SA]?\d+(?:[.-]\d+)?)[*_]*\s*[.:：。|]?\s*(.*)$", re.I | re.S)
+
+
+def tables_of(text: str) -> list[dict[str, Any]]:
+    """Pipe tables with the caption next to them. LaTeX and Word tables arrive here as pipe tables too."""
+    text = re.sub(r"^\s{0,3}(```|~~~).*?^\s{0,3}\1[^\n]*$", "", text.replace("\r\n", "\n"), flags=re.M | re.S)
+    blocks = [b.strip() for b in re.split(r"\n\s*\n", text) if b.strip()]
+    found = []
+    for i, block in enumerate(blocks):
+        lines = [line.strip() for line in block.splitlines()]
+        grid = [[re.sub(r"[*_`]+", "", c).strip() for c in line.strip("|").split("|")] for line in lines
+                if line.startswith("|") and not re.fullmatch(r"[|:\s-]+", line)]
+        if not grid or sum(line.startswith("|") for line in lines) < 2 and len(grid[0]) < 2:
+            continue
+        near = [line for line in lines if not line.startswith("|")]
+        near += [blocks[k] for k in (i - 1, i + 1) if 0 <= k < len(blocks)]
+        caption = next((m for m in map(_CAPTION.match, near) if m), None)
+        found.append({"name": caption[1] if caption else f"Table (no caption, number {len(found) + 1})",
+                      "caption": " ".join(caption[2].split()) if caption else "", "grid": grid})
+    return found
+
+
+def _outside_prose(text: str) -> dict[str, list[str]]:
+    """Text the sentence comparison leaves out: figure captions, displayed equations, and references."""
+    text = text.replace("\r\n", "\n")
+    found: dict[str, list[str]] = {"figure captions": [], "displayed equations": [], "references": []}
+    found["displayed equations"] = [" ".join(m.split()) for m in re.findall(r"\$\$(.*?)\$\$", text, re.S)]
+    listing = 0
+    for block in re.split(r"\n\s*\n", re.sub(r"^(#{1,6}\s.*)$", r"\n\1\n", re.sub(r"\$\$.*?\$\$", " ", text, flags=re.S), flags=re.M)):
+        block = " ".join(block.split())
+        mark = re.match(r"^(#{1,6})\s+(.+)$", block)
+        if mark and (not listing or len(mark[1]) <= listing):
+            listing = len(mark[1]) if _REFERENCES.match(mark[2]) else 0
+        elif listing and block:
+            found["references"].append(block)
+        elif _REFERENCES.match(block):
+            listing = 6
+        elif re.match(r"^[*_]*(?:Figure|Fig\.|圖|图)\s*S?\d+(?:[.-]\d+)?[a-z]?[*_]*\s*(?:[.:：|。]|$|\s)", block, re.I):
+            found["figure captions"].append(block)
+    return found
+
+
+def _outside_cues(before_text: str, after_text: str) -> list[dict[str, Any]]:
+    cues = []
+    old, new = _outside_prose(before_text), _outside_prose(after_text)
+    asks = {"figure captions": "Do the figure and the sentences about it still agree with the caption?",
+            "displayed equations": "Do the definitions, symbols, and results that depend on it still agree?",
+            "references": "Is each one cited where it is needed, and does every remaining citation have an entry?"}
+    for kind in old:
+        gone, came = ([x for x in (Counter(a) - Counter(b)).elements()] for a, b in ((old[kind], new[kind]), (new[kind], old[kind])))
+        if len(gone) == len(came) == 1 and len(gone[0]) > 110:   # show the place that differs
+            start = max(0, next((k for k, (x, y) in enumerate(zip(gone[0], came[0])) if x != y), 0) - 40)
+            gone, came = ([("..." if start else "") + x[start:]] for x in (gone[0], came[0]))
+        if gone or came:
+            show = lambda items: "; ".join(x[:110] for x in items[:4]) + (f" (+{len(items) - 4} more)" if len(items) > 4 else "") or "none"
+            cues.append({"code": "COHER013", "at": {"paragraph": None, "sentence": None, "section": kind.capitalize(),
+                                                    "search": (came or gone)[0][:90]},
+                         "message": f"Changed {kind}. Before: {show(gone)}. Now: {show(came)}. {asks[kind]}"})
+    return cues
+
+
+def _table_cues(before_text: str, after_text: str, after: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Changed cells, and old values or labels that the text still uses."""
+    old_tables, new_tables = tables_of(before_text), tables_of(after_text)
+    cues, free = [], list(range(len(old_tables)))
+
+    def cells(table: dict[str, Any]) -> list[str]:
+        return [c for row in table["grid"] for c in row if c]
+
+    def cue(table: dict[str, Any], message: str) -> None:
+        cues.append({"code": "COHER012", "at": {"paragraph": None, "sentence": None, "section": table["name"],
+                                                "search": f"{table['name']} {table['caption']}".strip()[:90]}, "message": message})
+
+    now = Counter(c for table in new_tables for c in cells(table))
+    kept_numbers = {n for c in now for n in re.findall(r"\d+(?:[.,]\d+)*", c)}
+    matches = {}
+    for j, table in enumerate(new_tables):   # identical first, so that a new table does not take a kept one's place
+        same = next((i for i in free if old_tables[i]["grid"] == table["grid"]), None)
+        if same is not None:
+            matches[j] = same
+            free.remove(same)
+    for j, table in enumerate(new_tables):
+        if j in matches:
+            continue
+        rated = [(SequenceMatcher(None, cells(old_tables[i]), cells(table), autojunk=False).ratio()
+                  + 0.3 * (old_tables[i]["name"] == table["name"]), -i) for i in free]
+        if rated and max(rated)[0] >= 0.4:
+            matches[j] = -max(rated)[1]
+            free.remove(matches[j])
+        else:
+            cue(table, "This table is new. Does the text introduce it and report what it shows?")
+    for j, i in sorted(matches.items()):
+        old, new = old_tables[i], new_tables[j]
+        if old["grid"] == new["grid"]:
+            continue
+        gone = list((Counter(cells(old)) - Counter(cells(new))).elements())
+        came = list((Counter(cells(new)) - Counter(cells(old))).elements())
+        numbers = {n for c in gone for n in re.findall(r"\d+(?:[.,]\d+)*", c)} - kept_numbers
+        numbers = {n for n in numbers if len(re.sub(r"\D", "", n)) >= 2 and not _YEAR.match(n)}
+        labels = {c for c in gone if c not in now and re.search(r"[^\W\d_]{2,}", c) and len(c) <= 40}
+        spots = []
+        for item in after:
+            clean = _CITATION.sub(" ", item["text"])
+            held = sorted(n for n in numbers if re.search(rf"(?<![\d.,]){re.escape(n)}(?![\d]|[.,]\d)", clean))
+            held += sorted(c for c in labels if (c in item["text"] if _CJK.search(c)
+                                                 else re.search(rf"(?<!\w){re.escape(c)}(?!\w)", item["text"])))
+            if held:
+                spots.append(f"P{item['p']} s{item['s']} ({', '.join(held[:3])})")
+        text = f"Cells changed (removed: {', '.join(gone[:6]) or 'none'}; added: {', '.join(came[:6]) or 'none'}). "
+        text += (f"The text still uses the old: {'; '.join(spots[:8])}{' ...' if len(spots) > 8 else ''}." if spots
+                 else "Do the caption, notes, and the sentences about this table still fit?")
+        cue(new, text)
+    for i in free:
+        cue(old_tables[i], "This table was removed. Does the text still point to it or use its values?")
+    return cues
 
 
 def _flat(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -287,6 +444,10 @@ def _points_back(sentence: str) -> str | None:
     return link[0] if link and link[1] in ("contrast", "result") else None
 
 
+def _spot(item: dict[str, Any]) -> str:
+    return item["heading"] if item["p"] is None else f"P{item['p']} s{item['s']}"
+
+
 def _place(item: dict[str, Any]) -> dict[str, Any]:
     text = item["text"]
     return {"paragraph": item["p"], "sentence": item["s"], "section": item["heading"],
@@ -302,7 +463,15 @@ def _numbers(sentence: str) -> set[str]:
         # Bare small integers and years recur for unrelated reasons.
         if not _YEAR.match(value) and (len(digits) >= 3 or "%" in value or "." in value):
             found.add(value)
+    # Two digits count only with the unit that follows them: '72 days' and '72 wells' are different things.
+    found |= {f"{n} {unit}" for n, unit in re.findall(r"(?<![\w.,-])(\d{2})\s?([\u4e00-\u9fff]|[a-z]{3,})", clean)}
     return found
+
+
+def _periods(sentence: str) -> set[tuple[int, int]]:
+    return {(int(a), int(b)) for a, b in re.findall(
+        r"(?<!\d)((?:19|20)\d{2})\s*年?\s*(?:[-–—~～至到]|to|and|through)\s*((?:19|20)\d{2})(?!\d)", _CITATION.sub(" ", sentence))
+        if int(a) < int(b)}
 
 
 _COUNTED_EN = re.compile(
@@ -336,6 +505,8 @@ _LABEL = re.compile(r"(?<=[a-z,;:] )[*_]{0,2}([A-Z][a-z]{2,})\b(?!['’]s?|-|\s+
 def _phrases(text: str) -> Counter[str]:
     """Two- and three-word English names, singular, and one-word labels such as the 'History' condition."""
     found: Counter[str] = Counter(m[1] for m in _LABEL.finditer(_CITATION.sub(" ", text)) if m[1].lower() not in _EN_COMMON)
+    # Coined one-word names: Self-Guided, HaltRank, WLD.
+    found.update(re.findall(r"\b(?:[A-Z][a-z]+-[A-Z][a-z]+|[A-Z][a-z]+[A-Z]\w*|[A-Z]{3,})\b", _CITATION.sub(" ", text)))
     for part in re.split(r"[^\w\s-]+", text.lower()):
         words = [w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w for w in part.split()]
         for size in (2, 3):
@@ -352,9 +523,9 @@ _ZH_ORDINARY = frozenset(
     "主要 重要 明顯 明显 顯著 显著 可能 需要 目前 過去 过去 首先 其次 最後 最后 結果 结果 說明 说明 探討 探讨 分析 比較 比较 較高 较高 較低 较低".split())
 
 
-def _zh_rename_cues(before: list[dict[str, Any]], after: list[dict[str, Any]], pairs: dict[int, int]) -> list[dict[str, Any]]:
+def _zh_rename_cues(before: list[dict[str, Any]], after: list[dict[str, Any]], pairs: dict[int, int], shown: list[dict[str, Any]] = ()) -> list[dict[str, Any]]:
     """The same Chinese word replaced by the same new word in two or more sentences, while the old one survives."""
-    swaps: Counter[tuple[str, str]] = Counter()
+    swaps: Counter[tuple[str, str, tuple[str, str]]] = Counter()
     for j, i in pairs.items():
         old, new = before[i]["text"], after[j]["text"]
         if old == new or not re.search(r"[\u3400-\u9fff]", old):
@@ -363,28 +534,33 @@ def _zh_rename_cues(before: list[dict[str, Any]], after: list[dict[str, Any]], p
         for op, a1, a2, b1, b2 in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
             if op != "replace":
                 continue
-            if a2 - a1 == 1 or b2 - b1 == 1:   # 淹水 -> 淹沒 differs in one character: take the shared one too
-                if a1 and b1 and re.match(r"[\u3400-\u9fff]", old[a1 - 1]):
-                    a1, b1 = a1 - 1, b1 - 1
-                else:
-                    a2, b2 = a2 + 1, b2 + 1
-            was, now = old[a1:a2], new[b1:b2]
-            if all(re.fullmatch(r"[\u3400-\u9fff]{2,8}", w) and w not in _ZH_ORDINARY for w in (was, now)):
-                seen.add((was, now))
+            core = (old[a1:a2], new[b1:b2])
+            spans = [(a1, a2, b1, b2)]
+            if a2 - a1 == 1 or b2 - b1 == 1:   # 淹水 -> 淹沒, 河道 -> 水道: the shared character is before or after
+                spans = [(a1 - 1, a2, b1 - 1, b2)] * bool(a1 and b1) + [(a1, a2 + 1, b1, b2 + 1)]
+            for i1, i2, j1, j2 in spans:
+                was, now = old[i1:i2], new[j1:j2]
+                if all(re.fullmatch(r"[\u3400-\u9fff]{2,8}", w) and w not in _ZH_ORDINARY for w in (was, now)):
+                    seen.add((was, now, core))
         swaps.update(seen)
     all_before = " ".join(item["text"] for item in before)
     cues = []
-    for (was, now), n in swaps.most_common():
-        left = [item for item in after if was in item["text"]]
+    everything = " ".join(item["text"] for item in [*after, *shown])
+    done: set[tuple[str, str]] = set()
+    for (was, now, core), n in sorted(swaps.items(), key=lambda kv: (-kv[1], -everything.count(kv[0][0]))):
+        if core in done:
+            continue
+        left = [item for item in [*after, *shown] if was in item["text"]]
         if n >= 2 and left and now not in all_before:
-            spots = "、".join(f"P{item['p']} s{item['s']}" for item in left[:8]) + (" ..." if len(left) > 8 else "")
+            done.add(core)
+            spots = "、".join(map(_spot, left[:8])) + (" ..." if len(left) > 8 else "")
             cues.append({"code": "COHER010", "at": _place(left[0]), "message":
                          f"「{was}」 became 「{now}」 in {n} edited sentences, but it remains in "
-                         f"{len(left)} other sentence(s): {spots}. If this is one concept, use one name throughout."})
+                         f"{len(left)} other sentence(s) or displays: {spots}. If this is one concept, use one name throughout."})
     return cues[:3]
 
 
-def _rename_cues(before: list[dict[str, Any]], after: list[dict[str, Any]], pairs: dict[int, int]) -> list[dict[str, Any]]:
+def _rename_cues(before: list[dict[str, Any]], after: list[dict[str, Any]], pairs: dict[int, int], shown: list[dict[str, Any]] = ()) -> list[dict[str, Any]]:
     """A repeated name that left the edited sentences, where a similar new name appeared, but survives elsewhere."""
     same = {pairs[j]: j for j in pairs if _wording(before[pairs[j]]["text"]) == _wording(after[j]["text"])}
     touched = set(range(len(after))) - set(same.values())
@@ -408,11 +584,12 @@ def _rename_cues(before: list[dict[str, Any]], after: list[dict[str, Any]], pair
     cues, named = [], []
     for name in sorted((n for n, c in old.items() if c >= 2 and n not in new), key=lambda n: (-old[n], -len(n))):
         left = [item for j, item in enumerate(after) if j not in touched and name in _phrases(item["text"])]
+        left += [item for item in shown if name in _phrases(item["text"])]
         new_name = replacement(name) if left and fresh else None
         if not new_name or any(set(name.split()) & set(seen.split()) for seen in named):
             continue
         named.append(name)
-        spots = ", ".join(f"P{item['p']} s{item['s']}" for item in left[:8]) + (" ..." if len(left) > 8 else "")
+        spots = ", ".join(map(_spot, left[:8])) + (" ..." if len(left) > 8 else "")
         cues.append({"code": "COHER010", "at": _place(left[0]), "message":
                      f"'{name}' left the edited sentences, where '{new_name}' is new, but it "
                      f"remains in {len(left)} other sentence(s): {spots}. If this is one concept, use one name throughout."})
@@ -426,6 +603,9 @@ def _layout_cues(rows_b: list[dict[str, Any]], rows_a: list[dict[str, Any]], bef
         return []
     cues = []
     old, new = ([(r["heading"], r["level"]) for r in rows if not r["text"]] for rows in (rows_b, rows_a))
+    rest = iter(new)
+    if all(name in rest for name in old) and all(before[i]["heading"] == after[j]["heading"] for j, i in pairs.items()):
+        old = new   # sections were only added, as when drafting one after another
     if old != new:
         lost, gained = ([name for name, _ in (Counter(x) - Counter(y)).elements()] for x, y in ((old, new), (new, old)))
         at = next((item for item in after if item["heading"] in gained), after[0])
@@ -487,13 +667,17 @@ def _definitions(sentence: str) -> list[str]:
     """Abbreviations expanded in this sentence. A list in brackets, '(MSA, large-kernel conv)', is not one."""
     found = []
     for match in _DEFINE.finditer(sentence):
-        letters = [c.lower() for c in match[1] if c.isalpha()]
+        letters = [c.lower() for c in match[2] if c.isalpha()]
+        if match[1]:   # 水位降幅（drawdown, DD）: the words inside the brackets spell it out
+            if _in_order(letters, match[1].lower()):
+                found.append(match[2])
+            continue
         before = sentence[max(0, match.start() - 14 * len(letters) - 20):match.start()].lower()
         if not _CJK.search(before):
             starts = [m.start() for m in re.finditer(rf"\b{re.escape(letters[0])}", before)]
             if not any(_in_order(letters, before[at:]) for at in starts):
                 continue
-        found.append(match[1])
+        found.append(match[2])
     return found
 
 
@@ -537,10 +721,16 @@ def _section_cues(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if target not in numbered and not re.match(r"\s+(?:of|in)\s+[A-Z]", item["text"][match.end():]):
                 cues.append({"code": "COHER006", "target": target, "at": _place(item),
                              "message": f"No numbered heading {target} exists. Update or remove this pointer."})
+    last = max(int(n.split(".")[0]) for n in numbered)
+    ahead = [cue for cue in cues if int(cue["target"].split(".")[0]) > last]
+    if len(ahead) > 1:   # typical while drafting: say it once
+        names = ", ".join(dict.fromkeys(cue["target"] for cue in ahead))
+        cues = [cue for cue in cues if cue not in ahead] + [{**ahead[0], "target": names, "message":
+                f"Sections {names} are named but not written yet. Ignore this while drafting; fix it before submission."}]
     return cues
 
 
-def _question_cues(flat: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _question_cues(flat: list[dict[str, Any]], headings: list[str] = ()) -> list[dict[str, Any]]:
     seen: dict[str, list[int]] = {}
     for i, item in enumerate(flat):
         for kind, n in _RQ.findall(item["text"]):
@@ -548,6 +738,7 @@ def _question_cues(flat: list[dict[str, Any]]) -> list[dict[str, Any]]:
     if len(seen) < 2:
         return []
     answered = {name for name, at in seen.items() if len({flat[i]["heading"] for i in at}) > 1}
+    answered |= {kind + n for heading in headings for kind, n in _RQ.findall(heading)}
     if not answered:   # The paper may answer without repeating labels.
         return []
     return [{"code": "COHER009", "at": _place(flat[at[0]]), "message":
@@ -581,11 +772,50 @@ def _labelled_question_cues(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return cues
 
 
+_QUESTION_LABEL = re.compile(r"(?<![A-Za-z])(?:RQ|SQ)\s?(\d)(?!\d)|研究(?:問題|问题)\s*([一二三四五六1-6])(?![個个項项年月0-9])")
+_QUESTION_COUNT = re.compile(r"\b(two|three|four|five|six|[2-6])\s+(?:[a-z]+\s+)?(?:research|scientific)\s+questions\b"
+                             r"|([兩两二三四五六2-6])\s*(?:個|个|項|项)(?:研究|科學|科学)(?:問題|问题)", re.I)
+
+
+def _as_number(word: str) -> int:
+    return int(word) if word.isdigit() else next(k for k, forms in {1: ("一",), **_SPELLED}.items() if word.lower() in forms)
+
+
+def _posed_question_cues(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Counts and labels anywhere in the text that do not fit the list in which the questions are posed."""
+    best: list[int] = []
+    run: list[int] = []
+    for row in rows:
+        label = _QUESTION_LABEL.match(row["sentences"][0].lstrip("*_( （")) if row["sentences"] else None
+        number = _as_number(label[1] or label[2]) if label else None
+        if number is not None and number == (run[-1] + 1 if run else 1):
+            run.append(number)
+        else:
+            run = [1] if number == 1 else []
+        best = max(best, run[:], key=len)
+    if len(best) < 2:
+        return []
+    cues = []
+    for item in _flat(rows):
+        for match in _QUESTION_COUNT.finditer(item["text"]):
+            if _as_number(match[1] or match[2]) != len(best):
+                cues.append({"code": "COHER005", "at": _place(item), "message":
+                             f"{_as_number(match[1] or match[2])} announced, but {len(best)} research questions are posed."})
+        extra = sorted({n for n in (_as_number(m[1] or m[2]) for m in _QUESTION_LABEL.finditer(item["text"])) if n > len(best)})
+        if extra:
+            cues.append({"code": "COHER009", "at": _place(item), "message":
+                         f"Question {', '.join(map(str, extra))} is named here, but only {len(best)} are posed."})
+    return cues
+
+
 def structure_cues(text: str) -> list[dict[str, Any]]:
     """Cues that need only one version of the manuscript."""
     rows = paragraphs_of(text)
     flat = _flat(rows)
-    return _count_cues(rows) + _labelled_question_cues(rows) + _abbreviation_cues(flat) + _section_cues(rows) + _question_cues(flat)
+    counted = _count_cues(rows) + _labelled_question_cues(rows)
+    known = {cue["at"]["search"] for cue in counted}
+    return counted + [c for c in _posed_question_cues(rows) if c["at"]["search"] not in known or c["code"] == "COHER009"] + _abbreviation_cues(flat) + _section_cues(rows) + _question_cues(
+        flat, [r["heading"] for r in rows if not r["text"]])
 
 
 def _moved(pairs: dict[int, int]) -> set[int]:
@@ -715,6 +945,7 @@ def compare(before_text: str, after_text: str) -> dict[str, Any]:
     pairs = _align(before, after)
     back = {i: j for j, i in pairs.items()}
     cues: list[dict[str, Any]] = []
+    tables = tables_of(after_text)
 
     for j, item in enumerate(after):
         i = pairs.get(j)
@@ -748,6 +979,25 @@ def compare(before_text: str, after_text: str) -> dict[str, Any]:
                     cues.append({"code": "COHER003", "at": _place(other), "related": _place(item), "message":
                                  f"{', '.join(sorted(shared))} was replaced in paragraph {item['p']} "
                                  "but remains here. Is this the same quantity?"})
+            for table in tables:
+                held = sorted(n for n in lost if " " not in n and any(
+                    re.search(rf"(?<![\d.,]){re.escape(n.strip('-%'))}(?![\d]|[.,]\d)", c) for row in table["grid"] for c in row))
+                if held:
+                    cues.append({"code": "COHER003", "at": {"paragraph": None, "sentence": None, "section": table["name"],
+                                                            "search": f"{table['name']} {table['caption']}".strip()[:90]},
+                                 "related": _place(item), "message":
+                                 f"{', '.join(held)} was replaced in paragraph {item['p']} but remains in this table. Which one is right?"})
+        for start, end in _periods(before[i]["text"]) - _periods(item["text"]) if _periods(item["text"]) else ():
+            length = end - start + 1
+            span = {str(length), *_SPELLED.get(length, ()), *({"ten", "十", "decade"} if length == 10 else ())}
+            for k, other in enumerate(after):
+                if k == j:
+                    continue
+                spelled = re.search(rf"(?<![\d.])(?:{'|'.join(span)})[\s-]*(?:years?\b|年(?!代))|\b(?:the|a|this)\s+decade\b" if length == 10
+                                    else rf"(?<![\d.])(?:{'|'.join(span)})[\s-]*(?:years?\b|年(?!代))", _CITATION.sub(" ", other["text"]), re.I)
+                if (start, end) in _periods(other["text"]) or spelled:
+                    cues.append({"code": "COHER003", "at": _place(other), "related": _place(item), "message":
+                                 f"The period {start}-{end} changed in paragraph {item['p']}. Does the old period or its length still belong here?"})
         years_b, years_a = _years(before[i]["text"]), _years(item["text"])
         if len(years_b) >= 2 and years_a and years_a != years_b:
             size = {str(len(years_b)), *_SPELLED.get(len(years_b), ())}
@@ -791,10 +1041,20 @@ def compare(before_text: str, after_text: str) -> dict[str, Any]:
     cues += fresh(_abbreviation_cues(after), _abbreviation_cues(before), lambda c: c["name"])
     cues += fresh(_count_cues(rows_a) + _labelled_question_cues(rows_a), _count_cues(rows_b) + _labelled_question_cues(rows_b),
                   lambda c: (c["at"]["search"], c["message"]))
+    known = {cue["at"]["search"] for cue in cues if cue["code"] == "COHER005"}
+    cues += fresh([c for c in _posed_question_cues(rows_a) if c["at"]["search"] not in known or c["code"] == "COHER009"],
+                  _posed_question_cues(rows_b), lambda c: (c["at"]["search"], c["message"]))
     cues += fresh(_section_cues(rows_a), _section_cues(rows_b), lambda c: c["target"])
 
-    cues += _rename_cues(before, after, pairs) + _zh_rename_cues(before, after, pairs)
+    # Table cells and figure captions can keep a name that the text gave up.
+    shown = [{"p": None, "s": None, "heading": t["name"], "text": ". ".join([t["caption"], *(c for row in t["grid"] for c in row)])}
+             for t in tables]
+    shown += [{"p": None, "s": None, "heading": c.split(".")[0][:12], "text": c} for c in _outside_prose(after_text)["figure captions"]]
+    headed = [{"p": None, "s": None, "heading": "Heading", "text": r["heading"]} for r in rows_a if not r["text"]]
+    cues += _rename_cues(before, after, pairs, shown + headed) + _zh_rename_cues(before, after, pairs, shown + headed)
     cues += _layout_cues(rows_b, rows_a, before, after, pairs)
+    cues += _table_cues(before_text, after_text, after)
+    cues += _outside_cues(before_text, after_text)
 
     moved = _moved(pairs)
     reported: set[int | None] = set()
@@ -816,13 +1076,19 @@ def compare(before_text: str, after_text: str) -> dict[str, Any]:
                 break
 
     order = {cue_id: n for n, cue_id in enumerate(("COHER001", "COHER002", "COHER003", "COHER004",
-                                                   "COHER005", "COHER006", "COHER007", "COHER008", "COHER010", "COHER011"))}
-    cues.sort(key=lambda cue: (order[cue["code"]], cue["at"]["paragraph"]))
+                                                   "COHER012", "COHER013", "COHER005", "COHER009", "COHER006", "COHER007", "COHER008", "COHER010", "COHER011"))}
+    cues.sort(key=lambda cue: (order[cue["code"]], cue["at"]["paragraph"] or 0))
     language = language_of(after_text)
     changed = len(pairs) < max(len(before), len(after)) or bool(moved) or any(c["code"] == "COHER011" for c in cues) or any(
         _wording(before[i]["text"]) != _wording(after[j]["text"]) for j, i in pairs.items())
+    outside = not changed and _wording(before_text) != _wording(after_text)
     return {
-        "status": "CHECK_LOCATIONS" if cues else "REREAD_REQUIRED" if changed else "NO_CHANGE",
+        "status": "CHECK_LOCATIONS" if cues else "REREAD_REQUIRED" if changed else
+                  "CHANGED_OUTSIDE_PROSE" if outside else "NO_CHANGE",
+        **({"note": "No sentence changed, but other text did, such as a table, caption, equation, reference, or code. "
+                    "See the cues, if any, and compare that part by hand."} if outside else {}),
+        "removed_near": sorted({after[back[min(back, key=lambda k: (before[k]["p"] != before[i]["p"], abs(k - i)))]]["p"]
+                                for i in range(len(before)) if i not in back and back}),
         "language": language, "language_support": "full" if language != "other" else "language-neutral checks only",
         "sentences": {"before": len(before), "after": len(after), "retained": len(pairs),
                       "removed": len(before) - len(back), "added": len(after) - len(pairs)},
@@ -830,7 +1096,7 @@ def compare(before_text: str, after_text: str) -> dict[str, Any]:
                                       or _wording(before[pairs[j]]["text"]) != _wording(after[j]["text"])}),
         "cues": cues,
         "reread": _reread(before, after, pairs, moved),
-        "scope": "Places to read, not verdicts. Pattern cues miss most changes of meaning. Read every sentence in "
+        "scope": "Places to read, not verdicts. Images are not compared: open each figure and check its labels. Pattern cues miss most changes of meaning. Read every sentence in "
                  "the reread list against the edit, and the changed paragraphs with their neighbors.",
     }
 
@@ -865,7 +1131,8 @@ def outline(text: str) -> dict[str, Any]:
 def _print_cues(cues: list[dict[str, Any]]) -> None:
     for cue in cues:
         at = cue["at"]
-        print(f"  [{cue['code']}] P{at['paragraph']} s{at['sentence']}: \"{at['search']}\"")
+        spot = at["section"] if at["paragraph"] is None else f"P{at['paragraph']} s{at['sentence']}"
+        print(f"  [{cue['code']}] {spot}: \"{at['search']}\"")
         print(f"      {cue['message']}")
         if cue.get("was_after"):
             print(f"      used to follow: \"{cue['was_after']['search']}\"")
@@ -904,6 +1171,10 @@ def main(argv: list[str] | None = None) -> int:
         print()
     else:
         print(f"Changed paragraphs: {result['changed_paragraphs']}")
+        if result["removed_near"]:
+            print(f"Text removed near paragraphs: {result['removed_near']}")
+        if result.get("note"):
+            print(result["note"])
     _print_cues(result["cues"])
     for group in result.get("reread", []):
         print(f"\nReread against the edit in P{group['edited_paragraph']} ({group['not_listed']} weaker matches not listed):")

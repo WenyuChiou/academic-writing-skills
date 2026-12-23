@@ -58,6 +58,90 @@ def docx_text(path: Path) -> str:
     return "\n".join(parts)
 
 
+_MACRO_HEAD = re.compile(
+    r"\\(?P<kind>newcommand|renewcommand|providecommand|DeclareRobustCommand)\*?\s*\{?\\(?P<name>[A-Za-z]+)\}?\s*(?P<args>(?:\[[^\]]*\]\s*)*)(?=\{)"
+    r"|\\(?P<def>def)\s*\\(?P<dname>[A-Za-z]+)\s*(?P<dargs>(?:#\d[^{#]*)*)(?=\{)")
+
+
+def text_macro_definitions(text: str) -> list[tuple[int, int, str, str, str]]:
+    """Start, end, kind, name and value of every macro definition."""
+    found: list[tuple[int, int, str, str, str]] = []
+    for match in _MACRO_HEAD.finditer(text):
+        if found and match.start() < found[-1][1]:
+            continue
+        depth, end = 0, match.end()
+        for token in re.finditer(r"\\.|[{}]", text[match.end():], re.S):   # "\\\\" and "\\}" are read as pairs
+            depth += (token[0] == "{") - (token[0] == "}")
+            if depth == 0:
+                end = match.end() + token.end()
+                break
+        if depth or end == match.end():   # never closed: leave the text alone
+            continue
+        found.append((match.start(), end, match["kind"] or "def", match["name"] or match["dname"],
+                      ("#" if match["args"] or match["dargs"] else "") + text[match.end() + 1:end - 1]))   # "#": takes arguments
+    return found
+
+
+def expand_text_macros(text: str) -> str:
+    """Put the value of argument-free macros such as \\newcommand{\\method}{FlowNet} where they are used.
+
+    Definitions apply from where they stand to the end of their { } group or environment, as in LaTeX.
+    """
+    definitions = {start: (end, kind, name, value) for start, end, kind, name, value in text_macro_definitions(text)}
+    if not definitions:
+        return text
+    names: dict[str, str] = {}
+    outer: list[dict[str, str]] = []
+    out: list[str] = []
+    at = 0
+    token = re.compile(r"\\(?:(?P<name>[A-Za-z]+)(?P<tail>\{\}|\\(?= ))?|.)|[{}]", re.S)
+
+    def value_of(name: str, depth: int = 0) -> str:
+        return token.sub(lambda m: value_of(m["name"], depth + 1) if m["name"] in names and depth < 3 else m[0], names[name])
+
+    while match := token.search(text, at):
+        out.append(text[at:match.start()])
+        at = match.end()
+        if match.start() in definitions:
+            at, kind, name, value = definitions[match.start()]
+            names = dict(names)
+            if name.startswith("the") or "#" in value or "\\begin" in value or len(value) > 200:
+                names.pop(name, None)   # a definition this function does not follow
+                out.append(text[match.start():at])
+            elif kind != "providecommand" or name not in names:
+                value = re.sub(r"\\xspace(?![A-Za-z])", "", value)
+                names[name] = re.sub(r"^\{\\(?:sc|bf|it|tt|em)\s+([^{}]*)\}$|^\\text(?:sc|bf|it|tt|sf)\{([^{}]*)\}$",
+                                     lambda m: m[1] or m[2], value)
+            continue
+        if match[0] == "{" or match["name"] == "begin":
+            outer.append(names)
+        elif (match[0] == "}" or match["name"] == "end") and outer:
+            names = outer.pop()
+        out.append(value_of(match["name"]) if match["name"] in names else match[0])
+    out.append(text[at:])
+    return "".join(out)
+
+
+def tex_project_files(main: Path) -> tuple[list[Path], list[str]]:
+    """Main file plus every readable \\input, \\include or \\subfile, and the names that could not be read."""
+    files, missing, queue = [], [], [main.resolve()]
+    while queue:
+        path = queue.pop(0)
+        if path in files:
+            continue
+        files.append(path)
+        text = re.sub(r"(?<!\\)%.*", "", path.read_text(encoding="utf-8-sig"))
+        for name in re.findall(r"\\(?:input|include|subfile)\s*\{([^}]+)\}", text):
+            target = main.parent / name.strip()
+            if not target.is_file():
+                target = target.with_name(target.name + ".tex")
+            if target.is_file():
+                queue.append(target.resolve())
+            elif "\\" not in name and "#" not in name:
+                missing.append(name.strip())
+    return files, missing
+
+
 def extract_text(path: Path) -> str:
     if path.suffix.lower() == ".docx":
         return docx_text(path)
@@ -65,7 +149,8 @@ def extract_text(path: Path) -> str:
         # Replacement characters can hide the very text a scan must verify.
         raw = path.read_text(encoding="utf-8-sig")
         if path.suffix.lower() == ".tex":
-            raw = "\n".join(re.sub(r"(?<!\\)%.*$", "", line) for line in raw.splitlines())
+            files, _missing = tex_project_files(path)
+            raw = "\n".join(re.sub(r"(?<!\\)%.*", "", f.read_text(encoding="utf-8-sig")) for f in files)
         return raw
     raise ValueError(f"unsupported file type: {path.suffix}")
 

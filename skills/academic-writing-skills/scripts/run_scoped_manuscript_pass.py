@@ -32,6 +32,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from audit_candidate_text import audit_candidate  # noqa: E402
+from audit_epistemic_diff import compare_epistemic_stance  # noqa: E402
 from audit_reader_flow import reader_review  # noqa: E402
 try:
     from audit_candidate_text import compute_prose_diff  # noqa: E402
@@ -1085,6 +1086,18 @@ def _evaluate_prose_for_unit(
     return prose_findings, blocking_prose_codes, diagnostic_prose_codes, prose_diff
 
 
+def _claim_strength_changes(pairs: list[tuple[str | None, str]]) -> list[dict[str, Any]]:
+    """Cause or certainty wording that a revision changed. A revision may do this on purpose, so it warns."""
+    found = []
+    for before, after in pairs:
+        if before:
+            found += [f for f in compare_epistemic_stance(before, after)["findings"]
+                      if f["code"] in {"EPIST001", "EPIST002"} and (
+                          "escalated" in f["message"]
+                          or f["code"] == "EPIST002" and f["after"][1] + f["after"][2] < f["before"][1] + f["before"][2])]
+    return found
+
+
 def evaluate_delegate_reply(
     reply_obj: Any,
     before_text: str | None,
@@ -1794,6 +1807,15 @@ def main(argv: list[str] | None = None) -> int:
             manifest_scope_mismatch=manifest_scope_mismatch,
             manifest_invalid=manifest_invalid,
         )
+        returned = [(before_text, reply_obj.get("revised_target_prose"))] if isinstance(reply_obj, dict) else []
+        if isinstance(reply_obj, dict) and isinstance(reply_obj.get("revised_blocks"), list):
+            returned = [((blocks_by_id or {}).get(rb.get("block_id"), {}).get("text"), rb.get("revised_prose"))
+                        for rb in reply_obj["revised_blocks"] if isinstance(rb, dict)]
+        strength = _claim_strength_changes([(b, a) for b, a in returned if isinstance(a, str)])
+        if strength:
+            eval_report["claim_strength_changes"] = strength
+            if eval_report["status"] == "PASS":
+                eval_report["status"] = "PASS_WITH_WARNINGS"
 
         verification_file = workdir / "verification_report.json"
         verification_file.write_text(json.dumps(eval_report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -1858,6 +1880,7 @@ def main(argv: list[str] | None = None) -> int:
         num_ver = eval_report.get("numeric_verification") or {}
         finding_codes.extend(f["code"] for f in num_ver.get("findings", []))
         finding_codes.extend(eval_report.get("blocking_prose_codes", []))
+        finding_codes.extend(f["code"] for f in eval_report.get("claim_strength_changes", []))
 
         preview_md = workdir / "revised_target_preview.md"
         rejected_md = workdir / "rejected_candidate_preview.md"
