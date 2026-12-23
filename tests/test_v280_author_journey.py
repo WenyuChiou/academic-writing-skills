@@ -447,9 +447,11 @@ def test_stale_number_under_a_unit_header():
     days, wells = text.format("Days"), text.format("Wells")
     assert [c["at"]["section"] for c in cues(days, days.replace("72 days", "75 days"), "COHER003")] == ["Table 1"]
     assert not cues(wells, wells.replace("72 days", "75 days"), "COHER003")
-    for head, row, found in (("Days | Wells", "75 | 72", False), ("Weekdays | Wells", "72 | 4", False), ("Wells | Days", "4 | 72", True)):
+    for head, row, found in (("Days | Wells", "75 | 72", False), ("Weekdays | Wells", "72 | 4", False), ("Wells | Days", "4 | 72", True),
+                              ("Wells | Recovery", "4 | 72 days", True), ("Wells | Days", "4 | 72 ± 5", True), ("Wells | Days", "4 | 72.5", False),
+                              ("Wells | Recovery", "72 | 4 days", False)):
         wide = f"# P\n\nRecovery took 72 days.\n\nTable 1. Recovery.\n\n| Group | {head} |\n|---|---|---|\n| Dry | {row} |\n"
-        assert bool(cues(wide, wide.replace("72 days", "75 days"), "COHER003")) is found, head
+        assert bool(cues(wide, wide.replace("72 days", "75 days", 1), "COHER003")) is found, (head, row)
 
 
 @pytest.mark.parametrize("opening", ["longtable}{ll}", "tabular}{ll}", "tabular}[t]{ll}", "tabularx}{\\textwidth}{lX}", "tabular*}{5cm}[t]{ll}"])
@@ -497,3 +499,13 @@ def test_same_formula_with_two_looks_is_untouched(italic_first):
                          '<w:r><w:t xml:space="preserve"> fell.</w:t></w:r></w:p>')
     plan = avp._plan_paragraph(para, "H2O and H2O fell.", "H2O and H2O rose.")
     assert [(k, t) for k, t, _, _ in plan["segments"] if k != "keep"] == [("delete", "fell"), ("insert", "rose")]
+
+
+def test_moved_words_take_their_look_along():
+    para = ET.fromstring(f'<w:p xmlns:w="{W}"><w:r><w:t>H</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr><w:t>2</w:t></w:r>'
+                         '<w:r><w:t xml:space="preserve">O was measured in the morning.</w:t></w:r></w:p>')
+    plan = avp._plan_paragraph(para, "H2O was measured in the morning.", "The experiment measured H2O.")
+    looks = {t: f for k, t, f, _ in plan["segments"] if k != "delete"}
+    assert looks["2"] == 1 and set(looks.values()) == {0, 1}
+    assert "".join(t for k, t, _, _ in plan["segments"] if k != "delete") == "The experiment measured H2O."
+    assert not plan["lost_formatting"]

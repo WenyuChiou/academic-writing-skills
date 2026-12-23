@@ -160,14 +160,17 @@ _LAYOUT = (r"textbf|textit|emph|textrm|textsc|texttt|textsf|text|mathbf|mathrm|m
 
 
 def _under_unit(table: dict[str, Any], value: str, unit: str) -> bool:
-    """Whether a cell holds the value under a header or beside a row label that names the unit, such as 72 under "Days"."""
-    named = re.compile(rf"(?<![A-Za-z]){re.escape(unit.rstrip('s'))}s?(?![A-Za-z])", re.I)
+    """Whether a cell holds the value with its unit, or under a header or beside a row label that names it, such as 72 under "Days"."""
+    word = rf"{re.escape(unit.rstrip('s'))}s?(?![A-Za-z])"
+    named = re.compile(rf"(?<![A-Za-z]){word}", re.I)
+    inside = re.compile(rf"(?<![\d.,]){re.escape(value)}[\s-]*{word}", re.I)
+    first = re.compile(rf"[^\d\-−]*{re.escape(value)}(?!\d|[.,]\d)")   # also "72 (5)" and "72 ± 5"
     grid = table["grid"]
     header = grid[0] if grid else []
     labelled = any(named.search(c) for c in header) or any(row and named.search(row[0]) for row in grid[1:])
     for row in grid[1:]:
         for k, cell in enumerate(row):
-            if re.sub(r"\D+$", "", cell) == value and (
+            if inside.search(cell) or first.match(cell) and (
                     k < len(header) and named.search(header[k]) or k and named.search(row[0]) or not labelled and named.search(table["caption"])):
                 return True
     return False

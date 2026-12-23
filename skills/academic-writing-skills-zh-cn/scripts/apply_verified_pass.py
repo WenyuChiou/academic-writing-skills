@@ -242,15 +242,26 @@ def _plan_paragraph(p_elem: ET.Element, old_text: str, new_text: str) -> dict[st
     # An unchanged word is split as it stands at that place: H2O may have a subscript once and be all italic later.
     before, after = list(pattern.finditer(old_text)), list(pattern.finditer(new_text))
     pieces: dict[int, list[str]] = {}
+    stayed: set[int] = set()
     for i, j, size in SequenceMatcher(None, [m[0] for m in before], [m[0] for m in after], autojunk=False).get_matching_blocks():
         for k in range(size):
             start, end = before[i + k].span()
             pieces[j + k] = [old_text[x:y] for x, y in old_tokens if start <= x and y <= end]
+            stayed.add(i + k)
+    # A word that moved takes its look along, if every old copy that did not stay looks the same.
+    looks: dict[str, set[tuple[int, ...]]] = {}
+    for i, match in enumerate(before):
+        if i not in stayed and not match[0].isspace():
+            looks.setdefault(match[0], set()).add(tuple(joined[k][1] for k in range(*match.span())))
+    moved_look = {word: next(iter(found)) for word, found in looks.items() if len(found) == 1 and set(next(iter(found))) != {base}}
     new_tokens: list[str] = []
     for position, match in enumerate(after):
         word = match[0]
         if position in pieces:
             new_tokens += pieces[position]
+            continue
+        if word in moved_look:
+            new_tokens.append(word)
             continue
         cut = next((n for n in range(len(word) - 1, 0, -1)
                     if word not in old_words and word[:n] in old_words and word[n:] in old_words
@@ -295,7 +306,18 @@ def _plan_paragraph(p_elem: ET.Element, old_text: str, new_text: str) -> dict[st
         elif 0 < a < len(joined) and joined[a - 1][1] == joined[a][1]:
             fmt = joined[a][1]
         if j2 > j1:
-            segments.append(("insert", "".join(new_tokens[j1:j2]), fmt, b))
+            styled: list[tuple[str, int]] = []
+            for word in new_tokens[j1:j2]:
+                look = moved_look.get(word, (fmt,) * len(word))
+                for char, char_fmt in zip(word, look):
+                    if styled and styled[-1][1] == char_fmt:
+                        styled[-1] = (styled[-1][0] + char, char_fmt)
+                    else:
+                        styled.append((char, char_fmt))
+            segments += [("insert", text, char_fmt, b) for text, char_fmt in styled]
+    for kind, text, fmt, _ in segments:   # formatting that moved with its word is not lost
+        if kind == "insert" and fmt != base and text in lost:
+            lost.remove(text)
     return {"segments": segments, "formats": formats, "points": points, "lost_formatting": lost}
 
 
