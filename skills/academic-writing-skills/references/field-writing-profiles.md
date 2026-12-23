@@ -33,6 +33,8 @@ A reader who sees only the title, Abstract, first figure, main result display, a
 
 What is new, whether it works against fair baselines, and why it works. State the contribution explicitly in two or three sentences in the Abstract and Introduction. One new name is usually enough; every extra coined term is a cost to the reader.
 
+A study that builds no system or algorithm, such as a study of people, records, or an existing tool, can still serve these readers. Open with a choice they make when they design or test a system, and state what the evidence tells them about it. Say plainly that no system was built. Skip the method and ablation items below, and tell the author to check that the venue accepts this kind of study.
+
 ### Section jobs
 
 - **Introduction:** problem, tension, the idea, and the main evidence. Leave versions, tools, and hyperparameters to the method section.
@@ -92,7 +94,7 @@ The study period changes in the data section but not in captions; a recalibrated
 
 ## Any Other Field: Fill In a Profile
 
-Ask the author, or infer from two or three papers they supply from the target venue, and mark inferred entries as unconfirmed. Save the result as a project overlay under [overlay-contract.md](overlay-contract.md) so that it stays separate from the shared rules.
+Ask the author, or infer from two or three papers they supply from the target venue, and mark inferred entries as unconfirmed. Save the result as a project overlay under [overlay-contract.md](overlay-contract.md) so that it stays separate from the shared rules. When neither is possible, use the shared spine and the readers table in [audience-contract.md](audience-contract.md), and tell the author that the format and conventions are unchecked.
 
 ```yaml
 field:

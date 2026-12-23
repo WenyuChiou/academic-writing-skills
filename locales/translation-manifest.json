@@ -19,8 +19,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/audience-contract.md",
       "target": "skills/academic-writing-skills-zh-cn/references/audience-contract.md",
-      "source_sha256": "d70fc51c766b561456b8f5a4035e1855914697b9649917085123779f3ed5952d",
-      "target_sha256": "532dcd1dd8b10deb1a345c6bdc0749c912ecb03242cead558aa50176516e6f14"
+      "source_sha256": "7a092504247277cdaba9c8b9f3556f636607f82d5e6fee964f2a35e9b2b57508",
+      "target_sha256": "24626fca97edd4868a4193a42d5a8f534badbf8e0032b91e60d650ac05a11500"
     },
     {
       "locale": "zh-CN",
@@ -68,8 +68,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/field-writing-profiles.md",
       "target": "skills/academic-writing-skills-zh-cn/references/field-writing-profiles.md",
-      "source_sha256": "a1413de5e39f55e3e6a70b5a5b55357b620d3e5c1c742e52ca76c60a2a071588",
-      "target_sha256": "380ba9c3e1be82b7264e730da1a232a08f3c70ffe8c5f60338f9363cb1378a76"
+      "source_sha256": "35c385375a4c00f688950cf26388baf1aed7666a574a43a6a82e04ae7ab3cd7e",
+      "target_sha256": "a8a623a7fb70c798713a71e9452c35b838b8e34b1a39855eff46b851bcd5b531"
     },
     {
       "locale": "zh-CN",
@@ -89,8 +89,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/introduction-and-study-context.md",
       "target": "skills/academic-writing-skills-zh-cn/references/introduction-and-study-context.md",
-      "source_sha256": "38604643b83853534c1df5cb99e47ae800d164c412cab34329a37b0aaa8cadc8",
-      "target_sha256": "102df1ae832b783800bb4607729e6a675a6370e02b36fb5478103e6795b189fa"
+      "source_sha256": "64a0803a97d85977a50c81751831bd0444e17a8b1ca10a12e0f3b786ddc92a03",
+      "target_sha256": "3fde3887a03cda7357dd7de0065b9802f58b5d7a3eb8e9fcf9543baafb88287d"
     },
     {
       "locale": "zh-CN",
@@ -285,8 +285,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/audience-contract.md",
       "target": "skills/academic-writing-skills-zh-tw/references/audience-contract.md",
-      "source_sha256": "d70fc51c766b561456b8f5a4035e1855914697b9649917085123779f3ed5952d",
-      "target_sha256": "8eb5353f13770bbe910c28ea9e169e4afc29ec579fdd0b96dc8f4567bb51ec58"
+      "source_sha256": "7a092504247277cdaba9c8b9f3556f636607f82d5e6fee964f2a35e9b2b57508",
+      "target_sha256": "2016987ac26897b983b41119452be3dda7e8c5bf0b01011f67e9f8b434199f1f"
     },
     {
       "locale": "zh-TW",
@@ -334,8 +334,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/field-writing-profiles.md",
       "target": "skills/academic-writing-skills-zh-tw/references/field-writing-profiles.md",
-      "source_sha256": "a1413de5e39f55e3e6a70b5a5b55357b620d3e5c1c742e52ca76c60a2a071588",
-      "target_sha256": "8cf4d0f9d9a5d4a25efc37d5e8f8a1e67da0c5cb01e04d99ec79e47f0df48429"
+      "source_sha256": "35c385375a4c00f688950cf26388baf1aed7666a574a43a6a82e04ae7ab3cd7e",
+      "target_sha256": "3767aee0be9a3c7dd9db9b8166a78c0d9feea17103b5300d40c50349bd59a7df"
     },
     {
       "locale": "zh-TW",
@@ -355,8 +355,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/introduction-and-study-context.md",
       "target": "skills/academic-writing-skills-zh-tw/references/introduction-and-study-context.md",
-      "source_sha256": "38604643b83853534c1df5cb99e47ae800d164c412cab34329a37b0aaa8cadc8",
-      "target_sha256": "4366f063919bdc787d4361e2362dea1376750079f600887f10c5bb5773bfa2e4"
+      "source_sha256": "64a0803a97d85977a50c81751831bd0444e17a8b1ca10a12e0f3b786ddc92a03",
+      "target_sha256": "c032d313b50a5a73ab7d273f5fea56f52182e2334e1c357cf61d818944c1db33"
     },
     {
       "locale": "zh-TW",
