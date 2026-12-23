@@ -26,6 +26,10 @@ One agent per paper used the structure review. Each reported four problems with 
 
 An independent audit agent reported 14 defects in the existing tools. The fixes and their tests are in `tests/test_v270_audit_fixes.py`.
 
+## Outline-to-paragraph guide
+
+Two agents, one in English and one in Traditional Chinese, wrote an Introduction paragraph and a Results section from the same invented brief. Both listed one line per paragraph, grouped earlier work by kind, explained Figure 3 only once, stated only the difference when Figure 4 appeared, and closed on the question. Both reported that the older worked example in the Results guide was too dense and that the guide did not say what to do when an outline was already agreed; both points were fixed afterward. There was no comparison with the previous version and no human rating.
+
 ## What this means
 
 - The self-written cases in `evals/revision_coherence_cases.json` all pass, but they were written alongside the patterns. They do not indicate recall on real edits; the first row does.

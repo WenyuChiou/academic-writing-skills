@@ -33,6 +33,7 @@ CORE_REFERENCES = {
     "reviewer-response-workflow.md",
     "results-and-explanation.md",
     "state-and-authority.md",
+    "outline-to-paragraph.md",
     "structure-and-flow-review.md",
     "study-design-adapters.md",
     "universal-integrity.md",

@@ -12,8 +12,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-cn/SKILL.md",
-      "source_sha256": "5d9fb40e8901929fa860c82a499aafa6640e386f986f009d3425bf00f21fe5a0",
-      "target_sha256": "103319850208840212bb0b6de22142355611643a8748471374068cca51bb8c9d"
+      "source_sha256": "c0c10a6030aa44dd621394874ef734b95fa323e603302f19483feb88f9375921",
+      "target_sha256": "2c6434e42a5defab787dd892e61d7a3cc1549a995d6585ff4432157570afd3aa"
     },
     {
       "locale": "zh-CN",
@@ -108,6 +108,13 @@
     },
     {
       "locale": "zh-CN",
+      "source": "skills/academic-writing-skills/references/outline-to-paragraph.md",
+      "target": "skills/academic-writing-skills-zh-cn/references/outline-to-paragraph.md",
+      "source_sha256": "6a1a860d0da05dc4853a7d5346800cea3465ee41c635e798cb79d1518578394b",
+      "target_sha256": "28e539424de02f2361c3c72f4e570212094baad040e853d94710e3ff247e98d8"
+    },
+    {
+      "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/overlay-contract.md",
       "target": "skills/academic-writing-skills-zh-cn/references/overlay-contract.md",
       "source_sha256": "10ace6c61f410350a1ab2edf6982b63da391ca5bca44e65e41d277b7d081276e",
@@ -131,8 +138,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/results-and-explanation.md",
       "target": "skills/academic-writing-skills-zh-cn/references/results-and-explanation.md",
-      "source_sha256": "0b71089f61b50d0c5ddf77fe078fb6f59ccfd17e8dff391108f359309661c34f",
-      "target_sha256": "2453545db253ae7308c3f1d68e4beb05fedd79cf7e2f40598be28cbcdf8149b9"
+      "source_sha256": "4c72eaa6d20e26cf532bac6ff2ff3239ca069fcbd8536120a6d0055780d3a5e9",
+      "target_sha256": "fd5be7c4695e0bca5b9e4f17cf170bfe68142505f273002604194f08e83a8be2"
     },
     {
       "locale": "zh-CN",
@@ -264,8 +271,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-tw/SKILL.md",
-      "source_sha256": "5d9fb40e8901929fa860c82a499aafa6640e386f986f009d3425bf00f21fe5a0",
-      "target_sha256": "774282b50fd13d775047b0f40ce4e122ada881d2eb1ce98db2680c6d6956f843"
+      "source_sha256": "c0c10a6030aa44dd621394874ef734b95fa323e603302f19483feb88f9375921",
+      "target_sha256": "5d3d0469a09458b322c70e8093cc8e3c160df9b2fb77faed9cea29a4ae67a368"
     },
     {
       "locale": "zh-TW",
@@ -360,6 +367,13 @@
     },
     {
       "locale": "zh-TW",
+      "source": "skills/academic-writing-skills/references/outline-to-paragraph.md",
+      "target": "skills/academic-writing-skills-zh-tw/references/outline-to-paragraph.md",
+      "source_sha256": "6a1a860d0da05dc4853a7d5346800cea3465ee41c635e798cb79d1518578394b",
+      "target_sha256": "fa3f8952b33b03475875ddd06d42843087f9afa16f0971e7703e1fe828c5b83c"
+    },
+    {
+      "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/overlay-contract.md",
       "target": "skills/academic-writing-skills-zh-tw/references/overlay-contract.md",
       "source_sha256": "10ace6c61f410350a1ab2edf6982b63da391ca5bca44e65e41d277b7d081276e",
@@ -383,8 +397,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/results-and-explanation.md",
       "target": "skills/academic-writing-skills-zh-tw/references/results-and-explanation.md",
-      "source_sha256": "0b71089f61b50d0c5ddf77fe078fb6f59ccfd17e8dff391108f359309661c34f",
-      "target_sha256": "811081d90ecdfebb2c1f6f27843089774e02e0ff042d170f88becaf36cec2fd0"
+      "source_sha256": "4c72eaa6d20e26cf532bac6ff2ff3239ca069fcbd8536120a6d0055780d3a5e9",
+      "target_sha256": "d644b77e87e0cd3bdd6e527feaf7eeabfe33f4af15989b0ae91ee5e74f33d9e5"
     },
     {
       "locale": "zh-TW",

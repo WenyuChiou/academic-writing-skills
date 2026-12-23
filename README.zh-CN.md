@@ -60,6 +60,7 @@ python skills/academic-writing-skills/assets/figure_kit.py my_figures.json --out
 | 审查，默认不修改文件 | [paper-review](./skills/paper-review/SKILL.md) | [paper-review-zh-tw](./skills/paper-review-zh-tw/SKILL.md) | [paper-review-zh-cn](./skills/paper-review-zh-cn/SKILL.md) |
 
 - **研究定位与大纲 → 规划与撰写 → 检查与修改：** 先从架构发想厘清论证与证据再检查实际文字；章节审查确认各段推理连贯，整篇审查则从头到尾进行四轮（论证与结构、证据与主张范围、学术表达、交付完整性），同时由上而下与由下而上核对问题与结论。
+- **先定大纲，再逐段展开：** 先同意每段一行的重点，选定段内顺序，再动笔。结果依序写：目的 → 图怎么看（只在第一次）→ 主要发现 → 数字 → 意义 → 回答了哪个问题。
 - **依任务范围弹性缩放：** 单句语法修改不会启动所有阶段或要求新增管理文件；跨文件修订则自动回查摘要、图注、文献与补充材料。
 - **共用词汇纪录贯穿全程：** 持续沿用已确认定义与固定术语，新提议的名称须与作者已确认的选择分开。*（同一任务择一语言入口即可，细节与安装搭配见[完整使用指南](./docs/USER_GUIDE.zh-CN.md)。）*
 

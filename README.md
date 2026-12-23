@@ -60,6 +60,7 @@ One plugin provides two capabilities across three language entries (the writing 
 | Review without editing by default | [paper-review](./skills/paper-review/SKILL.md) | [paper-review-zh-tw](./skills/paper-review-zh-tw/SKILL.md) | [paper-review-zh-cn](./skills/paper-review-zh-cn/SKILL.md) |
 
 - **Frame & outline → Plan & write → Check & revise:** develop the argument architecture from questions and evidence before checking prose. Section reviews verify connected reasoning across paragraphs, while whole-paper reviews read top-to-bottom in four passes (`argument and structure; evidence and scope; scholarly writing; delivery integrity`), checking alignment top-down and bottom-up.
+- **Outline first, then one paragraph at a time:** agree on one line per paragraph, choose each paragraph's order, and write. Findings run purpose → how to read the figure (first time only) → main finding → numbers → meaning → the question answered.
 - **Scaled to your request:** A local grammar edit does not trigger every stage or create extra tracking files, whereas cross-file revisions synchronize captions, references, supplements, and reviewer responses.
 - **One shared terminology record:** reuses confirmed definitions and preferred terms throughout. Proposed names remain separate until the author confirms them. *(Pick one language entry per task—see the [Full usage guide](./docs/USER_GUIDE.md) for section modules and install pairing.)*
 

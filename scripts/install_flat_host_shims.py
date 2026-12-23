@@ -56,6 +56,7 @@ DELEGATE_REQUIRED_REFERENCES = (
     "figures-tables-and-supplements.md",
     "overlay-contract.md",
     "audience-contract.md",
+    "outline-to-paragraph.md",
     "structure-and-flow-review.md",
 )
 DELEGATE_REQUIRED_ASSETS = (
