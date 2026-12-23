@@ -239,9 +239,30 @@ def _plan_paragraph(p_elem: ET.Element, old_text: str, new_text: str) -> dict[st
                 start = k
     edges = {a for a, _ in old_tokens}
     old_words = {old_text[a:b] for a, b in old_tokens}
+    # An unchanged word is split as it stands at that place: H2O may have a subscript once and be all italic later.
+    before, after = list(pattern.finditer(old_text)), list(pattern.finditer(new_text))
+    pieces: dict[int, list[str]] = {}
+    stayed: set[int] = set()
+    for i, j, size in SequenceMatcher(None, [m[0] for m in before], [m[0] for m in after], autojunk=False).get_matching_blocks():
+        for k in range(size):
+            start, end = before[i + k].span()
+            pieces[j + k] = [old_text[x:y] for x, y in old_tokens if start <= x and y <= end]
+            stayed.add(i + k)
+    # A word that moved takes its look along, if every old copy that did not stay looks the same.
+    looks: dict[str, set[tuple[int, ...]]] = {}
+    for i, match in enumerate(before):
+        if i not in stayed and not match[0].isspace():
+            looks.setdefault(match[0], set()).add(tuple(joined[k][1] for k in range(*match.span())))
+    moved_look = {word: next(iter(found)) for word, found in looks.items() if len(found) == 1 and set(next(iter(found))) != {base}}
     new_tokens: list[str] = []
-    for match in pattern.finditer(new_text):
+    for position, match in enumerate(after):
         word = match[0]
+        if position in pieces:
+            new_tokens += pieces[position]
+            continue
+        if word in moved_look:
+            new_tokens.append(word)
+            continue
         cut = next((n for n in range(len(word) - 1, 0, -1)
                     if word not in old_words and word[:n] in old_words and word[n:] in old_words
                     and any(old_text.startswith(word, a) and a + n in edges for a in edges)), None)
@@ -285,7 +306,18 @@ def _plan_paragraph(p_elem: ET.Element, old_text: str, new_text: str) -> dict[st
         elif 0 < a < len(joined) and joined[a - 1][1] == joined[a][1]:
             fmt = joined[a][1]
         if j2 > j1:
-            segments.append(("insert", "".join(new_tokens[j1:j2]), fmt, b))
+            styled: list[tuple[str, int]] = []
+            for word in new_tokens[j1:j2]:
+                look = moved_look.get(word, (fmt,) * len(word))
+                for char, char_fmt in zip(word, look):
+                    if styled and styled[-1][1] == char_fmt:
+                        styled[-1] = (styled[-1][0] + char, char_fmt)
+                    else:
+                        styled.append((char, char_fmt))
+            segments += [("insert", text, char_fmt, b) for text, char_fmt in styled]
+    for kind, text, fmt, _ in segments:   # formatting that moved with its word is not lost
+        if kind == "insert" and fmt != base and text in lost:
+            lost.remove(text)
     return {"segments": segments, "formats": formats, "points": points, "lost_formatting": lost}
 
 
@@ -459,6 +491,17 @@ def _apply_text_edits(
             if len(spans) == 1:
                 old_text = spans[0]
         matches = updated.count(old_text)
+        if matches == 1 and ms_path.suffix.lower() == ".tex":
+            # The same words in an included file may be the paragraph that was meant.
+            others = [part.name for part in tex_project_files(ms_path)[0][1:]
+                      if flexible.search(re.sub(r"(?<!\\)%.*", "", part.read_text(encoding="utf-8-sig").replace("\r\n", "\n")))]
+            if others:
+                raise ApplyPassError(
+                    "AMBIGUOUS_SOURCE_MATCH",
+                    f"Block text for {rep['block_id']} is in {ms_path.name} and in {', '.join(others)}; "
+                    "run the pass on the file that holds the paragraph",
+                    exit_code=1,
+                )
         if matches == 0:
             reason = "it may contain markup that the reader removes"
             if ms_path.suffix.lower() == ".tex":

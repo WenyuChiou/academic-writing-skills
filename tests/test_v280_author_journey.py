@@ -404,3 +404,109 @@ def test_write_back_never_edits_a_shared_macro(tmp_path):
 ])
 def test_macro_scope_and_braces(source, expected):
     assert expand_text_macros(source) == expected
+
+
+# --- 2.8.1
+
+TEX = r"""\documentclass{article}
+\begin{document}
+\section{Results}
+The effect holds when $n \geq 30$ wells are used.
+\begin{longtable}{ll}
+\caption{Loss by group (m).}\label{t}\\
+\toprule
+Group & Test \\
+\midrule
+\endhead
+Dry & $p \leq 0.05$ \\
+Wet & 0.21 \\
+\bottomrule
+\end{longtable}
+\begin{thebibliography}{9}
+\bibitem{a} Archer, B. (2019). Wells. \emph{Water Notes}.
+\end{thebibliography}
+\end{document}
+"""
+
+
+@pytest.mark.parametrize("old, new, code", [
+    ("p \\leq 0.05", "p \\geq 0.05", "COHER012"), ("& 0.21", "& 0.24", "COHER012"), ("group (m)", "group (cm)", "COHER012"),
+    ("(2019). Wells", "(2020). Wells", "COHER013"), ("{a} Archer", "{a2} Archer", "COHER013"), ("n \\geq 30", "n \\leq 30", None)])
+def test_latex_edits_that_used_to_vanish(tmp_path, old, new, code):
+    before, after = tmp_path / "a.tex", tmp_path / "b.tex"
+    before.write_text(TEX, encoding="utf-8")
+    after.write_text(TEX.replace(old, new), encoding="utf-8")
+    result = arc.compare(arc.read_manuscript(before), arc.read_manuscript(after))
+    assert result["status"] in {"CHECK_LOCATIONS", "REREAD_REQUIRED"}
+    assert code in {c["code"] for c in result["cues"]} if code else result["changed_paragraphs"] == [1]
+    assert arc.tables_of(arc.read_manuscript(before))[0]["grid"] == [["Group", "Test"], ["Dry", "p ≤ 0.05"], ["Wet", "0.21"]]
+
+
+def test_stale_number_under_a_unit_header():
+    text = "# P\n\nRecovery took 72 days.\n\nTable 1. Recovery.\n\n| Group | {} |\n|---|---|\n| Dry | 72 |\n"
+    days, wells = text.format("Days"), text.format("Wells")
+    assert [c["at"]["section"] for c in cues(days, days.replace("72 days", "75 days"), "COHER003")] == ["Table 1"]
+    assert not cues(wells, wells.replace("72 days", "75 days"), "COHER003")
+    for head, row, found in (("Days | Wells", "75 | 72", False), ("Weekdays | Wells", "72 | 4", False), ("Wells | Days", "4 | 72", True),
+                              ("Wells | Recovery", "4 | 72 days", True), ("Wells | Days", "4 | 72 ± 5", True), ("Wells | Days", "4 | 72.5", False),
+                              ("Wells | Recovery", "72 | 4 days", False), ("Wells | Recovery", "4 | -72 days", False),
+                              ("Wells | Recovery", "4 | −72 days", False), ("Wells | Days", "4 | -72", False), ("Wells | Recovery", "4 | 60-72 days", True)):
+        wide = f"# P\n\nRecovery took 72 days.\n\nTable 1. Recovery.\n\n| Group | {head} |\n|---|---|---|\n| Dry | {row} |\n"
+        assert bool(cues(wide, wide.replace("72 days", "75 days", 1), "COHER003")) is found, (head, row)
+
+
+@pytest.mark.parametrize("opening", ["longtable}{ll}", "tabular}{ll}", "tabular}[t]{ll}", "tabularx}{\\textwidth}{lX}", "tabular*}{5cm}[t]{ll}"])
+def test_braced_first_cell_is_kept(opening):
+    name = opening.split("}")[0]
+    grid = arc._latex_grid(f"\\begin{{{opening}{{\\bfseries Dry}} & 72 \\\\ \\end{{{name}}}", 1)
+    assert "| Dry | 72 |" in grid
+
+
+def test_native_word_equations_are_compared(tmp_path):
+    texts = []
+    for sign in "><":
+        path = tmp_path / "e.docx"
+        math = f'<m:oMath><m:r><m:t>a{"&gt;" if sign == ">" else "&lt;"}b</m:t></m:r></m:oMath>'
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("word/document.xml", f'<w:document xmlns:w="{W}" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body>'
+                       f'<w:p><w:r><w:t>The rule is simple.</w:t></w:r></w:p><w:p>{math}</w:p></w:body></w:document>')
+        texts.append(arc.read_manuscript(path))
+    assert "COHER013" in {c["code"] for c in arc.compare(*texts)["cues"]}
+
+
+def test_word_formula_with_subscripts_is_untouched():
+    para = ET.fromstring(f'<w:p xmlns:w="{W}"><w:r><w:t xml:space="preserve">The H</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr>'
+                         '<w:t>2</w:t></w:r><w:r><w:t>O level fell.</w:t></w:r></w:p>')
+    plan = avp._plan_paragraph(para, "The H2O level fell.", "The H2O level rose.")
+    assert [(k, t) for k, t, _, _ in plan["segments"] if k != "keep"] == [("delete", "fell"), ("insert", "rose")]
+
+
+def test_same_paragraph_in_two_files_is_refused(project):
+    main = project / "main.tex"
+    part = next(project.rglob("results.tex"))
+    main.write_text(main.read_text(encoding="utf-8").replace("\\bibliography", "The rule reads\nten items. It then stops.\n\n\\bibliography"), encoding="utf-8")
+    with pytest.raises(avp.ApplyPassError, match="results.tex"):
+        write_back_text(main, "The rule reads ten items. It then stops.", "New.")
+    part.write_text("% The rule reads ten items. It then stops.\n", encoding="utf-8")   # a commented copy is not live
+    write_back_text(main, "The rule reads ten items. It then stops.", "New.")
+
+
+@pytest.mark.parametrize("italic_first", [False, True])
+def test_same_formula_with_two_looks_is_untouched(italic_first):
+    sub = '<w:r><w:t>H</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr><w:t>2</w:t></w:r><w:r><w:t>O</w:t></w:r>'
+    whole = '<w:r><w:rPr><w:i/></w:rPr><w:t>H2O</w:t></w:r>'
+    first, second = (whole, sub) if italic_first else (sub, whole)
+    para = ET.fromstring(f'<w:p xmlns:w="{W}">{first}<w:r><w:t xml:space="preserve"> and </w:t></w:r>{second}'
+                         '<w:r><w:t xml:space="preserve"> fell.</w:t></w:r></w:p>')
+    plan = avp._plan_paragraph(para, "H2O and H2O fell.", "H2O and H2O rose.")
+    assert [(k, t) for k, t, _, _ in plan["segments"] if k != "keep"] == [("delete", "fell"), ("insert", "rose")]
+
+
+def test_moved_words_take_their_look_along():
+    para = ET.fromstring(f'<w:p xmlns:w="{W}"><w:r><w:t>H</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr><w:t>2</w:t></w:r>'
+                         '<w:r><w:t xml:space="preserve">O was measured in the morning.</w:t></w:r></w:p>')
+    plan = avp._plan_paragraph(para, "H2O was measured in the morning.", "The experiment measured H2O.")
+    looks = {t: f for k, t, f, _ in plan["segments"] if k != "delete"}
+    assert looks["2"] == 1 and set(looks.values()) == {0, 1}
+    assert "".join(t for k, t, _, _ in plan["segments"] if k != "delete") == "The experiment measured H2O."
+    assert not plan["lost_formatting"]
