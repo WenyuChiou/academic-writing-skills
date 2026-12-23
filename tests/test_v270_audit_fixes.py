@@ -343,3 +343,65 @@ def test_citations_without_a_reference_list_are_reported(tmp_path):
     draft.write_text("Storage fell (Lee, 2020). Chen et al. (2021) saw the same in dry years.\n", encoding="utf-8")
     report = run_manuscript_check(draft)
     assert any(item["code"] == "TEXT003" for item in report["diagnostic_findings"])
+
+
+@pytest.mark.parametrize("before, after, changed", [
+    ("The effect held only in rural counties. The effect held in urban counties.",
+     "The effect held in rural counties. The effect held only in urban counties.", True),
+    ("The effect was tested in A. The effect was significant. We then tested B. The effect was not significant.",
+     "The effect was tested in A. The effect was not significant. We then tested B. The effect was significant.", True),
+    ("甲組顯著上升。乙組未顯著上升。", "甲組未顯著上升。乙組顯著上升。", True),
+    ("Flow remained stable during summer.", "Flow increased during summer.", True),
+    ("流量在夏季維持穩定。", "流量在夏季增加。", True),
+    ("Flow increased during summer.", "Flow remained stable during summer.", True),
+    ("Treatment never worked. Placebo worked.", "Treatment worked. Placebo never worked.", True),
+    ("甲組未上升。乙組上升。", "甲組上升。乙組未上升。", True),
+    ("Treatment did not work. Placebo worked.", "Treatment worked. Placebo did not work.", True),
+    ("The treatment did not reduce flow. The control reduced flow.",
+     "The control did not reduce flow. The treatment reduced flow.", True),
+    ("Flow remained stable during summer.", "Flow climbed during summer.", True),
+    ("Rainfall increased; streamflow remained stable.", "Rainfall increased; streamflow increased.", True),
+    ("Rainfall increased; streamflow remained stable.", "Rainfall remained stable; streamflow increased.", True),
+    ("The temperature remained stable. The pressure increased.", "The pressure was steady. Temperature increased.", True),
+    ("In May, group A did not differ but group B did differ.", "Group A did differ but in May group B did not differ.", True),
+    # Harmless edits
+    ("The treatment did not reduce flow. The control reduced flow.",
+     "The control reduced flow. The treatment did not reduce flow.", False),
+    ("Rainfall increased; streamflow remained stable.", "Streamflow remained stable; rainfall increased.", False),
+    ("The effect held only in the participating rural counties.",
+     "The effect held in the participating rural counties only.", False),
+    ("This raises a question about storage.", "This prompts a question about storage.", False),
+    ("The value falls within the range.", "The value lies within the range.", False),
+    ("The effects were not significant in either of the two treatment groups.",
+     "The effects in either of the two treatment groups were not significant.", False),
+    ("We cut the samples into thin sections.", "We sliced the samples into thin sections.", False),
+    ("The samples were cut into sections.", "The samples were sliced into sections.", False),
+    ("Model A outperforms Model B.", "Model A performs better than Model B.", False),
+    ("More than half of respondents agreed.", "Over half of respondents agreed.", False),
+    ("The method works only for small samples and does not scale.",
+     "The method works for small samples only and does not scale.", False),
+    ("There was no change in flow in any of the monitored sites during the entire study period. Rainfall did not increase.",
+     "Rainfall did not increase. There was no change in flow at any of the monitored sites during the entire study period.", False),
+    ("The temperature remained stable. The pressure increased.", "The pressure increased. Temperature was steady.", False),
+    ("We sampled more than 50 sites.", "We sampled over 50 sites.", False),
+    ("我們在冬季取樣，2020和2021年都採用相同流程。", "我們在冬季採樣，2020和2021年都採用相同流程。", False),
+    ("Flow increased. We collected additional samples.", "Flow increased. We collected more samples.", False),
+    ("The gap narrowed during summer.", "The gap decreased during summer.", False),
+    ("Flow rose in summer.", "Flow was higher in summer.", False),
+    ("The effect held only in rural counties.", "The effect held in rural counties only.", False),
+    ("We compared two groups. Excluding Group A, which was not sampled in May, the gap closed.",
+     "We compared two groups, excluding Group A, which was not sampled in May. The gap closed.", False),
+    ("In urban counties, flow did not rise.", "Flow did not rise in urban counties.", False),
+    ("Flow did not significantly rise.", "Flow did not rise significantly.", False),
+    ("Storage only rose in rural counties.", "Storage rose only in rural counties.", False),
+    ("Flow climbed during summer.", "Flow increased during summer.", False),
+    ("Flow rose in May. It then increased again.", "Flow rose in May and then increased again.", False),
+])
+def test_strict_proofread_follows_the_claim_not_the_sentence_number(before, after, changed):
+    kinds = {d["kind"] for d in epistemic.meaning_drift(before, after)}
+    assert bool(kinds) is changed, kinds
+
+
+def test_author_of_a_chinese_multi_year_citation_is_compared():
+    drift = epistemic.meaning_drift("流量上升（張三，2020a、2020b）。", "流量上升（李四，2020a、2020b）。")
+    assert [d["kind"] for d in drift] == ["citation"]
