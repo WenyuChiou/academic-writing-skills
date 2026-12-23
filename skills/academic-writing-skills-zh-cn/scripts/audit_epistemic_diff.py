@@ -395,12 +395,19 @@ def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) ->
             # A marker changed sentence. Only a moved full stop, which leaves the words in place, excuses that.
             marked = []
             for text in (before_text, after_text):
-                clauses = [(tuple(_stem(w) for w in re.findall(r"[\u3400-\u9fff]|[^\W_]+", marker.sub(" ", c.lower()))
-                                  if w not in _FUNCTION_WORDS and w not in _AUXILIARIES),
-                            bool(marker.search(RHETORICAL_NOT_ONLY_RE.sub(r"\1", c)))) for c in _claims(text, _CLAUSE_BREAK)]
+                clauses = []
+                for c in _claims(text, _CLAUSE_BREAK):
+                    tokens = [_stem(w) for w in re.findall(r"\0|[\u3400-\u9fff]|[^\W_]+", marker.sub(" \0 ", RHETORICAL_NOT_ONLY_RE.sub(r"\1", c).lower()))
+                              if w not in _FUNCTION_WORDS and w not in _AUXILIARIES]
+                    # Where the marker stands decides what it limits: "only the treatment" is not "only in dry years".
+                    clauses.append((tuple(w for w in tokens if w != "\0"),
+                                    [k - n for n, k in enumerate(k for k, w in enumerate(tokens) if w == "\0")]))
                 every = [words for words, _ in clauses]
-                marked.append(sorted(words for words, has in clauses if has and every.count(words) == 1))
-            if marked[0] and marked[0] == marked[1] and len(marked[0]) == len(b_places):
+                marked.append(sorted((words, at) for words, at in clauses if at and every.count(words) == 1))
+            steady = len(marked[0]) == len(marked[1]) and all(
+                len(x) == len(y) and all(abs(m - n) <= 1 for m, n in zip(x, y)) for (_, x), (_, y) in zip(*marked))
+            marked = [[words for words, _ in side] for side in marked]
+            if steady and marked[0] and marked[0] == marked[1] and len(marked[0]) == len(b_places):
                 return False   # every marked clause is still there, in another sentence
             b_plain, a_plain = ([w for w in words if w not in ("and", "but")] for words in (b_words, a_words))
             if SequenceMatcher(None, b_plain, a_plain, autojunk=False).ratio() < 0.9:

@@ -344,3 +344,34 @@ def test_scoped_pass_warns_about_a_stronger_claim(tmp_path):
         status[name] = re.search(r"\[(PASS\w*|FAIL)\].*findings=([^)]*)", run.stdout).groups()
     assert status["strong"][0] == "PASS_WITH_WARNINGS" and "EPIST002" in status["strong"][1]
     assert status["same"] == ("PASS", "none")
+
+
+# --- review comments on 2.7.3
+
+def test_one_character_rename_is_followed_on_either_side():
+    before = "本研究以河道寬度分組。\n\n結果顯示的河道較窄。\n\n後續調查河道的淤積。\n"
+    after = before.replace("以河道", "以水道").replace("的河道", "的水道")
+    (cue,) = cues(before, after, "COHER010")
+    assert "「河道」 became 「水道」" in cue["message"]
+
+
+@pytest.mark.parametrize("draft", [
+    "# Paper\n\nOur goal is to estimate streamflow.\n\n## Methods\n\nWe used gauges in the dry basin.\n",
+    "# Paper\n\n## 1 Introduction\n\nWe therefore ask the following questions.\n\n- How large is the loss?\n\n- Where does it occur?\n\n## Methods\n\nWe used gauges in the dry basin.\n"])
+def test_envelope_keeps_an_opening_goal_and_listed_questions(tmp_path, draft):
+    paper = tmp_path / "p.md"
+    paper.write_text(draft, encoding="utf-8")
+    run = subprocess.run([sys.executable, str(SCRIPTS / "build_context_envelope.py"), str(paper), "--target", "Methods"],
+                         capture_output=True, text=True, encoding="utf-8", check=True)
+    locks = [line for line in run.stdout.split("\n3. ")[0].splitlines() if "Locked RQ/Goal" in line]
+    expected = ["Our goal is to estimate"] if "goal" in draft else ["How large is the loss?", "Where does it occur?"]
+    assert all(any(sentence in line for line in locks) for sentence in expected)
+
+
+def test_moved_full_stop_does_not_excuse_a_moved_only():
+    from verify_delegate_numbers import verify_strict_preservation
+    before = "We sampled in May. Only the treatment reduced flow in the dry season, and rainfall varied."
+    after = "We sampled during May, and the treatment reduced flow only in the dry season. Rainfall varied."
+    assert verify_strict_preservation(before, after)["status"] == "FAIL"
+    kept = "We sampled during May, and only the treatment reduced flow in the dry season. Rainfall varied."
+    assert verify_strict_preservation(before, kept)["status"] == "PASS"

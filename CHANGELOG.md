@@ -26,6 +26,7 @@ Three invented papers (Chinese water resources in Markdown, computer science in 
 - **LaTeX projects:** formatting, table, note, caption, abstract, citation, and project-term checks read `\input` files; they had looked at the main file only while listed as run. Simple macros are replaced by their value, so "2.4 times faster" no longer reaches a delegate as "times faster".
 - **LaTeX write-back:** accepts one sentence per line, escapes `%`, `&`, and `#`, and explains a refusal.
 - **Chinese drafts:** duplicate 圖/表 captions are found, correct captions such as 「表2 各組降幅（公尺）」 are recognized, reversed 較大/較小 and 較快/較慢 are reported, and the context envelope keeps sign rules and limitations.
+- **Review findings on 2.7.3:** the envelope keeps an opening goal and unlabelled listed questions, 河道→水道 renames are followed, "only" moved inside a clause is reported again, and the suggested command keeps the full path.
 - **False alarms:** sections not yet written, a question label in a heading, uniform reference entries, dashes in empty cells, and a missing repeat-header setting while drafting.
 
 ## [2.7.3] - 2026-12-23

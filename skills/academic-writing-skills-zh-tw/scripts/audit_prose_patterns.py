@@ -1253,7 +1253,7 @@ def main() -> int:
         message = str(exc)
         if state_path.suffix.lower() in {".md", ".tex", ".docx", ".txt"}:
             message = ("this script reads a manuscript_state.json file, not a manuscript; "
-                       f'to check the manuscript run: python scripts/manuscript_check.py "{state_path.name}"')
+                       f'to check the manuscript run: python scripts/manuscript_check.py "{state_path}"')
         findings = [{"code": "PROSE000", "artifact": "project", "message": message}]
     result = {"status": "FINDINGS" if findings else "PASS", "findings": findings}
     if args.as_json:

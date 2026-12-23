@@ -4056,7 +4056,8 @@ def build_architecture_spine(
             sents = split_sentences(txt)
             is_closing_intro = bool(intro_paragraphs and b["id"] in {p["id"] for p in intro_paragraphs[-2:]})
             for s in sents:
-                if RQ_RE.search(s):
+                # Questions listed after "We ask the following questions" carry no label of their own.
+                if RQ_RE.search(s) or rq_locks and s.rstrip("*_ ").endswith(("?", "？")):
                     rq_locks.append(f"[{b['id']}] {s}")
                 elif GAP_RE.search(s) and len(gap_sentences) < 5:
                     gap_sentences.append(f"[{b['id']}] {s}")
@@ -4258,12 +4259,14 @@ def build_architecture_spine(
 
     # Map explicit RQ/SQ/H labels across Results/Discussion sections
     if not intro_paragraphs and not rq_locks:   # a lone section, or a draft without an Introduction heading
-        lone = {"other"} if any(b["is_heading"] for b in blocks) else {"other", "front_matter"}
+        lone = {"other", "front_matter"}
+        asking = False
         for b in blocks:
             if b["is_heading"] or b["kind"] != "paragraph" or b.get("section_role", "other") not in lone:
                 continue
             for s in split_sentences(b["text"]):
-                if RQ_RE.search(s):
+                if RQ_RE.search(s) or asking and s.rstrip("*_ ").endswith(("?", "？")):
+                    asking = True
                     rq_locks.append(f"[{b['id']}] {s}")
                 elif GAP_RE.search(s) and len(gap_sentences) < 5:
                     gap_sentences.append(f"[{b['id']}] {s}")

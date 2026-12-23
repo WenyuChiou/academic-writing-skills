@@ -525,7 +525,7 @@ _ZH_ORDINARY = frozenset(
 
 def _zh_rename_cues(before: list[dict[str, Any]], after: list[dict[str, Any]], pairs: dict[int, int], shown: list[dict[str, Any]] = ()) -> list[dict[str, Any]]:
     """The same Chinese word replaced by the same new word in two or more sentences, while the old one survives."""
-    swaps: Counter[tuple[str, str]] = Counter()
+    swaps: Counter[tuple[str, str, tuple[str, str]]] = Counter()
     for j, i in pairs.items():
         old, new = before[i]["text"], after[j]["text"]
         if old == new or not re.search(r"[\u3400-\u9fff]", old):
@@ -534,20 +534,25 @@ def _zh_rename_cues(before: list[dict[str, Any]], after: list[dict[str, Any]], p
         for op, a1, a2, b1, b2 in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
             if op != "replace":
                 continue
-            if a2 - a1 == 1 or b2 - b1 == 1:   # 淹水 -> 淹沒 differs in one character: take the shared one too
-                if a1 and b1 and re.match(r"[\u3400-\u9fff]", old[a1 - 1]):
-                    a1, b1 = a1 - 1, b1 - 1
-                else:
-                    a2, b2 = a2 + 1, b2 + 1
-            was, now = old[a1:a2], new[b1:b2]
-            if all(re.fullmatch(r"[\u3400-\u9fff]{2,8}", w) and w not in _ZH_ORDINARY for w in (was, now)):
-                seen.add((was, now))
+            core = (old[a1:a2], new[b1:b2])
+            spans = [(a1, a2, b1, b2)]
+            if a2 - a1 == 1 or b2 - b1 == 1:   # 淹水 -> 淹沒, 河道 -> 水道: the shared character is before or after
+                spans = [(a1 - 1, a2, b1 - 1, b2)] * bool(a1 and b1) + [(a1, a2 + 1, b1, b2 + 1)]
+            for i1, i2, j1, j2 in spans:
+                was, now = old[i1:i2], new[j1:j2]
+                if all(re.fullmatch(r"[\u3400-\u9fff]{2,8}", w) and w not in _ZH_ORDINARY for w in (was, now)):
+                    seen.add((was, now, core))
         swaps.update(seen)
     all_before = " ".join(item["text"] for item in before)
     cues = []
-    for (was, now), n in swaps.most_common():
+    everything = " ".join(item["text"] for item in [*after, *shown])
+    done: set[tuple[str, str]] = set()
+    for (was, now, core), n in sorted(swaps.items(), key=lambda kv: (-kv[1], -everything.count(kv[0][0]))):
+        if core in done:
+            continue
         left = [item for item in [*after, *shown] if was in item["text"]]
         if n >= 2 and left and now not in all_before:
+            done.add(core)
             spots = "、".join(map(_spot, left[:8])) + (" ..." if len(left) > 8 else "")
             cues.append({"code": "COHER010", "at": _place(left[0]), "message":
                          f"「{was}」 became 「{now}」 in {n} edited sentences, but it remains in "
