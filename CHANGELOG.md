@@ -11,6 +11,14 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.8.2] - 2026-12-23
+
+### Added
+- **Choose the readers before writing (`references/audience-contract.md`, EN/zh-TW/zh-CN):** a one-line reader statement before drafting or changing any passage, in any field; what to change for readers who share the topic, the methods, both, or neither; how to treat unfamiliar terms; one finding written for three groups of readers; and a check from the reader's side. Facts, numbers, and limits stay the same.
+- **Changing journals:** the revision guide covers what to rework and what to recheck when a paper goes to other readers.
+- **Delegated passes:** `--readers`, or the `audience` record in the project state, tells the other model who the text is for. A guessed reader is marked, and a reply is checked against the readers it was written for.
+- **From trial drafts for another field's journal:** do not turn something the source only implies into a finding while explaining it; say whether the result changes the choice these readers make; how to write for computer science readers when no system was built; and what to do when the author wants the text without questions or no field profile exists.
+
 ## [2.8.1] - 2026-12-23
 
 ### Fixed

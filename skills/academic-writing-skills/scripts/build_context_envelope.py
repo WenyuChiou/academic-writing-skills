@@ -4551,6 +4551,7 @@ def _compute_envelope_inputs_sha256(
     target_key: str,
     frozen_ids: list[str],
     mode: str,
+    readers: str | None = None,
 ) -> str:
     active_rules_payload = {
         "style_profile": style_profile or {},
@@ -4574,6 +4575,7 @@ def _compute_envelope_inputs_sha256(
         "frozen_blocks": sorted(frozen_ids),
         "mode": mode,
         "tool_version": TOOL_VERSION,
+        **({"readers": readers} if readers else {}),
     }
     return sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
@@ -5339,6 +5341,31 @@ def _select_target_external_memory(
     return selected_lines, omitted_ids
 
 
+def readers_line(explicit: str | None, state_path: Path | None) -> str | None:
+    """Who the text is written for: the --readers value, else the `audience` record in the project state."""
+    value: Any = explicit
+    if not (explicit or "").strip():
+        if not (state_path and state_path.is_file()):
+            return None
+        record = json.loads(state_path.read_text(encoding="utf-8")).get("audience")
+        if isinstance(record, dict):
+            labels = (("primary", ""), ("secondary", "also "), ("knows", "know: "), ("does_not_know", "do not know: "),
+                      ("decision", "decide: "), ("likely_misreading", "may misread: "))
+            parts = []
+            for key, label in labels:
+                item = record.get(key)
+                text = ", ".join(str(x) for x in item) if isinstance(item, list) else str(item or "")
+                if text.strip():
+                    parts.append(label + text.strip())
+            if parts and record.get("source") == "inferred":
+                parts.insert(0, "inferred, not confirmed by the author")
+            value = "; ".join(parts)
+        else:
+            value = record
+    text = " ".join(str(value or "").split())
+    return (text[:397] + "...") if len(text) > 400 else text or None
+
+
 def build_scoped_context_envelope(
     blocks: list[dict[str, Any]],
     spine: dict[str, Any],
@@ -5350,6 +5377,7 @@ def build_scoped_context_envelope(
     frozen_blocks: list[str] | None = None,
     ledger_obj: dict[str, Any] | None = None,
     style_profile: dict[str, Any] | None = None,
+    readers: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Build a bounded <= max_tokens context envelope for Agent A -> Agent B handoff."""
     if max_tokens <= 0:
@@ -5528,6 +5556,7 @@ def build_scoped_context_envelope(
             "=== SCOPED MANUSCRIPT CONTEXT ENVELOPE (manuscript_architecture_spine.v2) ===",
             f"Source SHA-256: {spine['source_sha256']} | Mode: {mode}",
             f"Title: {spine['title']}",
+            *([f"Readers: {readers} (Choose order, explanation, and terms for them. Never change facts, numbers, or limits.)"] if readers else []),
             "",
             "1. GLOBAL SECTION ARCHITECTURE (READ-ONLY):",
         ]
@@ -5759,6 +5788,7 @@ def build_scoped_context_envelope(
         target_key=eff_target_key,
         frozen_ids=frozen_ids,
         mode=mode,
+        readers=readers,
     )
 
     final_omitted_ids: list[str] = []
@@ -5771,6 +5801,7 @@ def build_scoped_context_envelope(
         "envelope_inputs_sha256": envelope_inputs_sha,
         "tool_version": TOOL_VERSION,
         "target_locator": eff_target_key,
+        "readers": readers,
         "target_block_ids": [b["id"] for b in target_block_objs],
         "mutable_block_ids": [entry["block_id"] for entry in block_manifest if entry["mode"] == "mutable"],
         "frozen_block_ids": frozen_ids,
@@ -5902,6 +5933,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--frozen-blocks", default=None, help="Comma-separated frozen block IDs or selectors (read-only)")
     parser.add_argument("--task", default="Revise or check ONLY the authorized target unit in alignment with the spine and evidence-salience contract.")
     parser.add_argument("--mode", choices=("plan", "draft", "revise", "proofread", "review"), default="revise")
+    parser.add_argument("--readers", default=None, help="Who the text is for, what they know and do not know (default: `audience` in --state)")
     parser.add_argument("--companion", type=Path, nargs="*", default=[], help="Optional companion CSV/TSV/SM/Highlights files")
     parser.add_argument("--state", type=Path, default=None, help="Optional manuscript_state.json")
     parser.add_argument("--ledger", type=Path, default=None, help="Optional .writing/<stem>.ledger.json (read-only)")
@@ -5965,6 +5997,7 @@ def main(argv: list[str] | None = None) -> int:
             max_tokens=args.max_tokens,
             target_blocks=target_block_list,
             frozen_blocks=frozen_block_list,
+            readers=readers_line(args.readers, args.state),
         )
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)

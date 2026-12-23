@@ -23,7 +23,7 @@ The Introduction establishes why the study is needed and how its purpose follows
 
 ### Four-Move Narrative Funnel and Pre-Draft Register Check
 
-Before drafting full Introduction prose, organize the narrative along four connected moves and confirm them with the author via the **Pre-Draft Alignment Blueprint** (first-sentence outline, `WHAT / WHY / HOW` + claim/evidence/boundary/bridge table, and host-journal register + first-use guest-term onboarding table):
+Before drafting full Introduction prose, organize the narrative along four connected moves and confirm them with the author via the **Pre-Draft Alignment Blueprint** (first-sentence outline, `WHAT / WHY / HOW` + claim/evidence/boundary/bridge table, and host-journal register + first-use guest-term onboarding table). When the author asks for full prose immediately, draft it and list the choices to confirm after the text:
 
 1. **Move 1 — Broad domain problem and stakes:** open at a level anchored to the target journal's core readership and name the scientific or decision stake immediately.
 2. **Move 2 — Subfield approaches by analytical route (strengths and limitations):** group existing studies by conceptual or methodological route rather than writing a paper-by-paper chronological list, stating **both what each route establishes and the structural limitation relevant to the study**.

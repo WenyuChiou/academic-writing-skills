@@ -47,6 +47,7 @@ Before the first edit of a request, copy the file as it is, for example to `pape
 | Shorten, move, or remove a passage | Keep definitions and conditions that later text needs | Later text that points back to it. List each removed fact with the place where it now stands; "moved to Methods" is finished only when the fact is there |
 | Correct a number the author confirms was wrong | Edit it directly and name the source of the new value. A delegated scoped pass protects the old number, so do not declare it "omitted" to make the pass succeed | Tables, figures, and every value derived from it |
 | Translate a passage or the paper | Translate sentence by sentence first, then smooth. Keep terms, numbers, units, citations, certainty, and conditions | Compare the two texts by hand. The wording checks compare one language with itself and report false changes across languages |
+| Send the paper to another journal or other readers | State the new readers as in [audience-contract.md](audience-contract.md), then rework the opening, background, order, and terms. Claims, numbers, and limits stay as they are | Title, Abstract, keywords, captions, and cover letter; definitions left out for the old readers that the new ones need; background the new readers do not need |
 | Change the main claim or question | Return to the outline and agree on it again | The whole chain from title to Conclusion |
 
 An author may prefer a new name in one section because it reads better. Follow the request, then explain that two names look like two things to a reader. The author decides.

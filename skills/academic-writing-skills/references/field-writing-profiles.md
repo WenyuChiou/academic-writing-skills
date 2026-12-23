@@ -11,7 +11,7 @@
 
 ## How to Use a Profile
 
-A profile says what readers in a field look for and in what order. Pick one by the paper's intended readers, not by its tools: a water paper that uses a neural network is still written for water readers. For a hybrid, choose one main readership, use that profile's order, and explain the borrowed field's terms at first use.
+A profile says what readers in a field look for and in what order. Pick one by the paper's intended readers, not by its topic or its tools. The same study is written one way for its own field and another way for a journal in a different field. When a paper crosses fields, choose one main readership, use that profile's order, and explain the other field's terms at first use. How to choose the readers, and what to change for them, is in [audience-contract.md](audience-contract.md).
 
 Venue instructions and the author's decisions override a profile. Items below are questions to ask, not findings to invent. When the study lacks something, say so or list it as a limitation; never write as if it existed.
 
@@ -32,6 +32,8 @@ A reader who sees only the title, Abstract, first figure, main result display, a
 ### What the reader decides early
 
 What is new, whether it works against fair baselines, and why it works. State the contribution explicitly in two or three sentences in the Abstract and Introduction. One new name is usually enough; every extra coined term is a cost to the reader.
+
+A study that builds no system or algorithm, such as a study of people, records, or an existing tool, can still serve these readers. Open with a choice they make when they design or test a system, and state what the evidence tells them about it. Say plainly that no system was built. Write Methods, evidence, and displays from the matching design in [study-design-adapters.md](study-design-adapters.md): who or what was studied, how it was selected, and how it was measured and analyzed. The algorithm, baseline, and ablation items below do not apply. Tell the author to check that the venue accepts this kind of study.
 
 ### Section jobs
 
@@ -92,7 +94,7 @@ The study period changes in the data section but not in captions; a recalibrated
 
 ## Any Other Field: Fill In a Profile
 
-Ask the author, or infer from two or three papers they supply from the target venue, and mark inferred entries as unconfirmed. Save the result as a project overlay under [overlay-contract.md](overlay-contract.md) so that it stays separate from the shared rules.
+Ask the author, or infer from two or three papers they supply from the target venue, and mark inferred entries as unconfirmed. Save the result as a project overlay under [overlay-contract.md](overlay-contract.md) so that it stays separate from the shared rules. When neither is possible, use the shared spine and the readers table in [audience-contract.md](audience-contract.md), and tell the author that the format and conventions are unchecked.
 
 ```yaml
 field:
