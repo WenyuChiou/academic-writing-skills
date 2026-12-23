@@ -64,7 +64,7 @@ If a high-severity issue is waived, do not convert it to passed. Report the waiv
 
 ## Functional-Completeness Report
 
-End every check with a compact record:
+Run this check internally before delivery; emit the compact record only for submission-gate audits or when explicitly requested:
 
 ```text
 FUNCTIONAL-COMPLETENESS RETROSPECTIVE

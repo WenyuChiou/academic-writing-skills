@@ -1,0 +1,34 @@
+[English](./PAPER_REVIEW.md) | [繁體中文](./PAPER_REVIEW.zh-TW.md) | 简体中文 · 隶属 [Academic Writing Skills](../README.zh-CN.md)
+
+[![plugin version](https://img.shields.io/badge/plugin-v2.6.1-blue.svg)](../CHANGELOG.md) [![license](https://img.shields.io/badge/license-MIT-green.svg)](../LICENSE)
+
+![论文审查流程：从论证、证据、图表到交付完整性逐层把关，默认不修改原稿。](./images/workflow-cover.png)
+
+# Paper Review
+
+**投稿前先找出问题，默认不改你的文件。**
+
+<img src="./images/chips/chip-paper-review.svg" alt="Paper Review" height="28"> <img src="./images/chips/chip-claude-code.svg" alt="Claude Code" height="28"> <img src="./images/chips/chip-codex.svg" alt="Codex" height="28"> <img src="./images/chips/chip-cursor.svg" alt="Cursor" height="28"> <img src="./images/chips/chip-antigravity.svg" alt="Antigravity" height="28">
+
+**明确分工：** **Academic Writing Skills** 负责起草与改写；**Paper Review** 专注找出论证、方法、证据范围、图表与交付缺口，默认不修改原稿。
+
+## 你会先看到什么（10 秒第一屏）
+
+- **结论：** 一句白话说明能不能进入下一阶段与主要瓶颈。
+- **必须修改：** 每个阻碍项目的位置、具体问题与最小修改方式，不堆叠代码标签。
+- **待你决定：** 只有作者能拍板的设计或取舍问题。
+- **按需展开：** 次要建议、逐节意见与审查记录在 Markdown 文件内以 `<details>` 收合（对话中则先隐藏，需要再展开）。
+
+## 直接粘贴即可审查
+
+附上稿件（与补充材料），输入：
+
+```text
+请使用 paper-review-zh-cn skill，对正文与补充材料进行四轮审查：
+论证与结构、证据与主张范围、学术表达、交付完整性。
+定位各项问题，说明依据及影响，先不要修改文件。
+```
+
+## 安装
+
+`paper-review` 随 [Academic Writing Skills](../README.zh-CN.md#安装与快速上手) 一并安装（含英文、繁中、简中入口）。审查完想直接修改草稿，请切换至 [Academic Writing Skills](../README.zh-CN.md)。

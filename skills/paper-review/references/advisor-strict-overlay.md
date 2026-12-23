@@ -4,7 +4,7 @@
 
 Load only when the user explicitly requests advisor-strict internal review, names a specific lab review workflow, or supplies prior advisor or PI comments to assess. Do not activate it from a water, ABM, flood, or LLM topic alone.
 
-Describe the result as `advisor-strict internal review calibrated to supplied or archived review patterns`. Do not claim to be a specific named advisor or PI, and never label an advisor or PI as the acting reviewer.
+Describe the result as `advisor-standard internal review`. Do not claim to be a specific named advisor or PI, and never label an advisor or PI as the acting reviewer.
 
 ## Comment Strength
 

@@ -6,7 +6,7 @@
 
 仅在使用者明确要求严格指导教授（advisor-strict）风格内部审查、指明特定实验室的审查流程，或提供先前的指导教授／计划主持人（PI）意见以供评估时才载入。切勿仅凭水资源、ABM、洪水或大型语言模型主题就启动该模块。
 
-将结果描述为 `advisor-strict internal review calibrated to supplied or archived review patterns`。切勿声称自己是特定的具名指导教授或 PI，亦切勿将任何指导教授或 PI 标注为实际审查者。
+将结果描述为 `advisor-standard internal review`。切勿声称自己是特定的具名指导教授或 PI，亦切勿将任何指导教授或 PI 标注为实际审查者。
 
 <a id="comment-strength"></a>
 ## 意见强度

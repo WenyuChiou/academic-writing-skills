@@ -11,6 +11,15 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.6.1] - 2026-12-22
+
+### Changed
+
+- Streamlined `paper-review` (EN / `zh-tw` / `zh-cn`) to a 10-second human-first first screen (**Verdict**, **Must Fix**, **Your Call**, one-line **Missing Material**), moving tag chains, cross-round status, section-linked notes, passing checklist items, and `Review Record` into `<details>` blocks (or a one-line follow-up offer in chat) while running `Functional-Completeness Retrospective` silently unless requested.
+- Added dedicated `docs/PAPER_REVIEW{,.zh-TW,.zh-CN}.md` entry pages separating **Paper Review** (read-only critique) from **Academic Writing Skills** (drafting & revision).
+- Redesigned `README{,.zh-TW,.zh-CN}.md` to lead with the cover image first, followed by `reply-like-me`-style `28px` vector `chip-*.svg` tool groups, collapsed secondary figure examples (`ex2`–`ex4`), and concise non-defensive wording.
+- Qualified the figure text-clutter rule in `paper-review` for policy readers needing direct decision-threshold labels.
+
 ## [2.6.0] - 2026-12-22
 
 ### Added

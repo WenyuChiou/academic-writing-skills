@@ -131,8 +131,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/reviewer-red-team-and-release.md",
       "target": "skills/academic-writing-skills-zh-cn/references/reviewer-red-team-and-release.md",
-      "source_sha256": "badc2dcd006f3785a01fb56f6490e87be39b3a2c6f829bcfed89dd0ebe20a7bb",
-      "target_sha256": "3052e8522942b77b1aa4dd144418457881095636163901c3a2c4941089f64fad"
+      "source_sha256": "cb5adb0c7a721e2a0c1052ae5c5815e800d1386ceb2d6e5a7c5ae2fad42ef8bf",
+      "target_sha256": "e09f41cb468a97dc67dcfe75252457a2a0e5d34191f855f137a3a3b752bfacd5"
     },
     {
       "locale": "zh-CN",
@@ -166,15 +166,15 @@
       "locale": "zh-CN",
       "source": "skills/paper-review/SKILL.md",
       "target": "skills/paper-review-zh-cn/SKILL.md",
-      "source_sha256": "b0d29c9afaa77b087560c95ec4b59c3e301074b7be60c1a50c0b23e34b1dca19",
-      "target_sha256": "ae3d968c59a2ee0a386b47ec3dbaec73fa17c0d3d67b1b6bc7e1c6741cf00691"
+      "source_sha256": "151e1cac29d90426392c6810dcf08ea4fe4e0a85febedea91615423adede51c9",
+      "target_sha256": "0ad56bb1d783b609c666749c4fe1ffd5c8d6e5a5e4e245ddf0247aedacbfdaa0"
     },
     {
       "locale": "zh-CN",
       "source": "skills/paper-review/references/advisor-strict-overlay.md",
       "target": "skills/paper-review-zh-cn/references/advisor-strict-overlay.md",
-      "source_sha256": "ff5a1c38b0dc45ddb86368a47a9a7ef41c7bd7d0a15c88bddab8f41a26d4dcb0",
-      "target_sha256": "296b888357b460de1b4f5303b5c915a16993322381477d5e931dc5abcd84d646"
+      "source_sha256": "bb5755b3c65370b30bedb644642e63bdc2d1acf9da32cf8b2b902a6e41621491",
+      "target_sha256": "f86cc87ac5da36aeb0cac4e0e4162e73e70560b75e7e9310aad5d6412e269ebc"
     },
     {
       "locale": "zh-CN",
@@ -222,15 +222,15 @@
       "locale": "zh-CN",
       "source": "skills/paper-review/references/reporting-guidelines.md",
       "target": "skills/paper-review-zh-cn/references/reporting-guidelines.md",
-      "source_sha256": "874a76fb082ab6e672c6c96d58631e23a1d67137155b84f2889e241307e401db",
-      "target_sha256": "e226be04498e909cf04b284f7941b0ecaad17a0847fe2aa01943b8a3ccd9407c"
+      "source_sha256": "bda669cd2a4daaef642e7b1a9bb673043031454aed30f9703296e37ebe562388",
+      "target_sha256": "8f8ac74ba86bb5dd9d5543fab874a7f1c2dd5cd211d62f93926f12857a003cbc"
     },
     {
       "locale": "zh-CN",
       "source": "skills/paper-review/references/review-checklist-and-cases.md",
       "target": "skills/paper-review-zh-cn/references/review-checklist-and-cases.md",
-      "source_sha256": "d3dd16fafb834e58f94931b0ca541e65717e9c47c3c47f20e95c53e83429b56c",
-      "target_sha256": "95576812bd31f33630351cca0c309590dbc2bac70e3a7f096b9d201ce96db8ec"
+      "source_sha256": "cfc65fccbaa6066e55fb22adb663e8b3d6e87d6e7b51f725b76b81b71bcf6a70",
+      "target_sha256": "961b3c56e9244ba1ca31050152a5918cf80274a984de1390574284064b56ce73"
     },
     {
       "locale": "zh-CN",
@@ -369,8 +369,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/reviewer-red-team-and-release.md",
       "target": "skills/academic-writing-skills-zh-tw/references/reviewer-red-team-and-release.md",
-      "source_sha256": "badc2dcd006f3785a01fb56f6490e87be39b3a2c6f829bcfed89dd0ebe20a7bb",
-      "target_sha256": "fa6c790dc594f5c88c15c0e0d08833916ddd05ef860d51c2fe62f774230c6bb2"
+      "source_sha256": "cb5adb0c7a721e2a0c1052ae5c5815e800d1386ceb2d6e5a7c5ae2fad42ef8bf",
+      "target_sha256": "165ac3e87bfbb6a79ee612bfe66915ca886ebe70d2f0aba893c7d4bfd8cf9753"
     },
     {
       "locale": "zh-TW",
@@ -404,15 +404,15 @@
       "locale": "zh-TW",
       "source": "skills/paper-review/SKILL.md",
       "target": "skills/paper-review-zh-tw/SKILL.md",
-      "source_sha256": "b0d29c9afaa77b087560c95ec4b59c3e301074b7be60c1a50c0b23e34b1dca19",
-      "target_sha256": "ec414a77e88675a104056c534b4518c176082e74762105b02e3292064d84780c"
+      "source_sha256": "151e1cac29d90426392c6810dcf08ea4fe4e0a85febedea91615423adede51c9",
+      "target_sha256": "9c086f403b3142e72946bb6f89d99aa9377ab17a61c27b96319d1088ac7dfd2e"
     },
     {
       "locale": "zh-TW",
       "source": "skills/paper-review/references/advisor-strict-overlay.md",
       "target": "skills/paper-review-zh-tw/references/advisor-strict-overlay.md",
-      "source_sha256": "ff5a1c38b0dc45ddb86368a47a9a7ef41c7bd7d0a15c88bddab8f41a26d4dcb0",
-      "target_sha256": "5c5d07b6f59b44380e84aadd1eb108d0aa9b5c33b2a461f322ddab4d766c7289"
+      "source_sha256": "bb5755b3c65370b30bedb644642e63bdc2d1acf9da32cf8b2b902a6e41621491",
+      "target_sha256": "b6e169af75d35519971eeae2e3ad699ae55fc6c6d45118200964a23944b63ab8"
     },
     {
       "locale": "zh-TW",
@@ -460,15 +460,15 @@
       "locale": "zh-TW",
       "source": "skills/paper-review/references/reporting-guidelines.md",
       "target": "skills/paper-review-zh-tw/references/reporting-guidelines.md",
-      "source_sha256": "874a76fb082ab6e672c6c96d58631e23a1d67137155b84f2889e241307e401db",
-      "target_sha256": "9ca396814d205023772692f42b6e6a58096b7609cc9406d46744943582cb6eb8"
+      "source_sha256": "bda669cd2a4daaef642e7b1a9bb673043031454aed30f9703296e37ebe562388",
+      "target_sha256": "d1ddd0649feaa23bec53f56e65c117c75a13ea7760b5fc336d32678bb629e584"
     },
     {
       "locale": "zh-TW",
       "source": "skills/paper-review/references/review-checklist-and-cases.md",
       "target": "skills/paper-review-zh-tw/references/review-checklist-and-cases.md",
-      "source_sha256": "d3dd16fafb834e58f94931b0ca541e65717e9c47c3c47f20e95c53e83429b56c",
-      "target_sha256": "bbfcd398abf4f1cd09b72aeba3e07fd62aab74dbe6f7923a97b37cbae1d7fb6e"
+      "source_sha256": "cfc65fccbaa6066e55fb22adb663e8b3d6e87d6e7b51f725b76b81b71bcf6a70",
+      "target_sha256": "7fd74832f68123de151b762b671463e70d94a311c8e2fa6a0109a963ceb48029"
     },
     {
       "locale": "zh-TW",
@@ -493,5 +493,5 @@
     "receipt_sha256": "997d6c1c18b4c75099e5ab4bb249eb9b3e59a72fe64704b757fd367b83712c0a",
     "limit": "Historical review through 2.3.0 only. It does not cover the 2.4.0 additions. Source-unit comparison plus targeted current-field confirmation, not a fresh whole64-file reread or scientific verification of original guidance."
   },
-  "source_version": "2.6.0"
+  "source_version": "2.6.1"
 }
