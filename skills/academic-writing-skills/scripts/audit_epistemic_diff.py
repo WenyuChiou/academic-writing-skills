@@ -300,13 +300,10 @@ def _citation_set(text: str) -> set[str]:
              for m in _LAST_NAME_YEAR_RE.finditer(text) for work in _works(m[3])}
     named |= {f"zh:{m[1]}+{m[2]}:{work}" for m in _ZH_COAUTHORS_RE.finditer(text)
               if m[1] not in _ZH_NOT_NAMES for work in _works(m[3])}
-    # The author is kept only for a surname in citation brackets: '我們在田間，2020、2021年' does not cite '田間'.
-    def author(m: re.Match[str]) -> str:
-        bracketed = re.search(r"[（(]", m[0]) or re.search(r"[（(][^）)]*$", text[:m.start()])
-        return m[1] if bracketed and re.match(_ZH_SURNAME, m[1]) else ""
-
-    named |= {f"zh-also:{author(m)}:{work}"
-              for m in _ZH_AUTHOR_YEARS_RE.finditer(text) for work in _works(m[2])[1:]}
+    # '我們在田間，2020、2021 年' is a calendar statement: a citation year is never followed by 年.
+    named |= {f"zh-also:{m[1] if re.match(_ZH_SURNAME, m[1]) else ''}:{work}"
+              for m in _ZH_AUTHOR_YEARS_RE.finditer(text) if not re.match(r"\s*年", text[m.end():])
+              for work in _works(m[2])[1:]}
     return named | {key for key in _extract_citations(text) if key.startswith(("zh:", "num:", "tex:", "pandoc:"))}
 
 
