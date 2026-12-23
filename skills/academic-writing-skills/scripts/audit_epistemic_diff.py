@@ -354,6 +354,7 @@ def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) ->
 
 # Verbs of change, with common synonyms, so that "climbed" for "rose" is not a new finding.
 _TREND_RE = re.compile(
+    DIRECTION_TOKEN_RE.pattern + "|"
     r"\b(?:increas(?:e[sd]?|ing)|rose|ris(?:e|en|es|ing)|gr(?:ew|ows?|own|owing|owth)|decreas(?:e[sd]?|ing)|declin(?:e[sd]?|ing)|"
     r"drop(?:s|ped|ping)?|fell|fall(?:s|en|ing)?|shr(?:ank|inks?|unk|inking)|climb(?:s|ed|ing)?|surg(?:e[sd]?|ing)|"
     r"(?:went|go(?:es)?|gone|going)\s+(?:up|down)|reduc(?:e[sd]?|ing|tions?)|improv(?:e[sd]?|ing|ements?)|gain(?:s|ed)?|"

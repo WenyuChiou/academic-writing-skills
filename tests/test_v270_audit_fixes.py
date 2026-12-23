@@ -358,6 +358,7 @@ def test_citations_without_a_reference_list_are_reported(tmp_path):
     ("甲組未上升。乙組上升。", "甲組上升。乙組未上升。", True),
     # Harmless edits
     ("Flow increased. We collected additional samples.", "Flow increased. We collected more samples.", False),
+    ("The gap narrowed during summer.", "The gap decreased during summer.", False),
     ("Flow rose in summer.", "Flow was higher in summer.", False),
     ("The effect held only in rural counties.", "The effect held in rural counties only.", False),
     ("We compared two groups. Excluding Group A, which was not sampled in May, the gap closed.",
@@ -376,3 +377,8 @@ def test_strict_proofread_follows_the_claim_not_the_sentence_number(before, afte
 def test_author_of_a_chinese_multi_year_citation_is_compared():
     drift = epistemic.meaning_drift("流量上升（張三，2020a、2020b）。", "流量上升（李四，2020a、2020b）。")
     assert [d["kind"] for d in drift] == ["citation"]
+
+
+def test_trend_check_knows_every_direction_word():
+    words = epistemic._UP_WORDS | epistemic._DOWN_WORDS if hasattr(epistemic, "_DOWN_WORDS") else epistemic._UP_WORDS
+    assert [w for w in words if epistemic.DIRECTION_TOKEN_RE.search(w) and not epistemic._TREND_RE.search(w)] == []
