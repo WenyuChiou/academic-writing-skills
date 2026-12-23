@@ -346,6 +346,44 @@ def _phrases(text: str) -> Counter[str]:
     return found
 
 
+_ZH_ORDINARY = frozenset(
+    "因此 所以 但是 然而 不過 不过 而且 並且 并且 以及 可以 能夠 能够 顯示 显示 表示 指出 發現 发现 認為 认为 使用 採用 采用 利用 進行 进行 "
+    "增加 減少 减少 上升 下降 提高 降低 提升 本文 我們 我们 他們 他们 這些 这些 這個 这个 此外 另外 其中 由於 由于 因為 因为 如果 雖然 虽然 "
+    "主要 重要 明顯 明显 顯著 显著 可能 需要 目前 過去 过去 首先 其次 最後 最后 結果 结果 說明 说明 探討 探讨 分析 比較 比较 較高 较高 較低 较低".split())
+
+
+def _zh_rename_cues(before: list[dict[str, Any]], after: list[dict[str, Any]], pairs: dict[int, int]) -> list[dict[str, Any]]:
+    """The same Chinese word replaced by the same new word in two or more sentences, while the old one survives."""
+    swaps: Counter[tuple[str, str]] = Counter()
+    for j, i in pairs.items():
+        old, new = before[i]["text"], after[j]["text"]
+        if old == new or not re.search(r"[\u3400-\u9fff]", old):
+            continue
+        seen = set()
+        for op, a1, a2, b1, b2 in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+            if op != "replace":
+                continue
+            if a2 - a1 == 1 or b2 - b1 == 1:   # 淹水 -> 淹沒 differs in one character: take the shared one too
+                if a1 and b1 and re.match(r"[\u3400-\u9fff]", old[a1 - 1]):
+                    a1, b1 = a1 - 1, b1 - 1
+                else:
+                    a2, b2 = a2 + 1, b2 + 1
+            was, now = old[a1:a2], new[b1:b2]
+            if all(re.fullmatch(r"[\u3400-\u9fff]{2,8}", w) and w not in _ZH_ORDINARY for w in (was, now)):
+                seen.add((was, now))
+        swaps.update(seen)
+    all_before = " ".join(item["text"] for item in before)
+    cues = []
+    for (was, now), n in swaps.most_common():
+        left = [item for item in after if was in item["text"]]
+        if n >= 2 and left and now not in all_before:
+            spots = "、".join(f"P{item['p']} s{item['s']}" for item in left[:8]) + (" ..." if len(left) > 8 else "")
+            cues.append({"code": "COHER010", "at": _place(left[0]), "message":
+                         f"「{was}」 became 「{now}」 in {n} edited sentences, but it remains in "
+                         f"{len(left)} other sentence(s): {spots}. If this is one concept, use one name throughout."})
+    return cues[:3]
+
+
 def _rename_cues(before: list[dict[str, Any]], after: list[dict[str, Any]], pairs: dict[int, int]) -> list[dict[str, Any]]:
     """A repeated name that left the edited sentences, where a similar new name appeared, but survives elsewhere."""
     same = {pairs[j]: j for j in pairs if _wording(before[pairs[j]]["text"]) == _wording(after[j]["text"])}
@@ -755,7 +793,7 @@ def compare(before_text: str, after_text: str) -> dict[str, Any]:
                   lambda c: (c["at"]["search"], c["message"]))
     cues += fresh(_section_cues(rows_a), _section_cues(rows_b), lambda c: c["target"])
 
-    cues += _rename_cues(before, after, pairs)
+    cues += _rename_cues(before, after, pairs) + _zh_rename_cues(before, after, pairs)
     cues += _layout_cues(rows_b, rows_a, before, after, pairs)
 
     moved = _moved(pairs)
