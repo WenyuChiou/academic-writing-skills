@@ -123,7 +123,8 @@ def read_manuscript(path: Path) -> str:
         # Displays would otherwise leak caption and cell text into neighbouring prose.
         text = _SYMBOL_RE.sub(lambda m: _SYMBOLS[m[1]] + " ", expand_text_macros(text))
         text = re.sub(r"\\begin\{thebibliography\}(?:\{[^{}]*\})?(.*?)\\end\{thebibliography\}", lambda m: "\n\n\\section{References}\n\n" + "\n\n".join(
-            " ".join(entry.split()) for entry in re.split(r"\\bibitem(?:\[[^\]]*\])?\{[^{}]*\}", m[1])[1:]) + "\n\n", text, flags=re.S)
+            f"{' '.join(entry.split())} [key: {key}]" for key, entry in   # a renamed key breaks its citations
+            re.findall(r"\\bibitem(?:\[[^\]]*\])?\{([^{}]*)\}(.*?)(?=\\bibitem|\Z)", m[1], re.S)) + "\n\n", text, flags=re.S)
         count, figures = iter(range(1, 1000)), iter(range(1, 1000))
         grids: list[str] = []
 
@@ -158,6 +159,20 @@ _LAYOUT = (r"textbf|textit|emph|textrm|textsc|texttt|textsf|text|mathbf|mathrm|m
            r"rowcolor|cellcolor|label|protect|makecell|shortstack|endhead|endfirsthead|endfoot|endlastfoot|newline|left|right|mathsf|displaystyle")
 
 
+def _under_unit(table: dict[str, Any], value: str, unit: str) -> bool:
+    """Whether a cell holds the value under a header or beside a row label that names the unit, such as 72 under "Days"."""
+    named = re.compile(rf"(?<![A-Za-z]){re.escape(unit.rstrip('s'))}s?(?![A-Za-z])", re.I)
+    grid = table["grid"]
+    header = grid[0] if grid else []
+    labelled = any(named.search(c) for c in header) or any(row and named.search(row[0]) for row in grid[1:])
+    for row in grid[1:]:
+        for k, cell in enumerate(row):
+            if re.sub(r"\D+$", "", cell) == value and (
+                    k < len(header) and named.search(header[k]) or k and named.search(row[0]) or not labelled and named.search(table["caption"])):
+                return True
+    return False
+
+
 def _latex_grid(table: str, number: int) -> str:
     """A LaTeX table as a caption line and pipe rows, so that its cells can be compared."""
     def plain(value: str) -> str:
@@ -172,7 +187,7 @@ def _latex_grid(table: str, number: int) -> str:
     label = re.search(r"\\label\{([^}]+)\}", table)
     if caption:
         table = table[:caption.start()] + table[caption.end():]
-    body = re.search(r"\\begin\{(tabular[x*]?|array|longtable\*?)\}(?:\[[^\]]*\])?(?:\{[^{}]*\})?\{(?:[^{}]|\{[^{}]*\})*\}(.*?)\\end\{\1\}", table, re.S)
+    body = re.search(r"\\begin\{(tabular[x*]?|array|longtable\*?)\}(?:(?<=tabular[x*]\})\{[^{}]*\})?(?:\[[^\]]*\])?\{(?:[^{}]|\{[^{}]*\})*\}(.*?)\\end\{\1\}", table, re.S)
     rows = [[plain(c) for c in re.split(r"(?<!\\)&", row)] for row in re.split(r"\\\\(?:\[[^\]]*\])?", body[2])] if body else []
     lines = [f"Table {number}. {plain(caption[1]) if caption else label[1] if label else ''}", ""]
     return "\n".join(lines + ["| " + " | ".join(row) + " |" for row in rows if any(row)])
@@ -1006,9 +1021,7 @@ def compare(before_text: str, after_text: str) -> dict[str, Any]:
                                  f"{', '.join(sorted(shared))} was replaced in paragraph {item['p']} "
                                  "but remains here. Is this the same quantity?"})
             for table in tables:
-                words = " ".join([table["caption"], *(c for row in table["grid"] for c in row)]).lower()
-                held = sorted(n for n in lost if " " in n and n.split()[1].rstrip("s") in words   # 72 under "Days"
-                              and any(re.sub(r"\D+$", "", c) == n.split()[0] for row in table["grid"] for c in row))
+                held = sorted(n for n in lost if " " in n and _under_unit(table, *n.split()[:2]))
                 held += sorted(n for n in lost if " " not in n and any(
                     re.search(rf"(?<![\d.,]){re.escape(n.strip('-%'))}(?![\d]|[.,]\d)", c) for row in table["grid"] for c in row))
                 if held:

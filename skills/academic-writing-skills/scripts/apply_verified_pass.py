@@ -239,14 +239,18 @@ def _plan_paragraph(p_elem: ET.Element, old_text: str, new_text: str) -> dict[st
                 start = k
     edges = {a for a, _ in old_tokens}
     old_words = {old_text[a:b] for a, b in old_tokens}
-    pieces: dict[str, list[str]] = {}   # H2O with a subscript is three tokens in both texts
-    for match in pattern.finditer(old_text):
-        pieces.setdefault(match[0], [old_text[a:b] for a, b in old_tokens if match.start() <= a and b <= match.end()])
+    # An unchanged word is split as it stands at that place: H2O may have a subscript once and be all italic later.
+    before, after = list(pattern.finditer(old_text)), list(pattern.finditer(new_text))
+    pieces: dict[int, list[str]] = {}
+    for i, j, size in SequenceMatcher(None, [m[0] for m in before], [m[0] for m in after], autojunk=False).get_matching_blocks():
+        for k in range(size):
+            start, end = before[i + k].span()
+            pieces[j + k] = [old_text[x:y] for x, y in old_tokens if start <= x and y <= end]
     new_tokens: list[str] = []
-    for match in pattern.finditer(new_text):
+    for position, match in enumerate(after):
         word = match[0]
-        if word in pieces:
-            new_tokens += pieces[word]
+        if position in pieces:
+            new_tokens += pieces[position]
             continue
         cut = next((n for n in range(len(word) - 1, 0, -1)
                     if word not in old_words and word[:n] in old_words and word[n:] in old_words
@@ -468,7 +472,7 @@ def _apply_text_edits(
         if matches == 1 and ms_path.suffix.lower() == ".tex":
             # The same words in an included file may be the paragraph that was meant.
             others = [part.name for part in tex_project_files(ms_path)[0][1:]
-                      if flexible.search(part.read_text(encoding="utf-8-sig").replace("\r\n", "\n"))]
+                      if flexible.search(re.sub(r"(?<!\\)%.*", "", part.read_text(encoding="utf-8-sig").replace("\r\n", "\n")))]
             if others:
                 raise ApplyPassError(
                     "AMBIGUOUS_SOURCE_MATCH",

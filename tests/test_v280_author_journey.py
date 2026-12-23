@@ -431,7 +431,7 @@ Wet & 0.21 \\
 
 @pytest.mark.parametrize("old, new, code", [
     ("p \\leq 0.05", "p \\geq 0.05", "COHER012"), ("& 0.21", "& 0.24", "COHER012"), ("group (m)", "group (cm)", "COHER012"),
-    ("(2019). Wells", "(2020). Wells", "COHER013"), ("n \\geq 30", "n \\leq 30", None)])
+    ("(2019). Wells", "(2020). Wells", "COHER013"), ("{a} Archer", "{a2} Archer", "COHER013"), ("n \\geq 30", "n \\leq 30", None)])
 def test_latex_edits_that_used_to_vanish(tmp_path, old, new, code):
     before, after = tmp_path / "a.tex", tmp_path / "b.tex"
     before.write_text(TEX, encoding="utf-8")
@@ -447,6 +447,16 @@ def test_stale_number_under_a_unit_header():
     days, wells = text.format("Days"), text.format("Wells")
     assert [c["at"]["section"] for c in cues(days, days.replace("72 days", "75 days"), "COHER003")] == ["Table 1"]
     assert not cues(wells, wells.replace("72 days", "75 days"), "COHER003")
+    for head, row, found in (("Days | Wells", "75 | 72", False), ("Weekdays | Wells", "72 | 4", False), ("Wells | Days", "4 | 72", True)):
+        wide = f"# P\n\nRecovery took 72 days.\n\nTable 1. Recovery.\n\n| Group | {head} |\n|---|---|---|\n| Dry | {row} |\n"
+        assert bool(cues(wide, wide.replace("72 days", "75 days"), "COHER003")) is found, head
+
+
+@pytest.mark.parametrize("opening", ["longtable}{ll}", "tabular}{ll}", "tabular}[t]{ll}", "tabularx}{\\textwidth}{lX}", "tabular*}{5cm}[t]{ll}"])
+def test_braced_first_cell_is_kept(opening):
+    name = opening.split("}")[0]
+    grid = arc._latex_grid(f"\\begin{{{opening}{{\\bfseries Dry}} & 72 \\\\ \\end{{{name}}}", 1)
+    assert "| Dry | 72 |" in grid
 
 
 def test_native_word_equations_are_compared(tmp_path):
@@ -470,6 +480,20 @@ def test_word_formula_with_subscripts_is_untouched():
 
 def test_same_paragraph_in_two_files_is_refused(project):
     main = project / "main.tex"
+    part = next(project.rglob("results.tex"))
     main.write_text(main.read_text(encoding="utf-8").replace("\\bibliography", "The rule reads\nten items. It then stops.\n\n\\bibliography"), encoding="utf-8")
     with pytest.raises(avp.ApplyPassError, match="results.tex"):
         write_back_text(main, "The rule reads ten items. It then stops.", "New.")
+    part.write_text("% The rule reads ten items. It then stops.\n", encoding="utf-8")   # a commented copy is not live
+    write_back_text(main, "The rule reads ten items. It then stops.", "New.")
+
+
+@pytest.mark.parametrize("italic_first", [False, True])
+def test_same_formula_with_two_looks_is_untouched(italic_first):
+    sub = '<w:r><w:t>H</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr><w:t>2</w:t></w:r><w:r><w:t>O</w:t></w:r>'
+    whole = '<w:r><w:rPr><w:i/></w:rPr><w:t>H2O</w:t></w:r>'
+    first, second = (whole, sub) if italic_first else (sub, whole)
+    para = ET.fromstring(f'<w:p xmlns:w="{W}">{first}<w:r><w:t xml:space="preserve"> and </w:t></w:r>{second}'
+                         '<w:r><w:t xml:space="preserve"> fell.</w:t></w:r></w:p>')
+    plan = avp._plan_paragraph(para, "H2O and H2O fell.", "H2O and H2O rose.")
+    assert [(k, t) for k, t, _, _ in plan["segments"] if k != "keep"] == [("delete", "fell"), ("insert", "rose")]
