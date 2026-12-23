@@ -14,9 +14,9 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 ## [2.8.1] - 2026-12-23
 
 ### Fixed
-- **After-edit check:** also follows changes in `longtable`, `thebibliography`, table captions, native Word equations, comparison signs written as commands (`\leq`, `\geq`), and two-digit values whose unit stands in the table header.
-- **Word write-back:** unchanged words with several formats, such as H2O with a subscript, stay unmarked.
-- **LaTeX write-back:** refuses when the main file and an included file hold the same paragraph.
+- **After-edit check:** also follows changes in `longtable`, `thebibliography`, table captions, native Word equations, comparison signs written as commands (`\leq`, `\geq`), and renamed `\bibitem` keys. A stale two-digit value is found when its unit stands in the cell, column header, row label, or caption; negative values and other columns are not mistaken for it.
+- **Word write-back:** unchanged words with several formats, such as H2O with a subscript, stay unmarked, also when the same word appears twice with different formatting. A word that moves keeps its formatting.
+- **LaTeX write-back:** refuses when the main file and an included file hold the same paragraph. Commented-out copies are ignored.
 
 ## [2.8.0] - 2026-12-23
 
@@ -30,8 +30,8 @@ Three invented papers (Chinese water resources in Markdown, computer science in 
 
 ### Fixed
 - **Word write-back:** unchanged words keep their italics, superscripts, and bookmarks, Track Changes marks only the words that changed, and rejecting them restores the original look. The whole paragraph used to take the format of its first word while the tool reported success.
-- **LaTeX projects:** formatting, table, note, caption, abstract, citation, and project-term checks read `\input` files; they had looked at the main file only while listed as run. Simple macros are replaced by their value, so "2.4 times faster" no longer reaches a delegate as "times faster".
-- **LaTeX write-back:** accepts one sentence per line, escapes `%`, `&`, and `#`, and explains a refusal.
+- **LaTeX projects:** formatting, table, note, caption, abstract, citation, and project-term checks read `\input` files; they had looked at the main file only while listed as run. Simple macros are replaced by their value, so "2.4 times faster" no longer reaches a delegate as "times faster". Redefinitions apply from where they stand to the end of their group.
+- **LaTeX write-back:** accepts one sentence per line, escapes `%`, `&`, and `#`, and explains a refusal. Text defined in a macro is never rewritten, because other places may use it.
 - **Chinese drafts:** duplicate 圖/表 captions are found, correct captions such as 「表2 各組降幅（公尺）」 are recognized, reversed 較大/較小 and 較快/較慢 are reported, and the context envelope keeps sign rules and limitations.
 - **Review findings on 2.7.3:** the envelope keeps an opening goal and unlabelled listed questions, 河道→水道 renames are followed, "only" moved inside a clause is reported again, and the suggested command keeps the full path.
 - **False alarms:** sections not yet written, a question label in a heading, uniform reference entries, dashes in empty cells, and a missing repeat-header setting while drafting.
