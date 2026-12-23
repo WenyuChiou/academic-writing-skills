@@ -1561,6 +1561,14 @@ def main(argv: list[str] | None = None) -> int:
                 + "\nReturn ONLY valid JSON matching the attached 4-key Dual-Channel Schema: "
                 "{revised_target_prose, declared_omitted_to_display, cross_section_sync_alerts, unverified_context_locks}."
             )
+        readers = readers_line(args.readers, args.state)
+        if args.verify_reply is not None and not (args.readers or "").strip():
+            # A reply is checked against the readers it was written for.
+            try:
+                recorded = json.loads((workdir / "pass_manifest.json").read_text(encoding="utf-8"))
+                readers = recorded.get("readers") if isinstance(recorded, dict) else readers
+            except (OSError, json.JSONDecodeError):
+                pass
         envelope_text, env_meta = build_scoped_context_envelope(
             blocks,
             spine,
@@ -1570,7 +1578,7 @@ def main(argv: list[str] | None = None) -> int:
             max_tokens=args.max_tokens,
             target_blocks=target_block_list,
             frozen_blocks=frozen_block_list,
-            readers=readers_line(args.readers, args.state),
+            readers=readers,
         )
         if not env_meta["within_budget"]:
             print(
@@ -1666,6 +1674,7 @@ def main(argv: list[str] | None = None) -> int:
                 "envelope_inputs_sha256": env_meta.get("envelope_inputs_sha256"),
                 "target_locator": eff_target_label,
                 "response_mode": expected_response_mode,
+                "readers": env_meta.get("readers"),
                 "blocks": env_meta.get("block_manifest", []),
             }
             manifest_file.write_text(json.dumps(active_manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

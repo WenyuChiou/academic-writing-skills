@@ -5357,6 +5357,8 @@ def readers_line(explicit: str | None, state_path: Path | None) -> str | None:
                 text = ", ".join(str(x) for x in item) if isinstance(item, list) else str(item or "")
                 if text.strip():
                     parts.append(label + text.strip())
+            if parts and record.get("source") == "inferred":
+                parts.insert(0, "inferred, not confirmed by the author")
             value = "; ".join(parts)
         else:
             value = record

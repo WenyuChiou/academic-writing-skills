@@ -9,6 +9,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/academic-writing-skills/scripts"))
 import build_context_envelope as bce  # noqa: E402
+import run_scoped_manuscript_pass as rsp  # noqa: E402
 
 DRAFT = "# Paper\n\n## Introduction\n\nWe ask whether reminders help.\n\n## Results\n\nThe rate fell from 18% to 12%.\n"
 
@@ -53,3 +54,23 @@ def test_reader_guidance_covers_every_field(suffix):
     assert not re.search(r"hydrolog|computer science|水資源|水资源|電腦科學|计算机科学", guide, re.I)
     for name in ("outline-to-paragraph.md", "revising-across-requests.md", "field-writing-profiles.md"):
         assert "audience-contract.md" in (folder / "references" / name).read_text(encoding="utf-8"), name
+
+
+def test_a_guess_is_marked(tmp_path):
+    state = tmp_path / "s.json"
+    state.write_text(json.dumps({"audience": {"primary": "cross_field", "source": "inferred"}}), encoding="utf-8")
+    assert bce.readers_line(None, state) == "inferred, not confirmed by the author; cross_field"
+    state.write_text(json.dumps({"audience": {"primary": "cross_field", "source": "user"}}), encoding="utf-8")
+    assert bce.readers_line(None, state) == "cross_field"
+
+
+def test_reply_is_checked_against_its_own_readers(draft, tmp_path, capsys):
+    base = ["--manuscript", str(draft), "--target", "Results", "--workdir", str(tmp_path / "w")]
+    assert rsp.main([*base, "--readers", "Nurses"]) == 0
+    reply = tmp_path / "reply.json"
+    reply.write_text(json.dumps({"revised_target_prose": "The rate decreased from 18% to 12%.", "declared_omitted_to_display": [],
+                                 "cross_section_sync_alerts": [], "unverified_context_locks": []}), encoding="utf-8")
+    for extra, matches in (([], True), (["--readers", "Nurses"], True), (["--readers", "Bankers"], False)):
+        code = rsp.main([*base, "--verify-reply", str(reply), *extra])
+        out = capsys.readouterr()
+        assert (code == 0) is matches, (extra, out.out, out.err)
