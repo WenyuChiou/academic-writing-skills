@@ -1,10 +1,10 @@
 <div align="center">
 
-English | [繁體中文](./README.zh-TW.md) | [简体中文](./README.zh-CN.md) · Part of [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills)
-
-[![plugin version](https://img.shields.io/badge/plugin-v2.8.2-blue.svg)](./CHANGELOG.md) [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
-
 ![Academic writing workflow: Ground, Develop, Draft, Review, and Revise, with evidence linked to the manuscript and a revision loop back to development and drafting.](./docs/images/workflow-cover.png)
+
+**English** | [繁體中文](./README.zh-TW.md) | [简体中文](./README.zh-CN.md) · Part of [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills)
+
+[![plugin version](https://img.shields.io/badge/plugin-v2.8.2-blue.svg)](./CHANGELOG.md)
 
 </div>
 
@@ -16,18 +16,15 @@ English | [繁體中文](./README.zh-TW.md) | [简体中文](./README.zh-CN.md) 
 - **Submission-ready checks:** one-command `.docx` / `.tex` / `.md` check (`manuscript_check.py`), bidirectional citation audit (`audit_citations.py`), and fail-closed Word Track Changes write-back.
 - **Fast at any scale:** zero config for single-paragraph edits; four-pass review and cross-file sync for whole manuscripts.
 
-**Coding & CLI agents**
-
-<img src="./docs/images/chips/chip-claude-code.svg" alt="Claude Code" height="28"> <img src="./docs/images/chips/chip-codex.svg" alt="Codex" height="28"> <img src="./docs/images/chips/chip-gemini.svg" alt="Gemini" height="28"> <img src="./docs/images/chips/chip-antigravity.svg" alt="Antigravity" height="28"> <img src="./docs/images/chips/chip-cursor.svg" alt="Cursor" height="28"> <img src="./docs/images/chips/chip-openclaw.svg" alt="OpenClaw" height="28">
+<sub>**Coding & CLI agents**</sub><br>
+<img src="./docs/images/chips/chip-claude-code.svg" alt="Claude Code" height="28"> <img src="./docs/images/chips/chip-codex.svg" alt="Codex" height="28"> <img src="./docs/images/chips/chip-antigravity.svg" alt="Antigravity" height="28"> <img src="./docs/images/chips/chip-cursor.svg" alt="Cursor" height="28"> <img src="./docs/images/chips/chip-openclaw.svg" alt="OpenClaw" height="28">
 
 <sub>Also compatible with **OpenCode**, **Hermes Agent**, **Factory Droid**, and other **Agent Skills** clients.</sub>
 
-**Personal agents**
-
+<sub>**Personal agents**</sub><br>
 <img src="./docs/images/chips/chip-claude-duet.svg" alt="Claude Duet" height="28"> <img src="./docs/images/chips/chip-muse.svg" alt="Meta Muse" height="28"> <img src="./docs/images/chips/chip-grok-bot.svg" alt="Grok Bot" height="28"> <img src="./docs/images/chips/chip-dots.svg" alt="dots" height="28">
 
-**Chat & web apps**
-
+<sub>**Chat & web apps**</sub><br>
 <img src="./docs/images/chips/chip-claude.svg" alt="Claude" height="28"> <img src="./docs/images/chips/chip-chatgpt.svg" alt="ChatGPT" height="28"> <img src="./docs/images/chips/chip-gemini.svg" alt="Gemini" height="28">
 
 ## Before and after
