@@ -60,7 +60,10 @@ _UP_WORDS = frozenset({
 
 # Limits on where a claim holds. "Not only ... but" is rhetorical and is removed first.
 SCOPE_RE = re.compile(r"\b(?:only|solely|exclusively)\b|(?<!不)(?:僅|仅)|只(?=[在有限見见於于對对適适])", re.IGNORECASE)
-CJK_CITE_RE = re.compile(r"[\u4e00-\u9fff]*?([\u4e00-\u9fff]{2})(?:等人?)?\s*(?:[（(]|[,，]\s*)((?:19|20)\d{2}[a-z]?)(?=[)）;；,，])")
+# Common surnames, without characters that also end an ordinary word before a two-character name (于, 和, 由, 高, 方, 同).
+_ZH_SURNAME = ("[王李張张劉刘陳陈楊杨黃黄趙赵吳吴周徐孫孙馬马朱胡郭林何羅罗鄭郑梁謝谢宋唐許许韓韩馮冯鄧邓曹彭曾蕭萧肖蔡潘田董袁余葉叶蔣蒋"
+               "杜蘇苏魏程呂吕沈盧卢姚鍾钟譚谭范汪廖賴赖邱洪江顏颜柯莊庄詹簡简]")
+CJK_CITE_RE = re.compile(r"[\u4e00-\u9fff]*?(" + _ZH_SURNAME + r"?[\u4e00-\u9fff]{2})(?:等人?)?\s*(?:[（(]|[,，]\s*)((?:19|20)\d{2}[a-z]?)(?=[)）;；,，])")
 
 # Preserves optional comparison operator, optional sign/minus, commas normalized, and leading dot (.05)
 NUMBER_TOKEN_RE = re.compile(
@@ -122,7 +125,7 @@ def _extract_citations(text: str) -> list[str]:
     for m in LATEX_CITE_RE.finditer(text):
         for tok in m.group(1).split(","):
             keys.append(f"tex:{tok.strip()}")
-    for m in CJK_CITE_RE.finditer(text):   # last two characters: the start of a name is not marked in Chinese
+    for m in CJK_CITE_RE.finditer(text):   # last two characters, and a surname before them: Chinese does not mark where a name starts
         keys.append(f"zh:{m.group(1)}:{m.group(2)}")
     return sorted(keys)
 
@@ -278,7 +281,7 @@ _OPENERS = frozenset("in as the following recently see while both and but althou
                      "adapting adapted extending following per only even if whereas because thus then".split())
 _ZH_NOT_NAMES = frozenset("我們 我们 研究 本文 作者 結果 结果 資料 数据 模型 方法 他們 他们 兩者 两者 前者 後者 后者 發現 发现 理論 理论".split())
 _ZH_COAUTHORS_RE = re.compile(  # two characters before the conjunction: the start of a name is unmarked
-    r"([\u4e00-\u9fff]{2})[與与和及、]([\u4e00-\u9fff]{2,4})\s*[（(,，]\s*" + _YEARS)
+    r"(" + _ZH_SURNAME + r"?[\u4e00-\u9fff]{2})[與与和及、]([\u4e00-\u9fff]{2,4})\s*[（(,，]\s*" + _YEARS)
 _ZH_AUTHOR_YEARS_RE = re.compile(r"([\u4e00-\u9fff]{2})(?:等人?)?\s*[（(,，]\s*" + _YEARS)
 
 
@@ -314,6 +317,11 @@ def meaning_drift(before_text: str, after_text: str) -> list[dict[str, Any]]:
     b_neg, a_neg = _negation_hits(before_text), _negation_hits(after_text)
     if len(b_neg) != len(a_neg):
         add("negation", b_neg, a_neg)
+    else:   # the same number of negations can still sit in different claims
+        b_claims, a_claims = ([len(_negation_hits(c)) for c in re.split(r"[;；]", ";".join(_split_sents(t))) if c.strip()]
+                              for t in (before_text, after_text))
+        if len(b_claims) == len(a_claims) and b_claims != a_claims:
+            add("negation moved to another claim", b_claims, a_claims)
     b_scope, a_scope = (len(SCOPE_RE.findall(RHETORICAL_NOT_ONLY_RE.sub(r"\1", t))) for t in (before_text, after_text))
     if b_scope != a_scope:
         add("scope limit", b_scope, a_scope)

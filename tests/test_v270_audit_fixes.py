@@ -241,6 +241,9 @@ def test_text_after_a_subfile_is_read(tmp_path):
     ("Uptake rose (Smith, 2020a,b).", "Smith (2020a, 2020b) saw it rise.", True),
     ("流量上升（張三，2020a、2020b）。", "流量上升（張三，2020a、2020c）。", False),
     ("As Smith (2020), a survey, shows.", "Smith (2020), a survey, shows it.", True),
+    ("王大明（2020）指出流量上升。", "李大明（2020）指出流量上升。", False),
+    ("根據王大明（2020），流量上升。", "王大明（2020）指出流量上升。", True),
+    ("王大明與李四（2020）指出。", "李大明與李四（2020）指出。", False),
     ("Consult Smith (2020) for details.", "See Smith (2020) for details.", True),
     ("我們與張三（2020）的研究使用相同資料。", "本研究與張三（2020）的研究使用相同資料。", True),
     ("In Smith (2020) it rose.", "It rose (Smith, 2020).", True),
@@ -303,3 +306,12 @@ def test_redrawing_one_figure_keeps_other_captions(tmp_path):
     kit.run(spec, tmp_path / "out", {"A"})
     text = (tmp_path / "out" / "captions.md").read_text()
     assert text.count("## ") == 2 and "Caption B." in text
+
+
+@pytest.mark.parametrize("after", [
+    "Group A was not significant. Group B was significant.",
+    "Group A was not significant; Group B was significant.",
+])
+def test_strict_proofread_rejects_a_negation_moved_between_groups(after):
+    before = "Group A was significant. Group B was not significant."
+    assert any("negation" in d["kind"] for d in epistemic.meaning_drift(before, after))
