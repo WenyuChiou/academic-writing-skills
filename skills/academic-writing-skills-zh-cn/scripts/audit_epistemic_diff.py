@@ -64,7 +64,7 @@ SCOPE_RE = re.compile(r"\b(?:only|solely|exclusively)\b|(?<!不)(?:僅|仅)|只(
 # Common surnames, without characters that also end an ordinary word before a two-character name (于, 和, 由, 高, 方, 同).
 _ZH_SURNAME = ("[王李張张劉刘陳陈楊杨黃黄趙赵吳吴周徐孫孙馬马朱胡郭林何羅罗鄭郑梁謝谢宋唐許许韓韩馮冯鄧邓曹彭曾蕭萧肖蔡潘田董袁余葉叶蔣蒋"
                "杜蘇苏魏程呂吕沈盧卢姚鍾钟譚谭范汪廖賴赖邱洪江顏颜柯莊庄詹簡简]")
-CJK_CITE_RE = re.compile(r"[\u4e00-\u9fff]*?(" + _ZH_SURNAME + r"?[\u4e00-\u9fff]{2})(?:等人?)?\s*(?:[（(]|[,，]\s*)((?:19|20)\d{2}[a-z]?)(?=\s*[)）;；,，、&和與与])")
+CJK_CITE_RE = re.compile(r"[\u4e00-\u9fff]*?(" + _ZH_SURNAME + r"?[\u4e00-\u9fff]{2})(?:等人?)?\s*(?:[（(]|[,，]\s*)((?:19|20)\d{2}[a-z]?)(?=[)）;；,，])")
 
 # Preserves optional comparison operator, optional sign/minus, commas normalized, and leading dot (.05)
 NUMBER_TOKEN_RE = re.compile(
@@ -283,7 +283,7 @@ _OPENERS = frozenset("in as the following recently see while both and but althou
 _ZH_NOT_NAMES = frozenset("我們 我们 研究 本文 作者 結果 结果 資料 数据 模型 方法 他們 他们 兩者 两者 前者 後者 后者 發現 发现 理論 理论".split())
 _ZH_COAUTHORS_RE = re.compile(  # two characters before the conjunction: the start of a name is unmarked
     r"(" + _ZH_SURNAME + r"?[\u4e00-\u9fff]{2})[與与和及、]([\u4e00-\u9fff]{2,4})\s*[（(,，]\s*" + _YEARS)
-_ZH_AUTHOR_YEARS_RE = re.compile(r"([\u4e00-\u9fff]{2})(?:等人?)?\s*[（(,，]\s*" + _YEARS)
+_ZH_AUTHOR_YEARS_RE = re.compile(r"(" + _ZH_SURNAME + r"?[\u4e00-\u9fff]{2})(?:等人?)?\s*[（(,，]\s*" + _YEARS)
 
 
 def _works(years: str) -> list[str]:
@@ -300,51 +300,76 @@ def _citation_set(text: str) -> set[str]:
              for m in _LAST_NAME_YEAR_RE.finditer(text) for work in _works(m[3])}
     named |= {f"zh:{m[1]}+{m[2]}:{work}" for m in _ZH_COAUTHORS_RE.finditer(text)
               if m[1] not in _ZH_NOT_NAMES for work in _works(m[3])}
-    named |= {f"zh-also:{work}" for m in _ZH_AUTHOR_YEARS_RE.finditer(text) for work in _works(m[2])[1:]}
+    # The author is kept only when it starts with a surname: '我們在冬季取樣，2020和2021年' is not a citation of '取樣'.
+    named |= {f"zh-also:{m[1] if re.match(_ZH_SURNAME, m[1]) else ''}:{work}"
+              for m in _ZH_AUTHOR_YEARS_RE.finditer(text) for work in _works(m[2])[1:]}
     return named | {key for key in _extract_citations(text) if key.startswith(("zh:", "num:", "tex:", "pandoc:"))}
 
 
 _MOVED = 3   # words (or Chinese characters) that a marker may pass without being called moved
+_AUXILIARIES = frozenset("do does did".split())
+_PREPOSITIONS = frozenset("in at on for to among during with within under after before when where from by between".split())
+
+
+def _claims(text: str, splitter: str = r"[;；]") -> list[str]:
+    return [c for c in re.split(splitter, ";".join(_split_sents(text))) if c.strip(" .。;；")]
+
+
+def _stem(word: str) -> str:
+    """'did not reduce' and 'reduced' must line up, so endings are cut."""
+    return re.sub(r"(?:ing|ed|es|s|e)$", "", word) if len(word) > 4 else word
 
 
 def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) -> bool:
-    """Whether 'not' or 'only' now sits by other words, although it occurs equally often.
+    """Whether 'not' or 'only' now belongs to another claim, although it occurs equally often.
 
-    Position is followed through the shared words, not through sentence numbers, so a moved full stop is
-    harmless. Where the words themselves were reordered, the marker's own neighbours are compared instead.
+    Claims with the same words are compared directly, in any order. Otherwise the marker's position is followed
+    through the shared words, so a moved full stop is harmless. Heavy rewording falls back to counts per claim.
     """
-    def split(text: str) -> tuple[list[str], list[int], list[int], list[int]]:
+    def split(text: str) -> tuple[list[str], list[int], list[int], list[int], list[tuple[Any, int]]]:
         words: list[str] = []
         word_claims: list[int] = []
         places: list[int] = []
         place_claims: list[int] = []
-        for claim, sentence in enumerate(re.split(r"[;；]", ";".join(_split_sents(text)))):
+        contents = []
+        for claim, sentence in enumerate(_claims(text)):
+            start, marks = len(words), len(places)
             marked = marker.sub(" \0 ", RHETORICAL_NOT_ONLY_RE.sub(r"\1", sentence).lower())
             for token in re.findall(r"\0|[\u3400-\u9fff]|[^\W_]+", marked):
                 if token == "\0":
                     places.append(len(words))
                     place_claims.append(claim)
-                else:
-                    words.append(token)
+                elif token not in _AUXILIARIES:
+                    words.append(_stem(token))
                     word_claims.append(claim)
-        return words, word_claims, places, place_claims
+            contents.append((tuple(sorted(words[start:])), len(places) - marks))
+        return words, word_claims, places, place_claims, contents
 
-    b_words, b_word_claims, b_places, b_claims = split(before_text)
-    a_words, a_word_claims, a_places, a_claims = split(after_text)
+    b_words, b_word_claims, b_places, b_claims, b_contents = split(before_text)
+    a_words, a_word_claims, a_places, a_claims, a_contents = split(after_text)
     if not b_places or len(b_places) != len(a_places):
         return False
+    if sorted(c for c, _ in b_contents) == sorted(c for c, _ in a_contents):
+        if sorted(b_contents) != sorted(a_contents):
+            return True
+        if [c for c, _ in b_contents] != [c for c, _ in a_contents]:
+            return False   # whole claims were reordered and each kept its marker
     matcher = SequenceMatcher(None, b_words, a_words, autojunk=False)
     if matcher.ratio() < 0.8:
-        return False   # too much rewording to follow a position
+        return len(b_contents) == len(a_contents) and [n for _, n in b_contents] != [n for _, n in a_contents]
     spots = {b + k: a + k for b, a, size in matcher.get_matching_blocks() for k in range(size)}
     for b_at, a_at, b_claim, a_claim in zip(b_places, a_places, b_claims, a_claims):
         after_word = next((spots[k] for k in range(b_at, len(b_words)) if k in spots), len(a_words))
         before_word = next((spots[k] + 1 for k in range(b_at - 1, -1, -1) if k in spots), 0)
         same_claim = {a_word_claims[a] for b, a in spots.items() if b_word_claims[b] == b_claim}
-        # "only in rural counties" and "in rural counties only" say the same
-        closes = b_word_claims[b_at:b_at + 1] != [b_claim] or a_word_claims[a_at:a_at + 1] != [a_claim]
-        if min(abs(a_at - after_word), abs(a_at - before_word)) < _MOVED + 2 * closes and (not same_claim or a_claim in same_claim):
-            continue
+        if not same_claim or a_claim in same_claim:
+            if min(abs(a_at - after_word), abs(a_at - before_word)) < _MOVED:
+                continue
+            # "only in the rural counties" and "in the rural counties only" say the same
+            b_next = b_words[b_at] if b_word_claims[b_at:b_at + 1] == [b_claim] else None
+            a_next = a_words[a_at] if a_word_claims[a_at:a_at + 1] == [a_claim] else None
+            if (b_next is None and a_next in _PREPOSITIONS) or (a_next is None and b_next in _PREPOSITIONS):
+                continue
         reordered = sorted(b_words) == sorted(a_words) and b_words != a_words
         if reordered and b_words[max(0, b_at - 2):b_at + 1] == a_words[max(0, a_at - 2):a_at + 1]:
             continue
@@ -367,19 +392,37 @@ _TREND_RE = re.compile(
 
 # "additional samples" may become "more samples": without "than", these words can still stand for a trend already
 # stated ("rose" -> "was higher") but never count as a new one.
-_BARE_COMPARATIVE_RE = re.compile(r"\b(?:higher|lower|greater|less|more|larger|smaller)\b(?![^.;]*\bthan\b)", re.IGNORECASE)
+# The same holds for a signed number, whose sign the number check follows ('-3.8%' -> 'an absolute change of 3.8%').
+_BARE_COMPARATIVE_RE = re.compile(r"(?<![\w.])[+\-−]\d[\d.]*|\b(?:higher|lower|greater|less|more|larger|smaller)\b(?![^.;]*\bthan\b)", re.IGNORECASE)
+
+
+_NOT_TREND_RE = re.compile(
+    r"\brais(?:e[sd]?|ing)\s+(?:\w+\s+){0,2}(?:questions?|concerns?|issues?|possibilit\w+|doubts?)|"
+    r"\b(?:fell|fall(?:s|en|ing)?)\s+(?:with)?(?:in|into|under|outside|between)\b|"
+    r"\b(?:more|less|fewer|greater|higher|lower)\s+than\s+\d", re.IGNORECASE)
 
 
 def _trend_added_or_lost(before_text: str, after_text: str) -> bool:
-    """A sentence that stated no change now states one, or the reverse."""
-    before, after = _split_sents(before_text), _split_sents(after_text)
-    if len(before) != len(after):
-        before, after = [before_text], [after_text]
-    stated = [[len(_TREND_RE.findall(_BARE_COMPARATIVE_RE.sub(" ", s))) for s in side] for side in (before, after)]
-    if sum(stated[0]) == sum(stated[1]) or not (_direction_sequence(before_text) or _direction_sequence(after_text)):
-        return False
-    return any((b_n and not _TREND_RE.search(a)) or (a_n and not _TREND_RE.search(b))
-               for b, a, b_n, a_n in zip(before, after, *stated))
+    """A claim that stated no change now states one, or the reverse."""
+    for splitter in (r"[;；]|,\s*(?:while|whereas|but)\b|[，,]\s*(?:而|但)", r"(?!)"):
+        before, after = ([_NOT_TREND_RE.sub(" ", c) for c in _claims(t, splitter)] for t in (before_text, after_text))
+        if len(before) == len(after):
+            break
+    else:
+        before, after = [_NOT_TREND_RE.sub(" ", before_text)], [_NOT_TREND_RE.sub(" ", after_text)]
+
+    def words(claim: str) -> list[str]:
+        return [_stem(w) for w in re.findall(r"[\u3400-\u9fff]|[^\W_]+", _TREND_RE.sub(" ", claim).lower())]
+
+    a_words = [words(a) for a in after]
+    for i, claim in enumerate(before):   # each claim is compared with the one that shares most of its words
+        likeness = [SequenceMatcher(None, words(claim), a, autojunk=False).ratio() + (k == i) * 1e-6
+                    for k, a in enumerate(a_words)]
+        other = after[likeness.index(max(likeness))]
+        b_states, a_states = (_TREND_RE.search(_BARE_COMPARATIVE_RE.sub(" ", c)) for c in (claim, other))
+        if (b_states and not _TREND_RE.search(other)) or (a_states and not _TREND_RE.search(claim)):
+            return True
+    return False
 
 
 def meaning_drift(before_text: str, after_text: str) -> list[dict[str, Any]]:
