@@ -27,7 +27,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from audit_docx_structure import inspect as inspect_docx  # noqa: E402
-from audit_text_consistency import tex_project_files  # noqa: E402
+from audit_text_consistency import tex_project_files, text_macro_definitions  # noqa: E402
 from build_context_envelope import (  # noqa: E402
     M_NS,
     W_NS,
@@ -474,6 +474,16 @@ def _apply_text_edits(
                 "Otherwise edit the source by hand from the verified reply and keep its commands.",
                 exit_code=1,
             )
+        if ms_path.suffix.lower() == ".tex" and matches == 1:
+            spot = updated.index(old_text)
+            for start, end, _kind, name, _value in text_macro_definitions(updated):
+                if start < spot + len(old_text) and spot < end:
+                    raise ApplyPassError(
+                        "SOURCE_SPAN_IN_MACRO",
+                        f"The text of {rep['block_id']} is defined in \\{name}, which other places may use. Nothing was changed. "
+                        "Edit the definition by hand if every use should change.",
+                        exit_code=1,
+                    )
         if ms_path.suffix.lower() == ".tex":   # an unescaped % would comment out the rest of the line
             new_text = re.sub(r"(?<!\\)([%&#])", r"\\\1", new_text)
         if matches > 1:

@@ -58,13 +58,16 @@ def docx_text(path: Path) -> str:
     return "\n".join(parts)
 
 
-def expand_text_macros(text: str) -> str:
-    """Put the value of argument-free macros such as \\newcommand{\\method}{FlowNet} where they are used."""
-    names: dict[str, str] = {}
-    head = re.compile(r"\\(?:(?:re)?newcommand|providecommand|DeclareRobustCommand)\*?\s*\{?\\([A-Za-z]+)\}?\s*(?=\{)|\\def\s*\\([A-Za-z]+)\s*(?=\{)")
-    kept, at = [], 0
-    for match in head.finditer(text):
-        if match.start() < at:
+_MACRO_HEAD = re.compile(
+    r"\\(?P<kind>newcommand|renewcommand|providecommand|DeclareRobustCommand)\*?\s*\{?\\(?P<name>[A-Za-z]+)\}?\s*(?P<args>(?:\[[^\]]*\]\s*)*)(?=\{)"
+    r"|\\(?P<def>def)\s*\\(?P<dname>[A-Za-z]+)\s*(?P<dargs>(?:#\d[^{#]*)*)(?=\{)")
+
+
+def text_macro_definitions(text: str) -> list[tuple[int, int, str, str, str]]:
+    """Start, end, kind, name and value of every macro definition."""
+    found: list[tuple[int, int, str, str, str]] = []
+    for match in _MACRO_HEAD.finditer(text):
+        if found and match.start() < found[-1][1]:
             continue
         depth, end = 0, match.end()
         while end < len(text):
@@ -72,24 +75,38 @@ def expand_text_macros(text: str) -> str:
             end += 1
             if depth == 0:
                 break
-        value = text[match.end() + 1:end - 1]
-        if (match[1] or match[2]).startswith("the") or "#" in value or "\\begin" in value or len(value) > 200:
-            continue
-        value = re.sub(r"\\xspace\b", "", value)
-        names[match[1] or match[2]] = re.sub(r"^\{\\(?:sc|bf|it|tt|em)\s+([^{}]*)\}$|^\\text(?:sc|bf|it|tt|sf)\{([^{}]*)\}$",
-                                             lambda m: m[1] or m[2], value)
-        kept.append(text[at:match.start()])
+        found.append((match.start(), end, match["kind"] or "def", match["name"] or match["dname"],
+                      ("#" if match["args"] or match["dargs"] else "") + text[match.end() + 1:end - 1]))   # "#": takes arguments
+    return found
+
+
+def expand_text_macros(text: str) -> str:
+    """Put the value of argument-free macros such as \\newcommand{\\method}{FlowNet} where they are used, in document order."""
+    names: dict[str, str] = {}
+    use = re.compile(r"\\([A-Za-z]+)(?:\{\}|\\(?= ))?")
+    limit = 4 * len(text) + 10000
+
+    def fill(part: str) -> str:
+        for _ in range(3):   # a macro may use another one
+            updated = use.sub(lambda m: names.get(m[1], m[0]), part)
+            if updated == part or len(updated) > limit:
+                break
+            part = updated
+        return part
+
+    out, at = [], 0
+    for start, end, kind, name, value in text_macro_definitions(text):
+        out.append(fill(text[at:start]))
         at = end
-    text = "".join(kept) + text[at:]
-    if not names:
-        return text
-    use = re.compile(r"\\(" + "|".join(sorted(map(re.escape, names), key=len, reverse=True)) + r")(?![A-Za-z])(?:\{\}|\\(?= ))?")
-    for _ in range(3):   # a macro may use another one
-        updated = use.sub(lambda m: names[m[1]], text)
-        if updated == text or len(updated) > 4 * len(text) + 10000:
-            break
-        text = updated
-    return text
+        if name.startswith("the") or "#" in value or "\\begin" in value or len(value) > 200:
+            names.pop(name, None)   # a definition this function does not follow
+            out.append(text[start:end])
+        elif kind != "providecommand" or name not in names:
+            value = re.sub(r"\\xspace\b", "", value)
+            names[name] = re.sub(r"^\{\\(?:sc|bf|it|tt|em)\s+([^{}]*)\}$|^\\text(?:sc|bf|it|tt|sf)\{([^{}]*)\}$",
+                                 lambda m: m[1] or m[2], value)
+    out.append(fill(text[at:]))
+    return "".join(out)
 
 
 def tex_project_files(main: Path) -> tuple[list[Path], list[str]]:

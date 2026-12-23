@@ -375,3 +375,20 @@ def test_moved_full_stop_does_not_excuse_a_moved_only():
     assert verify_strict_preservation(before, after)["status"] == "FAIL"
     kept = "We sampled during May, and only the treatment reduced flow in the dry season. Rainfall varied."
     assert verify_strict_preservation(before, kept)["status"] == "PASS"
+
+
+# --- review comments on 2.8.0
+
+def test_macros_follow_document_order():
+    text = expand_text_macros("\\newcommand{\\size}{100}First: \\size. \\renewcommand{\\size}{200}Second: \\size. \\providecommand{\\size}{300}Third: \\size.")
+    assert text == "First: 100. Second: 200. Third: 200."
+    assert "2x" not in expand_text_macros("\\newcommand{\\x}{2x}\\renewcommand{\\x}[1]{#1} \\def\\x{a#1b} \\x")
+
+
+def test_write_back_never_edits_a_shared_macro(tmp_path):
+    path = tmp_path / "p.tex"
+    source = "\\newcommand{\\finding}{The rule saves time.}\n\\begin{document}\n\\finding\n\n\\finding\n\\end{document}\n"
+    path.write_text(source, encoding="utf-8")
+    with pytest.raises(avp.ApplyPassError, match="finding"):
+        write_back_text(path, "The rule saves time.", "The rule saves money.")
+    assert not path.with_name("out.tex").exists()
