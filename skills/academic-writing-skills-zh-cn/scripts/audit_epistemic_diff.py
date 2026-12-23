@@ -313,28 +313,37 @@ def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) ->
     Position is followed through the shared words, not through sentence numbers, so a moved full stop is
     harmless. Where the words themselves were reordered, the marker's own neighbours are compared instead.
     """
-    def split(text: str) -> tuple[list[str], list[int]]:
-        text = marker.sub(" \0 ", RHETORICAL_NOT_ONLY_RE.sub(r"\1", text).lower())
+    def split(text: str) -> tuple[list[str], list[int], list[int], list[int]]:
         words: list[str] = []
+        word_claims: list[int] = []
         places: list[int] = []
-        for token in re.findall(r"\0|[\u3400-\u9fff]|[^\W_]+", text):
-            if token == "\0":
-                places.append(len(words))
-            else:
-                words.append(token)
-        return words, places
+        place_claims: list[int] = []
+        for claim, sentence in enumerate(re.split(r"[;；]", ";".join(_split_sents(text)))):
+            marked = marker.sub(" \0 ", RHETORICAL_NOT_ONLY_RE.sub(r"\1", sentence).lower())
+            for token in re.findall(r"\0|[\u3400-\u9fff]|[^\W_]+", marked):
+                if token == "\0":
+                    places.append(len(words))
+                    place_claims.append(claim)
+                else:
+                    words.append(token)
+                    word_claims.append(claim)
+        return words, word_claims, places, place_claims
 
-    (b_words, b_places), (a_words, a_places) = split(before_text), split(after_text)
+    b_words, b_word_claims, b_places, b_claims = split(before_text)
+    a_words, a_word_claims, a_places, a_claims = split(after_text)
     if not b_places or len(b_places) != len(a_places):
         return False
     matcher = SequenceMatcher(None, b_words, a_words, autojunk=False)
     if matcher.ratio() < 0.8:
         return False   # too much rewording to follow a position
     spots = {b + k: a + k for b, a, size in matcher.get_matching_blocks() for k in range(size)}
-    for b_at, a_at in zip(b_places, a_places):
+    for b_at, a_at, b_claim, a_claim in zip(b_places, a_places, b_claims, a_claims):
         after_word = next((spots[k] for k in range(b_at, len(b_words)) if k in spots), len(a_words))
         before_word = next((spots[k] + 1 for k in range(b_at - 1, -1, -1) if k in spots), 0)
-        if min(abs(a_at - after_word), abs(a_at - before_word)) < _MOVED:
+        same_claim = {a_word_claims[a] for b, a in spots.items() if b_word_claims[b] == b_claim}
+        # "only in rural counties" and "in rural counties only" say the same
+        closes = b_word_claims[b_at:b_at + 1] != [b_claim] or a_word_claims[a_at:a_at + 1] != [a_claim]
+        if min(abs(a_at - after_word), abs(a_at - before_word)) < _MOVED + 2 * closes and (not same_claim or a_claim in same_claim):
             continue
         reordered = sorted(b_words) == sorted(a_words) and b_words != a_words
         if reordered and b_words[max(0, b_at - 2):b_at + 1] == a_words[max(0, a_at - 2):a_at + 1]:
@@ -355,15 +364,21 @@ _TREND_RE = re.compile(
     r"[高低優优劣][於于]", re.IGNORECASE)
 
 
+# "additional samples" may become "more samples": without "than", these words can still stand for a trend already
+# stated ("rose" -> "was higher") but never count as a new one.
+_BARE_COMPARATIVE_RE = re.compile(r"\b(?:higher|lower|greater|less|more|larger|smaller)\b(?![^.;]*\bthan\b)", re.IGNORECASE)
+
+
 def _trend_added_or_lost(before_text: str, after_text: str) -> bool:
     """A sentence that stated no change now states one, or the reverse."""
-    before, after = ([len(_TREND_RE.findall(s)) for s in _split_sents(t)] for t in (before_text, after_text))
-    if sum(before) == sum(after):
-        return False
+    before, after = _split_sents(before_text), _split_sents(after_text)
     if len(before) != len(after):
-        before, after = [sum(before)], [sum(after)]
-    directed = [bool(_direction_sequence(t)) for t in (before_text, after_text)]
-    return any(directed) and any(bool(b) != bool(a) for b, a in zip(before, after))
+        before, after = [before_text], [after_text]
+    stated = [[len(_TREND_RE.findall(_BARE_COMPARATIVE_RE.sub(" ", s))) for s in side] for side in (before, after)]
+    if sum(stated[0]) == sum(stated[1]) or not (_direction_sequence(before_text) or _direction_sequence(after_text)):
+        return False
+    return any((b_n and not _TREND_RE.search(a)) or (a_n and not _TREND_RE.search(b))
+               for b, a, b_n, a_n in zip(before, after, *stated))
 
 
 def meaning_drift(before_text: str, after_text: str) -> list[dict[str, Any]]:

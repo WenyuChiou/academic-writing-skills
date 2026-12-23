@@ -354,7 +354,12 @@ def test_citations_without_a_reference_list_are_reported(tmp_path):
     ("Flow remained stable during summer.", "Flow increased during summer.", True),
     ("流量在夏季維持穩定。", "流量在夏季增加。", True),
     ("Flow increased during summer.", "Flow remained stable during summer.", True),
+    ("Treatment never worked. Placebo worked.", "Treatment worked. Placebo never worked.", True),
+    ("甲組未上升。乙組上升。", "甲組上升。乙組未上升。", True),
     # Harmless edits
+    ("Flow increased. We collected additional samples.", "Flow increased. We collected more samples.", False),
+    ("Flow rose in summer.", "Flow was higher in summer.", False),
+    ("The effect held only in rural counties.", "The effect held in rural counties only.", False),
     ("We compared two groups. Excluding Group A, which was not sampled in May, the gap closed.",
      "We compared two groups, excluding Group A, which was not sampled in May. The gap closed.", False),
     ("In urban counties, flow did not rise.", "Flow did not rise in urban counties.", False),
