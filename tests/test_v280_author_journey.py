@@ -449,7 +449,8 @@ def test_stale_number_under_a_unit_header():
     assert not cues(wells, wells.replace("72 days", "75 days"), "COHER003")
     for head, row, found in (("Days | Wells", "75 | 72", False), ("Weekdays | Wells", "72 | 4", False), ("Wells | Days", "4 | 72", True),
                               ("Wells | Recovery", "4 | 72 days", True), ("Wells | Days", "4 | 72 ± 5", True), ("Wells | Days", "4 | 72.5", False),
-                              ("Wells | Recovery", "72 | 4 days", False)):
+                              ("Wells | Recovery", "72 | 4 days", False), ("Wells | Recovery", "4 | -72 days", False),
+                              ("Wells | Recovery", "4 | −72 days", False), ("Wells | Days", "4 | -72", False), ("Wells | Recovery", "4 | 60-72 days", True)):
         wide = f"# P\n\nRecovery took 72 days.\n\nTable 1. Recovery.\n\n| Group | {head} |\n|---|---|---|\n| Dry | {row} |\n"
         assert bool(cues(wide, wide.replace("72 days", "75 days", 1), "COHER003")) is found, (head, row)
 

@@ -163,7 +163,7 @@ def _under_unit(table: dict[str, Any], value: str, unit: str) -> bool:
     """Whether a cell holds the value with its unit, or under a header or beside a row label that names it, such as 72 under "Days"."""
     word = rf"{re.escape(unit.rstrip('s'))}s?(?![A-Za-z])"
     named = re.compile(rf"(?<![A-Za-z]){word}", re.I)
-    inside = re.compile(rf"(?<![\d.,]){re.escape(value)}[\s-]*{word}", re.I)
+    inside = re.compile(rf"(?<![\d.,])(?<!(?<!\d)[-−]){re.escape(value)}[\s-]*{word}", re.I)
     first = re.compile(rf"[^\d\-−]*{re.escape(value)}(?!\d|[.,]\d)")   # also "72 (5)" and "72 ± 5"
     grid = table["grid"]
     header = grid[0] if grid else []
