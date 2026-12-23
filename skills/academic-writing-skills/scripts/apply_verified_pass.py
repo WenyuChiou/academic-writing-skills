@@ -239,9 +239,15 @@ def _plan_paragraph(p_elem: ET.Element, old_text: str, new_text: str) -> dict[st
                 start = k
     edges = {a for a, _ in old_tokens}
     old_words = {old_text[a:b] for a, b in old_tokens}
+    pieces: dict[str, list[str]] = {}   # H2O with a subscript is three tokens in both texts
+    for match in pattern.finditer(old_text):
+        pieces.setdefault(match[0], [old_text[a:b] for a, b in old_tokens if match.start() <= a and b <= match.end()])
     new_tokens: list[str] = []
     for match in pattern.finditer(new_text):
         word = match[0]
+        if word in pieces:
+            new_tokens += pieces[word]
+            continue
         cut = next((n for n in range(len(word) - 1, 0, -1)
                     if word not in old_words and word[:n] in old_words and word[n:] in old_words
                     and any(old_text.startswith(word, a) and a + n in edges for a in edges)), None)
@@ -459,6 +465,17 @@ def _apply_text_edits(
             if len(spans) == 1:
                 old_text = spans[0]
         matches = updated.count(old_text)
+        if matches == 1 and ms_path.suffix.lower() == ".tex":
+            # The same words in an included file may be the paragraph that was meant.
+            others = [part.name for part in tex_project_files(ms_path)[0][1:]
+                      if flexible.search(part.read_text(encoding="utf-8-sig").replace("\r\n", "\n"))]
+            if others:
+                raise ApplyPassError(
+                    "AMBIGUOUS_SOURCE_MATCH",
+                    f"Block text for {rep['block_id']} is in {ms_path.name} and in {', '.join(others)}; "
+                    "run the pass on the file that holds the paragraph",
+                    exit_code=1,
+                )
         if matches == 0:
             reason = "it may contain markup that the reader removes"
             if ms_path.suffix.lower() == ".tex":

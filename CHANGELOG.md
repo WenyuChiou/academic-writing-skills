@@ -11,6 +11,13 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.8.1] - 2026-12-23
+
+### Fixed
+- **After-edit check:** also follows changes in `longtable`, `thebibliography`, table captions, native Word equations, comparison signs written as commands (`\leq`, `\geq`), and two-digit values whose unit stands in the table header.
+- **Word write-back:** unchanged words with several formats, such as H2O with a subscript, stay unmarked.
+- **LaTeX write-back:** refuses when the main file and an included file hold the same paragraph.
+
 ## [2.8.0] - 2026-12-23
 
 Three invented papers (Chinese water resources in Markdown, computer science in multi-file LaTeX, social science in Word) were taken from outline to final review. These are the problems an author would have met.

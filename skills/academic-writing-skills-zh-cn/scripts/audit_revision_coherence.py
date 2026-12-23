@@ -38,6 +38,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audit_prose_patterns import clean_latex_prose, split_sentences_unified  # noqa: E402
 from audit_text_consistency import expand_text_macros  # noqa: E402
+from build_context_envelope import _serialize_omml  # noqa: E402
 
 SAME = 0.62       # below this a sentence no longer counts as the same sentence
 REREAD_LIMIT = 8  # dependents listed per edited paragraph
@@ -120,7 +121,9 @@ def read_manuscript(path: Path) -> str:
         text = re.sub(r"\\(sub)?(sub)?section\*?(?:\[[^\]]*\])?\{([^{}]*)\}",
                       lambda m: "\n\n" + "#" * (1 + bool(m[1]) + bool(m[2])) + f" {m[3]}\n\n", text)
         # Displays would otherwise leak caption and cell text into neighbouring prose.
-        text = expand_text_macros(text)
+        text = _SYMBOL_RE.sub(lambda m: _SYMBOLS[m[1]] + " ", expand_text_macros(text))
+        text = re.sub(r"\\begin\{thebibliography\}(?:\{[^{}]*\})?(.*?)\\end\{thebibliography\}", lambda m: "\n\n\\section{References}\n\n" + "\n\n".join(
+            " ".join(entry.split()) for entry in re.split(r"\\bibitem(?:\[[^\]]*\])?\{[^{}]*\}", m[1])[1:]) + "\n\n", text, flags=re.S)
         count, figures = iter(range(1, 1000)), iter(range(1, 1000))
         grids: list[str] = []
 
@@ -138,10 +141,21 @@ def read_manuscript(path: Path) -> str:
 
         text = re.sub(r"\\begin\{((?:equation|align|gather|multline|algorithm|algorithmic)\*?)\}(.*?)\\end\{\1\}", keep_equation, text, flags=re.S)
         text = re.sub(r"(\\)\[(.*?)\\\]", keep_equation, text, flags=re.S)
-        text = re.sub(r"\\begin\{((?:table|figure)\*?)\}.*?\\end\{\1\}", keep_table, text, flags=re.S)
+        text = re.sub(r"\\begin\{((?:table|figure|sidewaystable|wraptable|longtable)\*?)\}.*?\\end\{\1\}", keep_table, text, flags=re.S)
         text = clean_latex_prose(text)
         text = re.sub(r"TABLEGRID(\d+)X", lambda m: grids[int(m[1])], text)
     return text
+
+
+# Symbols whose loss would hide a reversed comparison.
+_SYMBOLS = {"leq": "≤", "le": "≤", "leqslant": "≤", "geq": "≥", "ge": "≥", "geqslant": "≥", "neq": "≠", "ne": "≠", "pm": "±", "mp": "∓",
+            "lt": "<", "gt": ">", "ll": "≪", "gg": "≫", "approx": "≈", "sim": "∼", "equiv": "≡", "times": "×", "div": "÷", "cdot": "·",
+            "uparrow": "↑", "downarrow": "↓", "rightarrow": "→", "to": "→", "leftarrow": "←", "in": "∈", "notin": "∉", "propto": "∝",
+            "infty": "∞", "checkmark": "✓"}
+_SYMBOL_RE = re.compile(r"\\(" + "|".join(sorted(_SYMBOLS, key=len, reverse=True)) + r")(?![A-Za-z])\s?")
+_LAYOUT = (r"textbf|textit|emph|textrm|textsc|texttt|textsf|text|mathbf|mathrm|mathit|bm|underline|small|footnotesize|scriptsize|tiny|"
+           r"normalsize|large|bfseries|itshape|centering|raggedright|raggedleft|arraybackslash|quad|qquad|hfill|hspace|vspace|addlinespace|"
+           r"rowcolor|cellcolor|label|protect|makecell|shortstack|endhead|endfirsthead|endfoot|endlastfoot|newline|left|right|mathsf|displaystyle")
 
 
 def _latex_grid(table: str, number: int) -> str:
@@ -149,12 +163,16 @@ def _latex_grid(table: str, number: int) -> str:
     def plain(value: str) -> str:
         value = re.sub(r"\\(?:multicolumn|multirow)\s*\{[^{}]*\}\s*\{[^{}]*\}", "", value)
         value = re.sub(r"\\(?:top|mid|bottom|c?mid)rule(?:\([^)]*\))?(?:\{[^{}]*\})?|\\hline|\\cline\{[^{}]*\}|\\centering", " ", value)
-        value = re.sub(r"\\(?!pm\b|[%&_#$])[A-Za-z]+\*?\s*", "", value).replace("\\pm", "±")
+        value = re.sub(r"\\(?:label|hspace|vspace|rowcolor|cellcolor)\*?(?:\[[^\]]*\])?\{[^{}]*\}", " ", value)
+        value = re.sub(rf"\\(?:{_LAYOUT})(?![A-Za-z])\*?\s*", "", value)
+        value = re.sub(r"\\([A-Za-z]+)\*?\s*", r"\1 ", value)   # keep the name of anything else, such as \\alpha
         return " ".join(re.sub(r"[{}$]|\\(?=[%&_#$])", "", value).split())
 
     caption = re.search(r"\\caption(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}", table)
     label = re.search(r"\\label\{([^}]+)\}", table)
-    body = re.search(r"\\begin\{(tabular[x*]?|array)\}(?:\[[^\]]*\])?(?:\{[^{}]*\})?\{(?:[^{}]|\{[^{}]*\})*\}(.*?)\\end\{\1\}", table, re.S)
+    if caption:
+        table = table[:caption.start()] + table[caption.end():]
+    body = re.search(r"\\begin\{(tabular[x*]?|array|longtable\*?)\}(?:\[[^\]]*\])?(?:\{[^{}]*\})?\{(?:[^{}]|\{[^{}]*\})*\}(.*?)\\end\{\1\}", table, re.S)
     rows = [[plain(c) for c in re.split(r"(?<!\\)&", row)] for row in re.split(r"\\\\(?:\[[^\]]*\])?", body[2])] if body else []
     lines = [f"Table {number}. {plain(caption[1]) if caption else label[1] if label else ''}", ""]
     return "\n".join(lines + ["| " + " | ".join(row) + " |" for row in rows if any(row)])
@@ -183,6 +201,7 @@ def _read_docx(path: Path) -> str:
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     with zipfile.ZipFile(path) as archive:
         root = ET.fromstring(archive.read("word/document.xml"))
+    math = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
     skipped = {f"{w}del", f"{w}moveFrom", f"{w}txbxContent"}
 
     def text_of(node: ET.Element) -> str:
@@ -190,6 +209,8 @@ def _read_docx(path: Path) -> str:
             return ""
         if node.tag == f"{w}t":
             return node.text or ""
+        if node.tag == f"{math}oMath":
+            return f" {_serialize_omml(node)} "
         if node.tag in (f"{w}tab", f"{w}br"):
             return " "
         return "".join(text_of(child) for child in node)
@@ -209,7 +230,10 @@ def _read_docx(path: Path) -> str:
             grid = [[" ".join(text_of(cell).replace("|", "/").split()) for cell in row.iter(f"{w}tc")] for row in para.iter(f"{w}tr")]
             blocks.append("\n".join("| " + " | ".join(row) + " |" for row in grid if any(row)))
             continue
-        value = text_of(para).strip()
+        value = " ".join(text_of(para).split())
+        if value and not any(t.text and t.text.strip() for t in para.iter(f"{w}t")):   # a displayed equation
+            blocks.append(f"$${value}$$")
+            continue
         style = para.find(f"{w}pPr/{w}pStyle")
         level = re.search(r"heading\s*([1-6])", style.get(f"{w}val", ""), re.I) if style is not None else None
         if value:
@@ -358,6 +382,8 @@ def _table_cues(before_text: str, after_text: str, after: list[dict[str, Any]]) 
             cue(table, "This table is new. Does the text introduce it and report what it shows?")
     for j, i in sorted(matches.items()):
         old, new = old_tables[i], new_tables[j]
+        if old["caption"] != new["caption"]:
+            cue(new, f"Caption changed. Before: {old['caption'][:160] or 'none'}. Do the cells, units, and sentences about this table still fit?")
         if old["grid"] == new["grid"]:
             continue
         gone = list((Counter(cells(old)) - Counter(cells(new))).elements())
@@ -980,7 +1006,10 @@ def compare(before_text: str, after_text: str) -> dict[str, Any]:
                                  f"{', '.join(sorted(shared))} was replaced in paragraph {item['p']} "
                                  "but remains here. Is this the same quantity?"})
             for table in tables:
-                held = sorted(n for n in lost if " " not in n and any(
+                words = " ".join([table["caption"], *(c for row in table["grid"] for c in row)]).lower()
+                held = sorted(n for n in lost if " " in n and n.split()[1].rstrip("s") in words   # 72 under "Days"
+                              and any(re.sub(r"\D+$", "", c) == n.split()[0] for row in table["grid"] for c in row))
+                held += sorted(n for n in lost if " " not in n and any(
                     re.search(rf"(?<![\d.,]){re.escape(n.strip('-%'))}(?![\d]|[.,]\d)", c) for row in table["grid"] for c in row))
                 if held:
                     cues.append({"code": "COHER003", "at": {"paragraph": None, "sentence": None, "section": table["name"],
