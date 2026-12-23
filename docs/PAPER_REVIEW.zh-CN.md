@@ -31,4 +31,4 @@
 
 ## 安装
 
-`paper-review` 随 [Academic Writing Skills](../README.zh-CN.md#安装与快速上手) 一并安装（含英文、繁中、简中入口）。审查完想直接修改草稿，请切换至 [Academic Writing Skills](../README.zh-CN.md)。
+`paper-review` 随 [Academic Writing Skills](../README.zh-CN.md#安装与快速上手) 一并安装（含英文、繁中、简中入口）。免 CLI 网页版（ChatGPT、Claude.ai、Meta Muse App）请一并上传 `skills/paper-review-zh-cn/SKILL.md` 与 `skills/academic-writing-skills-zh-cn/SKILL.md`（基础完整性规则）；手动文件夹安装亦须同时复制同语言两个文件夹。审查完想直接修改草稿，请切换至 [Academic Writing Skills](../README.zh-CN.md)。

@@ -31,4 +31,4 @@ Locate each finding and explain its evidence and consequence. Do not edit the fi
 
 ## Install
 
-`paper-review` ships inside [Academic Writing Skills](../README.md#install-and-quick-start) (`en`, `zh-tw`, `zh-cn` entries included). To actually edit the draft after review, switch to [Academic Writing Skills](../README.md).
+`paper-review` ships inside [Academic Writing Skills](../README.md#install-and-quick-start) (`en`, `zh-tw`, `zh-cn` entries included). For no-CLI apps (ChatGPT, Claude.ai, Meta Muse App), upload both `skills/paper-review/SKILL.md` and `skills/academic-writing-skills/SKILL.md` (base integrity rules); manual folder installs should also copy both same-language folders. To edit the draft after review, switch to [Academic Writing Skills](../README.md).

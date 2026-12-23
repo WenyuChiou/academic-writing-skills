@@ -72,8 +72,8 @@ Try the **[3-minute interactive sandbox](./examples/quickstart/README.md)**, or 
 |---|---|---|
 | **Claude Code** | `claude plugin marketplace add WenyuChiou/ai-research-skills`<br>`claude plugin install academic-writing-skills@ai-research-skills --scope user` | Full skills + scripts + `.docx` Track Changes |
 | **Antigravity / OpenClaw / Cursor / Meta Muse Code** | Clone into `~/.agents/skills/academic-writing-skills`, then run:<br>`python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales` | Full skills + scripts + `.docx` Track Changes |
-| **Factory Droid / Codex / OpenCode / Hermes Agent** | Copy chosen `skills/<name>` folder(s) into `.factory/skills/`, `.agents/skills/`, `.opencode/skills/`, or `~/.hermes/skills/` | Full skills + scripts (with host shell) |
-| **ChatGPT / Claude.ai / Meta Muse App** | Upload `skills/academic-writing-skills/SKILL.md` (or `-zh-tw` / `-zh-cn`) with your draft | Writing & review rules only |
+| **Factory Droid / Codex / OpenCode / Hermes Agent** | Copy `skills/academic-writing-skills/` (and `skills/paper-review/` for review) into `.factory/skills/`, `.agents/skills/`, `.opencode/skills/`, or `~/.hermes/skills/` | Full skills + scripts (with host shell) |
+| **ChatGPT / Claude.ai / Meta Muse App** | Upload `skills/academic-writing-skills/SKILL.md` or `skills/paper-review/SKILL.md` (or `-zh-tw` / `-zh-cn`) with your draft | Writing & review rules only |
 
 ```bash
 python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft

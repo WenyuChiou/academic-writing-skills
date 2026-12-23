@@ -103,8 +103,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/overlay-contract.md",
       "target": "skills/academic-writing-skills-zh-cn/references/overlay-contract.md",
-      "source_sha256": "10ace6c61f410350a1ab2edf6982b63da391ca5bca44e65e41d277b7d081276e",
-      "target_sha256": "e93b82a31ba5531de26c82e6417d7230208cf3255e7ca0aeb2b6d63f3adaea64"
+      "source_sha256": "ea4eaefa85bbadb0d625a9b3e6c8c5dcbe05cef6d50866308f796a4ebb14cb12",
+      "target_sha256": "4617ab1deb935168f521eb6e1fd190f43ab1a41b2b1fe86e28a6793daae5ac8f"
     },
     {
       "locale": "zh-CN",
@@ -166,15 +166,15 @@
       "locale": "zh-CN",
       "source": "skills/paper-review/SKILL.md",
       "target": "skills/paper-review-zh-cn/SKILL.md",
-      "source_sha256": "151e1cac29d90426392c6810dcf08ea4fe4e0a85febedea91615423adede51c9",
-      "target_sha256": "0ad56bb1d783b609c666749c4fe1ffd5c8d6e5a5e4e245ddf0247aedacbfdaa0"
+      "source_sha256": "d199f95652c20546ba89d2aa4f479e740501c994b1d92d29ee9256e430e42b71",
+      "target_sha256": "c98bb1bdf5f52f3819f58e9b96ca51542c5f91f69a98a6ff6ba4587f51246139"
     },
     {
       "locale": "zh-CN",
       "source": "skills/paper-review/references/advisor-strict-overlay.md",
       "target": "skills/paper-review-zh-cn/references/advisor-strict-overlay.md",
-      "source_sha256": "bb5755b3c65370b30bedb644642e63bdc2d1acf9da32cf8b2b902a6e41621491",
-      "target_sha256": "f86cc87ac5da36aeb0cac4e0e4162e73e70560b75e7e9310aad5d6412e269ebc"
+      "source_sha256": "6089cec294eab948f0382e57252f5ecd6f8e2530d9d70ef4c122507109d0badb",
+      "target_sha256": "cb9a122d54b23af24bd0a4b0739fabde0c9002dbd286de2b45885442c689ff79"
     },
     {
       "locale": "zh-CN",
@@ -341,8 +341,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/overlay-contract.md",
       "target": "skills/academic-writing-skills-zh-tw/references/overlay-contract.md",
-      "source_sha256": "10ace6c61f410350a1ab2edf6982b63da391ca5bca44e65e41d277b7d081276e",
-      "target_sha256": "c40af70a5a9e29a311e6b3e8112ccfa493d3786922120bffd9e2d2f15ec37e12"
+      "source_sha256": "ea4eaefa85bbadb0d625a9b3e6c8c5dcbe05cef6d50866308f796a4ebb14cb12",
+      "target_sha256": "1f9987609ba8c7113ac3856cea65a245a1498e39c7244be42aa8aad95e170e73"
     },
     {
       "locale": "zh-TW",
@@ -404,15 +404,15 @@
       "locale": "zh-TW",
       "source": "skills/paper-review/SKILL.md",
       "target": "skills/paper-review-zh-tw/SKILL.md",
-      "source_sha256": "151e1cac29d90426392c6810dcf08ea4fe4e0a85febedea91615423adede51c9",
-      "target_sha256": "9c086f403b3142e72946bb6f89d99aa9377ab17a61c27b96319d1088ac7dfd2e"
+      "source_sha256": "d199f95652c20546ba89d2aa4f479e740501c994b1d92d29ee9256e430e42b71",
+      "target_sha256": "8434ffe2d8d55ffff7c868716d6f75f83baef590d32df9f0149623ec3c92e1b2"
     },
     {
       "locale": "zh-TW",
       "source": "skills/paper-review/references/advisor-strict-overlay.md",
       "target": "skills/paper-review-zh-tw/references/advisor-strict-overlay.md",
-      "source_sha256": "bb5755b3c65370b30bedb644642e63bdc2d1acf9da32cf8b2b902a6e41621491",
-      "target_sha256": "b6e169af75d35519971eeae2e3ad699ae55fc6c6d45118200964a23944b63ab8"
+      "source_sha256": "6089cec294eab948f0382e57252f5ecd6f8e2530d9d70ef4c122507109d0badb",
+      "target_sha256": "0b408e9f3f422f4420023258a2b7c287524d6930716623f50d43ae64d61121d4"
     },
     {
       "locale": "zh-TW",

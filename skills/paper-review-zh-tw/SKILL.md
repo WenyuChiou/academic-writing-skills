@@ -111,7 +111,7 @@ description: "運用漸進式的方法、領域、審稿輪次與選用的審稿
 **按需展開細節（依載體漸進揭露）：**
 
 - 輸出為 Markdown 或 HTML 檔案時，將 `### Suggested Improvements`、`### Section-Linked Comments`、`### Cross-Round Status` 與 `### Review Record` 收合進 `<details>` 區塊。
-- 在對話、終端機或 Word 中，僅呈現第一屏，並於文末以一句話詢問是否需要展開其餘建議與逐節意見。
+- 在對話、終端機或 Word 中，預設僅呈現第一屏（除非使用者已明確要求代碼化檢核紀錄、逐節審查或投稿前閘門稽核），並於文末以一句話詢問是否需要展開其餘建議與逐節意見。
 
 ### 跨輪次狀態
 

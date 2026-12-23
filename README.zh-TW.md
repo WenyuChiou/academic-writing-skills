@@ -72,8 +72,8 @@
 |---|---|---|
 | **Claude Code** | `claude plugin marketplace add WenyuChiou/ai-research-skills`<br>`claude plugin install academic-writing-skills@ai-research-skills --scope user` | 完整技能＋腳本＋`.docx` 追蹤修訂 |
 | **Antigravity / OpenClaw / Cursor / Meta Muse Code** | clone 到 `~/.agents/skills/academic-writing-skills`，執行：<br>`python scripts/install_flat_host_shims.py --dest ~/.agents/skills --include-locales` | 完整技能＋腳本＋`.docx` 追蹤修訂 |
-| **Factory Droid / Codex / OpenCode / Hermes Agent** | 將選定的 `skills/<name>` 資料夾複製至 `.factory/skills/`、`.agents/skills/`、`.opencode/skills/` 或 `~/.hermes/skills/` | 完整技能＋腳本（需 shell） |
-| **ChatGPT / Claude.ai / Meta Muse App** | 上傳 `skills/academic-writing-skills-zh-tw/SKILL.md` 與草稿 | 純規則引導（不含本機腳本） |
+| **Factory Droid / Codex / OpenCode / Hermes Agent** | 將 `skills/academic-writing-skills-zh-tw/`（審查加複製 `skills/paper-review-zh-tw/`）複製至 `.factory/skills/`、`.agents/skills/`、`.opencode/skills/` 或 `~/.hermes/skills/` | 完整技能＋腳本（需 shell） |
+| **ChatGPT / Claude.ai / Meta Muse App** | 上傳 `skills/academic-writing-skills-zh-tw/SKILL.md` 或 `skills/paper-review-zh-tw/SKILL.md` 與草稿 | 純規則引導（不含本機腳本） |
 
 ```bash
 python skills/academic-writing-skills/scripts/manuscript_check.py my_paper.docx --stage draft

@@ -100,7 +100,7 @@ State each issue once (do not repeat it across priority, section, writing, and n
 **Expandable details (progressive disclosure by channel):**
 
 - When writing Markdown or HTML files, put `### Suggested Improvements`, `### Section-Linked Comments`, `### Cross-Round Status`, and `### Review Record` inside `<details>` blocks.
-- In chat, terminal, or Word output, show only the first screen and offer the remaining notes in one closing line (for example, listing how many minor or section comments are available if the author wants them expanded).
+- In chat, terminal, or Word output, show only the first screen by default (unless the user explicitly requested a coded check record, section-by-section review, or submission-gate audit) and offer the remaining notes in one closing line.
 
 ### Cross-Round Status
 
