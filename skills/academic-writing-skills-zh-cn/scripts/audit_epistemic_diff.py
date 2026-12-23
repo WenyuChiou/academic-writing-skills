@@ -300,13 +300,15 @@ def _citation_set(text: str) -> set[str]:
              for m in _LAST_NAME_YEAR_RE.finditer(text) for work in _works(m[3])}
     named |= {f"zh:{m[1]}+{m[2]}:{work}" for m in _ZH_COAUTHORS_RE.finditer(text)
               if m[1] not in _ZH_NOT_NAMES for work in _works(m[3])}
-    # The author is kept only when it starts with a surname: '我們在冬季取樣，2020和2021年' is not a citation of '取樣'.
+    # '我們在田間，2020、2021 年' is a calendar statement: outside brackets, 年 marks one.
     named |= {f"zh-also:{m[1] if re.match(_ZH_SURNAME, m[1]) else ''}:{work}"
-              for m in _ZH_AUTHOR_YEARS_RE.finditer(text) for work in _works(m[2])[1:]}
+              for m in _ZH_AUTHOR_YEARS_RE.finditer(text) if re.search(r"[（(\[［][^）)\]］]*$", text[:m.end()]) or not re.match(r"\s*年", text[m.end():])
+              for work in _works(m[2])[1:]}
     return named | {key for key in _extract_citations(text) if key.startswith(("zh:", "num:", "tex:", "pandoc:"))}
 
 
 _MOVED = 3   # words (or Chinese characters) that a marker may pass without being called moved
+_CLAUSE_BREAK = r"[;；]|,\s*(?:and|while|whereas|but)\b|[，,]\s*(?:而|但)"
 _AUXILIARIES = frozenset("do does did".split())
 _FUNCTION_WORDS = frozenset("the a an is are was were be been remain remained this that these those it".split())
 _PREPOSITIONS = frozenset("in at on for to among during with within under after before when where from by between".split())
@@ -316,8 +318,16 @@ def _claims(text: str, splitter: str = r"[;；]") -> list[str]:
     return [c for c in re.split(splitter, ";".join(_split_sents(text))) if c.strip(" .。;；")]
 
 
+_BASE_FORMS = {form: base for base, forms in {
+    "rise": "rose risen", "fall": "fell fallen", "grow": "grew grown", "shrink": "shrank shrunk", "find": "found",
+    "show": "shown", "hold": "held", "lead": "led", "become": "became", "begin": "began begun", "keep": "kept",
+    "lose": "lost", "make": "made", "give": "gave given", "take": "took taken", "see": "saw seen"}.items()
+    for form in forms.split()}
+
+
 def _stem(word: str) -> str:
     """'did not reduce' and 'reduced' must line up, so endings are cut."""
+    word = _BASE_FORMS.get(word, word)
     return re.sub(r"(?:ing|ed|es|s|e)$", "", word) if len(word) > 4 else word
 
 
@@ -372,9 +382,26 @@ def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) ->
         pairs = _pair_claims(*by_claim)
         if sorted(pairs, key=str) == sorted(range(len(pairs)), key=str) and pairs != sorted(pairs):
             return any(n != a_contents[k][1] for (_, n), k in zip(b_contents, pairs))   # sentences were reordered
+        same_order = pairs == list(range(len(pairs)))
+        if [n for _, n in b_contents] != [n for _, n in a_contents]:
+            # A marker changed sentence. Only a moved full stop, which leaves the words in place, excuses that.
+            b_plain, a_plain = ([w for w in words if w not in ("and", "but")] for words in (b_words, a_words))
+            if SequenceMatcher(None, b_plain, a_plain, autojunk=False).ratio() < 0.9:
+                return True
+        elif same_order and len(pairs) > 1:
+            return any(_marker_moved(b, a, marker) for b, a in zip(_claims(before_text), _claims(after_text)))
     matcher = SequenceMatcher(None, b_words, a_words, autojunk=False)
     if matcher.ratio() < 0.8 and sorted(b_words) != sorted(a_words):
-        return len(b_contents) == len(a_contents) and [n for _, n in b_contents] != [n for _, n in a_contents]
+        b_clauses, a_clauses = ([RHETORICAL_NOT_ONLY_RE.sub(r"\1", c).lower() for c in _claims(t, _CLAUSE_BREAK)]
+                                for t in (before_text, after_text))
+        if len(b_clauses) != len(a_clauses):
+            return False
+        clause_words = [[[_stem(w) for w in re.findall(r"[\u3400-\u9fff]|[^\W_]+", marker.sub(" ", c)) if w not in _AUXILIARIES]
+                         for c in clauses] for clauses in (b_clauses, a_clauses)]
+        pairs = _pair_claims(*clause_words)
+        if None in pairs or len(set(pairs)) < len(pairs):
+            pairs = list(range(len(pairs)))   # no clear match: compare in order
+        return any(len(marker.findall(b)) != len(marker.findall(a_clauses[k])) for b, k in zip(b_clauses, pairs))
     spots = {b + k: a + k for b, a, size in matcher.get_matching_blocks() for k in range(size)}
     for b_at, a_at, b_claim, a_claim in zip(b_places, a_places, b_claims, a_claims):
         after_word = next((spots[k] for k in range(b_at, len(b_words)) if k in spots), len(a_words))

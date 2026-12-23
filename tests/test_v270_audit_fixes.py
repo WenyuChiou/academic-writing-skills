@@ -363,6 +363,14 @@ def test_citations_without_a_reference_list_are_reported(tmp_path):
     ("Rainfall increased; streamflow remained stable.", "Rainfall increased; streamflow increased.", True),
     ("Rainfall increased; streamflow remained stable.", "Rainfall remained stable; streamflow increased.", True),
     ("The temperature remained stable. The pressure increased.", "The pressure was steady. Temperature increased.", True),
+    ("Flow did not rise. Rainfall rose.", "Flow rose. Rainfall did not rise.", True),
+    ("Flow did not fall in May. Rainfall fell in May.", "Flow fell in May. Rainfall did not fall in May.", True),
+    ("Mean annual flow at the lower gauge did not rise after the dam was built. Mean annual rainfall over the basin rose.",
+     "Mean annual flow at the lower gauge rose after the dam was built. Mean annual rainfall over the basin did not rise.", True),
+    ("Samples were collected at the same station every day throughout the trial. "
+     "The treatment did not reduce flow, and rainfall increased during winter.",
+     "Samples were collected at the same station every day throughout the trial. "
+     "The treatment reduced streamflow, and precipitation did not increase during winter.", True),
     ("In May, group A did not differ but group B did differ.", "Group A did differ but in May group B did not differ.", True),
     # Harmless edits
     ("The treatment did not reduce flow. The control reduced flow.",
@@ -383,6 +391,11 @@ def test_citations_without_a_reference_list_are_reported(tmp_path):
     ("There was no change in flow in any of the monitored sites during the entire study period. Rainfall did not increase.",
      "Rainfall did not increase. There was no change in flow at any of the monitored sites during the entire study period.", False),
     ("The temperature remained stable. The pressure increased.", "The pressure increased. Temperature was steady.", False),
+    ("我們在田間，2020、2021 年均使用相同方法。", "我們在農田，2020、2021 年均使用相同方法。", False),
+    ("In urban counties, flow did not rise. Rainfall rose.", "Flow did not rise in urban counties. Rainfall rose.", False),
+    ("We sampled in May. Flow did not rise, and rainfall rose.", "We sampled in May, and flow did not rise. Rainfall rose.", False),
+    ("The treatment did not affect flow, and rainfall varied seasonally.",
+     "Rainfall varied by season, and the treatment did not affect flow.", False),
     ("We sampled more than 50 sites.", "We sampled over 50 sites.", False),
     ("我們在冬季取樣，2020和2021年都採用相同流程。", "我們在冬季採樣，2020和2021年都採用相同流程。", False),
     ("Flow increased. We collected additional samples.", "Flow increased. We collected more samples.", False),
@@ -405,3 +418,11 @@ def test_strict_proofread_follows_the_claim_not_the_sentence_number(before, afte
 def test_author_of_a_chinese_multi_year_citation_is_compared():
     drift = epistemic.meaning_drift("流量上升（張三，2020a、2020b）。", "流量上升（李四，2020a、2020b）。")
     assert [d["kind"] for d in drift] == ["citation"]
+    assert epistemic.meaning_drift("流量上升（參見張三，2020、2021）。", "流量上升（參見李四，2020、2021）。")
+    assert epistemic.meaning_drift("流量上升（見張三（2020）；李四，2021、2022）。", "流量上升（見張三（2020）；王五，2021、2022）。")
+    assert epistemic.meaning_drift("張三，2020、2021 都指出流量上升。", "李四，2020、2021 都指出流量上升。")
+    assert epistemic.meaning_drift("流量上升[張三，2020、2021]。", "流量上升[李四，2020、2021]。")
+    assert epistemic.meaning_drift("張三（2020、2021 年）指出流量上升。", "李四（2020、2021 年）指出流量上升。")
+    assert epistemic.meaning_drift("流量上升（張三，2020、2021 年）。", "流量上升（李四，2020、2021 年）。")
+    assert epistemic.meaning_drift("流量上升（ 張三，2020、2021）。", "流量上升（ 李四，2020、2021）。")
+    assert not epistemic.meaning_drift("流量上升（張三，2020、2021）。", "流量上升（ 張三，2020、2021）。")
