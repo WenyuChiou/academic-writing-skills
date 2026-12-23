@@ -20,11 +20,14 @@ the language-neutral checks, and the report says so.
   COHER007  retained text changed order
   COHER008  added sentence nearly repeats another sentence
   COHER009  numbered research question is never taken up again (outline only)
+  COHER011  headings or paragraph breaks changed around text that was kept
+  COHER010  a name was replaced in the edited text but the old one survives elsewhere (English)
 """
 
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from difflib import SequenceMatcher
 import json
 from pathlib import Path
@@ -112,13 +115,26 @@ def read_manuscript(path: Path) -> str:
         return _read_docx(path)
     text = path.read_text(encoding="utf-8-sig")
     if suffix == ".tex":
-        text = re.sub(r"(?<!\\)%.*", "", text)
+        text = expand_inputs(text, path.parent, (path.resolve(),))
         text = re.sub(r"\\(sub)?(sub)?section\*?(?:\[[^\]]*\])?\{([^{}]*)\}",
                       lambda m: "\n\n" + "#" * (1 + bool(m[1]) + bool(m[2])) + f" {m[3]}\n\n", text)
         # Displays would otherwise leak caption and cell text into neighbouring prose.
         text = re.sub(r"\\begin\{((?:table|figure)\*?)\}.*?\\end\{\1\}", "\n\n", text, flags=re.S)
         text = clean_latex_prose(text)
     return text
+
+
+def expand_inputs(text: str, root: Path, open_files: tuple[Path, ...]) -> str:
+    """Drop comments and put readable \\input and \\include files in place, in document order."""
+    def load(match: re.Match[str]) -> str:
+        name = match[1].strip()
+        for target in (root / name, root / f"{name}.tex"):
+            if target.is_file() and target.resolve() not in open_files:
+                inner = target.read_text(encoding="utf-8-sig")
+                return "\n" + expand_inputs(inner, root, (*open_files, target.resolve())) + "\n"
+        return match[0]
+
+    return re.sub(r"\\(?:input|include|subfile)\s*\{([^{}]+)\}", load, re.sub(r"(?<!\\)%.*", "", text))
 
 
 def _read_docx(path: Path) -> str:
@@ -166,7 +182,7 @@ def paragraphs_of(text: str) -> list[dict[str, Any]]:
     text = re.sub(r"\$\$.*?\$\$", " ", text, flags=re.S)
     text = re.sub(r"^(#{1,6}\s.*)$", r"\n\1\n", text, flags=re.M)
     rows: list[dict[str, Any]] = []
-    heading, level = "", 0
+    heading, level, skipping = "", 0, 0   # skipping: level of an open reference list, 0 when none
     for block in re.split(r"\n\s*\n", text):
         block = block.strip()
         if not block:
@@ -175,11 +191,17 @@ def paragraphs_of(text: str) -> list[dict[str, Any]]:
         if mark:
             heading, level = mark[2].strip(), len(mark[1])
             if _REFERENCES.match(heading):
-                break
+                skipping = level
+            if skipping and (skipping == level and _REFERENCES.match(heading) or level > skipping):
+                continue
+            skipping = 0
             rows.append({"heading": heading, "level": level, "text": "", "sentences": []})
             continue
-        if _REFERENCES.match(block):
-            break
+        if skipping:
+            continue
+        if _REFERENCES.match(block):   # a plain heading line; any marked heading ends the list
+            skipping = 6
+            continue
         lines = block.splitlines()
         if sum(line.strip().startswith("|") for line in lines) >= 2:
             continue
@@ -294,6 +316,85 @@ def _counted(sentence: str) -> dict[str, set[str]]:
     for match in _COUNTED_ZH.finditer(sentence):
         found.setdefault(match[2], set()).add(match[1])
     return found
+
+
+_SPELLED = {2: ("two", "兩", "两", "二"), 3: ("three", "三"), 4: ("four", "四"), 5: ("five", "五"), 6: ("six", "六")}
+
+
+def _years(sentence: str) -> set[str]:
+    """Years named one by one. A range such as 2013-2020 is a period, not a list."""
+    text = re.sub(r"\b(?:19|20)\d{2}\s*(?:[-–—~至到]|to)\s*(?:19|20)\d{2}", " ", _CITATION.sub(" ", sentence))
+    return set(re.findall(r"(?<![\d.])(?:19|20)\d{2}(?![\d.]*\d)", text))
+
+
+def _phrases(text: str) -> Counter[str]:
+    """Two- and three-word English names, singular, that do not start or end on a common word."""
+    found: Counter[str] = Counter()
+    for part in re.split(r"[^\w\s-]+", text.lower()):
+        words = [w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w for w in part.split()]
+        for size in (2, 3):
+            for k in range(len(words) - size + 1):
+                name = words[k:k + size]
+                if all(re.fullmatch(r"[a-z][a-z-]{2,}", w) and w not in _EN_COMMON for w in name):
+                    found[" ".join(name)] += 1
+    return found
+
+
+def _rename_cues(before: list[dict[str, Any]], after: list[dict[str, Any]], pairs: dict[int, int]) -> list[dict[str, Any]]:
+    """A repeated name that left the edited sentences, where a similar new name appeared, but survives elsewhere."""
+    same = {pairs[j]: j for j in pairs if _wording(before[pairs[j]]["text"]) == _wording(after[j]["text"])}
+    touched = set(range(len(after))) - set(same.values())
+    old = sum((_phrases(before[i]["text"]) for i in range(len(before)) if i not in same), Counter())
+    new = sum((_phrases(after[j]["text"]) for j in touched), Counter())
+    all_before = _phrases(". ".join(item["text"] for item in before))
+    fresh = [name for name, n in new.items() if n >= 2 and name not in all_before]
+    gone = [before[i]["text"] for i in range(len(before)) if i not in same]
+    came = [after[j]["text"] for j in sorted(touched)]
+
+    def replacement(name: str) -> str | None:
+        """New name that stands in at least two sentences otherwise close to ones that held the old name."""
+        seen: Counter[str] = Counter()
+        for old_text in (t for t in gone if name in _phrases(t)):
+            close = max(came, key=lambda t: _similar(old_text, t), default="")
+            if close and _similar(old_text, close) >= 0.45:
+                seen.update({f for f in fresh if f in _phrases(close)})
+        best = max(seen, key=lambda f: (seen[f], len(f)), default=None)
+        return best if best and seen[best] >= 2 else None
+
+    cues, named = [], []
+    for name in sorted((n for n, c in old.items() if c >= 2 and n not in new), key=lambda n: (-old[n], -len(n))):
+        left = [item for j, item in enumerate(after) if j not in touched and name in _phrases(item["text"])]
+        new_name = replacement(name) if left and fresh else None
+        if not new_name or any(set(name.split()) & set(seen.split()) for seen in named):
+            continue
+        named.append(name)
+        spots = ", ".join(f"P{item['p']} s{item['s']}" for item in left[:8]) + (" ..." if len(left) > 8 else "")
+        cues.append({"code": "COHER010", "at": _place(left[0]), "message":
+                     f"'{name}' left the edited sentences, where '{new_name}' is new, but it "
+                     f"remains in {len(left)} other sentence(s): {spots}. If this is one concept, use one name throughout."})
+    return cues[:3]
+
+
+def _layout_cues(rows_b: list[dict[str, Any]], rows_a: list[dict[str, Any]], before: list[dict[str, Any]],
+                 after: list[dict[str, Any]], pairs: dict[int, int]) -> list[dict[str, Any]]:
+    """Changed headings, and paragraphs that were merged or split without other edits."""
+    if not after:
+        return []
+    cues = []
+    old, new = ([(r["heading"], r["level"]) for r in rows if not r["text"]] for rows in (rows_b, rows_a))
+    if old != new:
+        lost, gained = ([name for name, _ in (Counter(x) - Counter(y)).elements()] for x, y in ((old, new), (new, old)))
+        at = next((item for item in after if item["heading"] in gained), after[0])
+        cues.append({"code": "COHER011", "at": _place(at), "message":
+                     f"Headings changed (removed: {', '.join(lost[:4]) or 'none'}; added: {', '.join(gained[:4]) or 'none'}; "
+                     "or reordered). Does the text under each heading still do that section's job?"})
+    regrouped = [j for j in range(1, len(after)) if j in pairs and pairs.get(j - 1) == pairs[j] - 1
+                 and (after[j]["p"] == after[j - 1]["p"]) != (before[pairs[j]]["p"] == before[pairs[j] - 1]["p"])]
+    if regrouped:
+        places = ", ".join(dict.fromkeys(f"P{after[j]['p']}" for j in regrouped[:8]))
+        cues.append({"code": "COHER011", "at": _place(after[regrouped[0]]), "message":
+                     f"Paragraphs were merged or split at {places}. Does each paragraph still have one main point?"})
+    return cues
 
 
 def _content(sentence: str) -> set[str]:
@@ -573,10 +674,22 @@ def compare(before_text: str, after_text: str) -> dict[str, Any]:
             topic = _content(before[i]["text"])
             for k, other in enumerate(after):
                 shared = _numbers(other["text"]) & lost
-                if k != j and shared and len(topic & _content(other["text"])) >= 2:
+                if k != j and shared and (len(shared) >= 2 or len(topic & _content(other["text"])) >= 2):
                     cues.append({"code": "COHER003", "at": _place(other), "related": _place(item), "message":
                                  f"{', '.join(sorted(shared))} was replaced in paragraph {item['p']} "
                                  "but remains here. Is this the same quantity?"})
+        years_b, years_a = _years(before[i]["text"]), _years(item["text"])
+        if len(years_b) >= 2 and years_a and years_a != years_b:
+            size = {str(len(years_b)), *_SPELLED.get(len(years_b), ())}
+            for k, other in enumerate(after):
+                if k == j:
+                    continue
+                held = _counted(other["text"])
+                old_count = [n for noun in ("years", "年份", "年度") for n in held.get(noun, set()) & size]
+                if _years(other["text"]) == years_b or old_count:
+                    cues.append({"code": "COHER003", "at": _place(other), "related": _place(item), "message":
+                                 f"The years listed in paragraph {item['p']} changed from {', '.join(sorted(years_b))} to "
+                                 f"{', '.join(sorted(years_a))}. Does the old set or its count still belong here?"})
         counted_b, counted_a = _counted(before[i]["text"]), _counted(item["text"])
         for noun in counted_b.keys() & counted_a.keys():
             old_counts = counted_b[noun] - counted_a[noun]
@@ -606,6 +719,9 @@ def compare(before_text: str, after_text: str) -> dict[str, Any]:
     cues += fresh(_count_cues(rows_a), _count_cues(rows_b), lambda c: (c["at"]["search"], c["message"]))
     cues += fresh(_section_cues(rows_a), _section_cues(rows_b), lambda c: c["target"])
 
+    cues += _rename_cues(before, after, pairs)
+    cues += _layout_cues(rows_b, rows_a, before, after, pairs)
+
     moved = _moved(pairs)
     reported: set[int | None] = set()
     for j in sorted(moved):
@@ -626,10 +742,10 @@ def compare(before_text: str, after_text: str) -> dict[str, Any]:
                 break
 
     order = {cue_id: n for n, cue_id in enumerate(("COHER001", "COHER002", "COHER003", "COHER004",
-                                                   "COHER005", "COHER006", "COHER007", "COHER008"))}
+                                                   "COHER005", "COHER006", "COHER007", "COHER008", "COHER010", "COHER011"))}
     cues.sort(key=lambda cue: (order[cue["code"]], cue["at"]["paragraph"]))
     language = language_of(after_text)
-    changed = len(pairs) < max(len(before), len(after)) or bool(moved) or any(
+    changed = len(pairs) < max(len(before), len(after)) or bool(moved) or any(c["code"] == "COHER011" for c in cues) or any(
         _wording(before[i]["text"]) != _wording(after[j]["text"]) for j, i in pairs.items())
     return {
         "status": "CHECK_LOCATIONS" if cues else "REREAD_REQUIRED" if changed else "NO_CHANGE",

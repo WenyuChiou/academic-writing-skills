@@ -152,7 +152,7 @@ def test_resource_reparse_components_rejected_before_reads(locale_tree,monkeypat
 def test_current_locales_are_complete_and_current():
     report=checker.check(ROOT)
     assert report["status"] == "pass", report["findings"]
-    assert report["translations_checked"] == 74
+    assert report["translations_checked"] == 76
 
 def test_anchor_aliases_preserve_english_fragment_targets():
     assert "english-heading" in checker.anchors('<a id="english-heading"></a>\n# 中文標題\n')

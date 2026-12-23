@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "skills" / "academic-writing-skills" / "scripts"))
 from audit_citations import audit_citations  # noqa: E402
 from audit_companion_limits import check_text_formatting  # noqa: E402
 from audit_prose_patterns import audit_text  # noqa: E402
+import audit_epistemic_diff as epistemic  # noqa: E402
 import audit_revision_coherence as arc  # noqa: E402
 from build_context_envelope import classify_section_role  # noqa: E402
 from manuscript_check import run_manuscript_check  # noqa: E402
@@ -167,3 +168,123 @@ def test_chinese_repetition_and_phrase_variants():
 ])
 def test_chinese_headings_have_roles(heading, role):
     assert classify_section_role(heading) == role
+
+
+@pytest.mark.parametrize("before,after,same", [
+    ("Uptake rose (Smith and Jones, 2020).", "Uptake rose (Brown and Jones, 2020).", False),
+    ("Smith and Jones (2020) report it.", "It was reported (Smith & Jones, 2020).", True),
+    ("王大明與李四（2020）指出。", "張三與李四（2020）指出。", False),
+    ("王大明與李四（2020）指出。", "根據王大明與李四（2020）。", True),
+])
+def test_lead_author_is_part_of_the_citation(before, after, same):
+    kinds = [d["kind"] for d in epistemic.meaning_drift(before, after)]
+    assert ("citation" not in kinds) is same
+
+
+def test_input_files_are_compared_in_place(tmp_path):
+    for name, count in (("a", "three"), ("b", "four")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "main.tex").write_text("\\section{Results}\n\\input{results}\n")
+        (tmp_path / name / "results.tex").write_text(
+            f"We find {count} clear clusters.\n\nSites spread over the three clusters.\n\\input{{main}}\n")
+    result = arc.compare(arc.read_manuscript(tmp_path / "a/main.tex"), arc.read_manuscript(tmp_path / "b/main.tex"))
+    assert "COHER003" in [c["code"] for c in result["cues"]]
+
+
+@pytest.mark.parametrize("cell,value", [("1e-5", 1e-5), (2e-6, 2e-6), ("2.5×10⁻³", 0.0025), ("1,234.5", 1234.5),
+                                        ("−3.2 ± 0.1", -3.2), ("NA", None)])
+def test_table_numbers_include_exponents(cell, value):
+    pytest.importorskip("matplotlib")
+    sys.path.insert(0, str(ROOT / "skills" / "academic-writing-skills" / "assets"))
+    import figure_kit
+    assert figure_kit._number(cell) == pytest.approx(value)
+
+
+BEFORE = ("The release-aware network and the baseline are compared.\n\nThe test period has two drought years.\n\n"
+          "In 2015 and 2018 the release-aware network had an error of 5.7. The release-aware network missed the peak.")
+
+
+def test_partial_rename_is_located():
+    after = BEFORE.replace("In 2015 and 2018 the release-aware network", "In 2015 and 2018 the dam-informed model").replace(
+        "The release-aware network missed", "The dam-informed model missed")
+    cues = [c for c in arc.compare(BEFORE, after)["cues"] if c["code"] == "COHER010"]
+    assert len(cues) == 1 and "release-aware network" in cues[0]["message"] and cues[0]["at"]["paragraph"] == 1
+    everywhere = BEFORE.replace("release-aware network", "dam-informed model")
+    assert "COHER010" not in [c["code"] for c in arc.compare(BEFORE, everywhere)["cues"]]
+
+
+def test_added_year_locates_the_old_count():
+    after = BEFORE.replace("In 2015 and 2018", "In 2015, 2018, and 2019")
+    cues = [c for c in arc.compare(BEFORE, after)["cues"] if c["code"] == "COHER003"]
+    assert [c["at"]["paragraph"] for c in cues] == [2]
+
+
+def test_moved_sentence_is_not_a_changed_sentence():
+    first, second = "Storage rose by 12 units.", "Flow may fall in dry years."
+    assert epistemic.compare_epistemic_stance(f"{first} {second}", f"{second} {first}")["status"] == "PASS"
+    assert epistemic.compare_epistemic_stance(f"{first} {second}", f"Flow will fall in dry years. {first}")["status"] == "FINDINGS"
+
+
+@pytest.mark.parametrize("before,after,same", [
+    ("Demand rose (World Bank, 2022).", "Demand rose (Asian Bank, 2022).", False),
+    ("Recently, Smith (2020) showed it.", "It was shown (Smith, 2020).", True),
+    ("In Smith (2020) it rose.", "It rose (Smith, 2020).", True),
+])
+def test_group_authors_are_compared_in_full(before, after, same):
+    assert ("citation" not in [d["kind"] for d in epistemic.meaning_drift(before, after)]) is same
+
+
+@pytest.mark.parametrize("before,after", [
+    ("# Results\n\nFlow rose in spring.", "# Limitations\n\nFlow rose in spring."),
+    ("Flow rose in spring.\n\nStorage fell in autumn.", "Flow rose in spring. Storage fell in autumn."),
+])
+def test_layout_changes_are_reported(before, after):
+    result = arc.compare(before, after)
+    assert result["status"] == "CHECK_LOCATIONS" and [c["code"] for c in result["cues"]] == ["COHER011"]
+
+
+def test_appendix_after_references_is_read():
+    text = "# Results\n\nFlow rose.\n\n# References\n\nSmith, J. (2020). A title.\n\n# Appendix A\n\nStorage was {}."
+    result = arc.compare(text.format("low"), text.format("high"))
+    assert result["changed_paragraphs"] == [2] and result["sentences"]["after"] == 2
+
+
+def test_included_text_reaches_the_prose_checks(tmp_path):
+    (tmp_path / "main.tex").write_text("\\begin{document}\n\\input{results}\n\\end{document}\n")
+    (tmp_path / "results.tex").write_text("It is worth noting that flow rose in spring at every gauge.\n")
+    report = run_manuscript_check(tmp_path / "main.tex")
+    assert "worth noting" in str(report["blocking_findings"] + report["diagnostic_findings"]).lower()
+
+
+def _kit():
+    pytest.importorskip("matplotlib")
+    sys.path.insert(0, str(ROOT / "skills" / "academic-writing-skills" / "assets"))
+    import figure_kit
+    return figure_kit
+
+
+def _spec(tmp_path, *figures):
+    import json
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps({"data_status": "illustrative", "figures": list(figures)}))
+    return path
+
+
+def test_points_outside_requested_limits_are_refused(tmp_path):
+    kit = _kit()
+    axes = {"xlabel": "x", "ylabel": "y"}
+    scatter = {"id": "s", "kind": "scatter", "x": [0.2, 3], "y": [0.1, 0.4], "lim": [0, 1], "caption": "c", **axes}
+    lines = {"id": "l", "kind": "lines", "x": [1, 2, 3], "xlim": [1, 2], "series": [{"name": "a", "y": [1, 2, 3]}], "caption": "c", **axes}
+    for figure in (scatter, lines):
+        with pytest.raises(kit.SpecError, match="outside"):
+            kit.run(_spec(tmp_path, figure), tmp_path / "out")
+
+
+def test_redrawing_one_figure_keeps_other_captions(tmp_path):
+    kit = _kit()
+    tables = [{"id": i, "kind": "table", "columns": ["a"], "rows": [["1"]], "caption": f"Caption {i}."} for i in ("A", "B")]
+    spec = _spec(tmp_path, *tables)
+    kit.run(spec, tmp_path / "out")
+    kit.run(spec, tmp_path / "out", {"A"})
+    text = (tmp_path / "out" / "captions.md").read_text()
+    assert text.count("## ") == 2 and "Caption B." in text

@@ -12,8 +12,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-cn/SKILL.md",
-      "source_sha256": "c0c10a6030aa44dd621394874ef734b95fa323e603302f19483feb88f9375921",
-      "target_sha256": "2c6434e42a5defab787dd892e61d7a3cc1549a995d6585ff4432157570afd3aa"
+      "source_sha256": "88ab3e10dbe1c4dd2ded41125c7789fb22733ac4004a9760719b29fdb91079ea",
+      "target_sha256": "b57ec1acd4b4f4bb3e496c16b254407bc3009d1742fbb6691274190727250eb0"
     },
     {
       "locale": "zh-CN",
@@ -157,6 +157,13 @@
     },
     {
       "locale": "zh-CN",
+      "source": "skills/academic-writing-skills/references/revising-across-requests.md",
+      "target": "skills/academic-writing-skills-zh-cn/references/revising-across-requests.md",
+      "source_sha256": "79df9502737914774173101fe2c6a7477a2a2b8ecdb226a6e413333b5e8e4eeb",
+      "target_sha256": "d6643d5320fb9feb259f6c825bec5aaa1e1d30cd6b66022170394cad31648e65"
+    },
+    {
+      "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/state-and-authority.md",
       "target": "skills/academic-writing-skills-zh-cn/references/state-and-authority.md",
       "source_sha256": "fbeb7bd26b13b745ad78f19fc66a4c63c9af608b6c4460d433c0f7af49a4621e",
@@ -271,8 +278,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-tw/SKILL.md",
-      "source_sha256": "c0c10a6030aa44dd621394874ef734b95fa323e603302f19483feb88f9375921",
-      "target_sha256": "5d3d0469a09458b322c70e8093cc8e3c160df9b2fb77faed9cea29a4ae67a368"
+      "source_sha256": "88ab3e10dbe1c4dd2ded41125c7789fb22733ac4004a9760719b29fdb91079ea",
+      "target_sha256": "40edd1277798abe77ff85e52711e9f44bd45706e27044984f0610649d844363f"
     },
     {
       "locale": "zh-TW",
@@ -413,6 +420,13 @@
       "target": "skills/academic-writing-skills-zh-tw/references/reviewer-response-workflow.md",
       "source_sha256": "553696d0da9e5af6dea5b7e4aa8c5689343d6876f9c5280702a2844f53663534",
       "target_sha256": "c3d1d427043c0070a681e3c4c1efa71bc0fd3bebae7619fa24820a5abf123120"
+    },
+    {
+      "locale": "zh-TW",
+      "source": "skills/academic-writing-skills/references/revising-across-requests.md",
+      "target": "skills/academic-writing-skills-zh-tw/references/revising-across-requests.md",
+      "source_sha256": "79df9502737914774173101fe2c6a7477a2a2b8ecdb226a6e413333b5e8e4eeb",
+      "target_sha256": "84291ff92daeb97a4cac417649014c0b9f0c6929b11ac13e51cdf10bb884115a"
     },
     {
       "locale": "zh-TW",

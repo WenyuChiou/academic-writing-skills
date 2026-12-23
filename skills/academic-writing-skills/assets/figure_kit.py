@@ -281,11 +281,14 @@ def _intervals(ax: Any, spec: dict[str, Any], size: float) -> None:
 def _scatter(ax: Any, spec: dict[str, Any], size: float) -> None:
     _same_length("scatter", x=spec["x"], y=spec["y"])
     ax.scatter(spec["x"], spec["y"], s=11, color=COLORS[0], alpha=0.65, linewidths=0)
+    if spec.get("lim"):
+        _inside("scatter, lim", spec["lim"], spec["x"], spec["y"])
+        ax.set_xlim(*spec["lim"])
+        ax.set_ylim(*spec["lim"])
     if spec.get("one_to_one"):
         low, high = spec.get("lim") or (min(spec["x"] + spec["y"]), max(spec["x"] + spec["y"]))
         ax.plot([low, high], [low, high], color=INK, linewidth=0.8, linestyle=(0, (4, 2)))
         ax.annotate("1:1", (high, high), xytext=(2, 0), textcoords="offset points", ha="left", va="center", fontsize=size - 1)
-        _inside("scatter", [low, high], spec["x"], spec["y"])
         ax.set_xlim(low, high)
         ax.set_ylim(low, high)
         ax.set_aspect("equal")
@@ -397,7 +400,8 @@ def draw_figure(spec: dict[str, Any], style: dict[str, Any], out: Path) -> list[
         fig, axes = plt.subplots(1, len(panels), figsize=(width, height), squeeze=False,
                                  layout=None if diagrams else "constrained", width_ratios=spec.get("ratios"))
         if diagrams:
-            fig.subplots_adjust(left=0.01, right=0.99, bottom=0.01, top=0.99)
+            tag_room = size * 2 / 72 / height if len(panels) > 1 else 0
+            fig.subplots_adjust(left=0.01, right=0.99, bottom=0.01, top=0.99 - tag_room)
         try:
             legends = any(len(p.get("series", [])) > 1 for p in panels)
             raised = 1.02 + (size * 1.8 / 72 / (height * 0.68) if legends else 0)
@@ -417,6 +421,8 @@ def draw_figure(spec: dict[str, Any], style: dict[str, Any], out: Path) -> list[
                         _round_ticks(ax.yaxis)
                     if kind == "intervals":
                         _round_ticks(ax.xaxis)
+                    if kind == "lines" and "xlim" in panel:
+                        _inside(f"{where}, xlim", panel["xlim"], panel["x"])
                     for name, key in (("ylim", "y"), ("xlim", "value")):
                         if name in panel and kind in ("lines", "intervals") and (kind == "lines") == (name == "ylim"):
                             _inside(f"{where}, {name}", panel[name], *(item[field] for item in panel["series"]
@@ -448,8 +454,9 @@ def _tex(text: str) -> str:
 
 
 def _number(cell: Any) -> float | None:
-    match = re.match(r"\s*([-+−]?\d+(?:,\d{3})*(?:\.\d+)?)", str(cell))
-    return float(match[1].replace("−", "-").replace(",", "")) if match else None
+    text = str(cell).translate(str.maketrans("−⁻⁺⁰¹²³⁴⁵⁶⁷⁸⁹", "--+0123456789"))
+    match = re.match(r"\s*([-+]?(?:\d+(?:,\d{3})+|\d+)(?:\.\d+)?)(?:[eE]([-+]?\d+)|\s*[×x]\s*10\^?\{?([-+]?\d+)\}?)?", text)
+    return float(f"{match[1].replace(',', '')}e{match[2] or match[3] or 0}") if match else None
 
 
 def draw_table(spec: dict[str, Any], out: Path) -> list[Path]:
@@ -516,6 +523,10 @@ def run(spec_path: Path, out: Path, only: set[str] | None = None) -> list[Path]:
         captions.append(f"## {figure['id']}\n\n" + ("[EXAMPLE DATA, REPLACE BEFORE USE] " if illustrative else "")
                         + figure.get("caption", "[Write a caption that can be read without the main text.]"))
     note = out / "captions.md"
+    if only and note.is_file():   # keep the captions of figures that were not redrawn
+        kept = {m[1]: m[0].strip() for m in re.finditer(r"^## (\S+)\n.*?(?=^## |\Z)", note.read_text(encoding="utf-8"), re.M | re.S)}
+        kept.update({c.split("\n", 1)[0][3:]: c for c in captions})
+        captions = [kept[i] for i in ids if i in kept]
     note.write_text("\n\n".join(captions) + "\n", encoding="utf-8")
     return [*paths, note]
 

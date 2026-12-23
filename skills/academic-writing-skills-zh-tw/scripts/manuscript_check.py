@@ -41,7 +41,7 @@ from audit_docx_structure import inspect as inspect_docx  # noqa: E402
 from audit_manuscript_state import audit as audit_state_records, load_state  # noqa: E402
 from audit_prose_patterns import audit_text as audit_prose_text, clean_latex_prose  # noqa: E402
 from audit_reader_flow import reader_lines, reader_review  # noqa: E402
-from audit_revision_coherence import compare as compare_revision, read_manuscript, structure_cues  # noqa: E402
+from audit_revision_coherence import compare as compare_revision, expand_inputs, read_manuscript, structure_cues  # noqa: E402
 from audit_revision_triad import audit_revision_triad  # noqa: E402
 from audit_text_consistency import audit as audit_state_consistency  # noqa: E402
 
@@ -356,8 +356,7 @@ def run_manuscript_check(
     elif suffix == ".tex":
         try:
             tex_files, tex_missing = _latex_project(ms_path)
-            tex_parts = [f.read_text(encoding="utf-8-sig") for f in tex_files]
-            raw_tex = "\n\n".join(tex_parts)
+            raw_tex = expand_inputs(ms_path.read_text(encoding="utf-8-sig"), ms_path.parent, (ms_path.resolve(),))
         except (OSError, UnicodeDecodeError) as exc:
             return {
                 "status": "ERROR",

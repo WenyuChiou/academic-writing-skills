@@ -34,6 +34,7 @@ CORE_REFERENCES = {
     "results-and-explanation.md",
     "state-and-authority.md",
     "outline-to-paragraph.md",
+    "revising-across-requests.md",
     "structure-and-flow-review.md",
     "study-design-adapters.md",
     "universal-integrity.md",

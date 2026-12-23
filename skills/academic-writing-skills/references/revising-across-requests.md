@@ -1,0 +1,98 @@
+# Revising Across Requests
+
+## Contents
+
+1. Why this guide exists
+2. The Still-to-change list
+3. Match the check to the request
+4. Text that sounds like AI
+5. Paraphrase
+6. Before the full review
+
+## Why This Guide Exists
+
+Authors rarely revise a paper in one pass. They agree on an outline, draft, polish the language, return to one section, rename a method, replace a number, and then ask for a review. Each request can be handled well while the paper drifts apart. This guide carries what one request leaves unfinished into the next.
+
+Read the whole manuscript when it is available, even when only one part may be edited. Permission to edit stays with the requested part.
+
+## The Still-to-Change List
+
+End every edit that leaves text elsewhere out of date with a short list in the reply. For each item give the place, the present wording, the proposed wording, and the reason. Offer to apply all of them at once.
+
+- At the next request, check the open items against the current file and repeat those still open, until the author applies or declines them. After the first full list, one line such as "6 items still open" plus the new or changed items is enough. Remember a declined item; do not raise it again unless a new edit changes its meaning.
+- A proposed wording may use only confirmed facts. Where a fact is missing, write the question instead of a guess.
+- If nothing is left, say in one line what was checked.
+- Say so first when the paper contradicts itself until an item is applied.
+- When a project record exists, keep the items under its `issues`. Otherwise the reply is enough. Offer to save a list beside the manuscript when work will continue in another session.
+
+| Place | Now | Proposed | Why |
+|---|---|---|---|
+| Abstract, last sentence | "in two drought years" | "in three drought years" | Results now include 2019 |
+
+## Match the Check to the Request
+
+| Request | Inside the requested part | Then check elsewhere |
+|---|---|---|
+| Polish the language of the whole paper | Keep terms, numbers, citations, claim strength, and paragraph order | That each defined term still has one name, and that figure, section, and question labels still match |
+| Revise one section | Read the outline and the neighboring sections first; use the paper's existing terms | Names, numbers, and claims this section shares with the Abstract, Methods, Discussion, and Conclusion |
+| Rename something | Use the new name where asked, even if it differs from the rest. Check that the new name still explains itself, or define it at first use | List every other use, including captions, tables, and abbreviations, and ask one question: rename everywhere, or keep the old name? |
+| Replace a number, year, group, or sample | Change it and every value in the part that depends on it | The same value elsewhere; counts written in words; rounded or derived values; claims based on the old value. Ask for values that were computed from the old data and not supplied. If units were added or removed, ask how they were assigned, whether every period covers the same units, and whether a result for the original sample exists; the comparison itself may no longer hold |
+| Shorten or remove a passage | Keep definitions and conditions that later text needs | Later text that points back to it |
+| Change the main claim or question | Return to the outline and agree on it again | The whole chain from title to Conclusion |
+
+An author may prefer a new name in one section because it reads better. Follow the request, then explain that two names look like two things to a reader. The author decides.
+
+After any of these, use the after-edit check in [structure-and-flow-review.md](structure-and-flow-review.md). When both versions exist as files, `scripts/audit_revision_coherence.py` lists old years, values, counts, and English names that remain.
+
+## Text That Sounds Like AI
+
+Repair the thinking that the wording hides, in this order. Do not claim to know who wrote the text.
+
+1. **Empty endings.** Delete a last sentence that only praises the finding or repeats the opening. Replace it with the meaning or limit if one is missing.
+2. **Repeated shapes.** Look for paragraphs with the same opening, length, or order, and for lists that always have three items. Let the content set the shape.
+3. **Vague subjects.** Replace "this framework" or "these dynamics" with the actual model, group, or measurement.
+4. **Announcements.** Replace "it is important to note that" and "this section discusses" with the point.
+5. **Stacked connectives and inflated words.** Keep a connective only where the relation is needed; prefer the plain word.
+6. **False balance.** Remove "not only … but also", and a contrast with something nobody claimed.
+
+Do not swap words from a list without reading the sentence. "Demonstrates" to "indicates", or "explains" to "may explain", changes the claim. Do not add errors, slang, or personal feelings to make the text seem human, and do not promise a result from an AI detector. Preserve technical repetition and clear sentences that already work.
+
+In Chinese, check 「值得注意的是」, 「總的來說」, 「進行……的分析」, 「具有重要意義」, and a 「首先、其次、最後」 frame around points that are not a sequence. Details and exemptions are in [banned_words.md](banned_words.md); the voice rules are in [prose-and-citation-editing.md](prose-and-citation-editing.md).
+
+## Paraphrase
+
+First establish what is being paraphrased.
+
+| Source | What to do |
+|---|---|
+| Another author's text | Restate the idea and cite it. A paraphrase still needs the citation. Quote when the exact words matter |
+| The author's earlier paper | Ask for the earlier passage if it is not supplied. A draft may be offered in the same reply, marked as not compared. Rewrite it, cite the earlier paper where its ideas or data are reused, and tell the author to check the journal's rule on reused text |
+| The author's own sentence in this paper | Reword it for clarity; no citation is needed |
+
+Work from meaning, not from the sentence:
+
+1. List the facts, the relation between them, their conditions, and their citations.
+2. Decide what this paper needs from them. Leave out the rest without changing what the source says.
+3. Put the source aside and write from the list, starting from the point this paragraph makes. Order and sentence structure should follow from that point.
+4. Compare with the source. Replacing words while keeping its sentence frame is still too close. Shared technical terms, names, and standard method phrases are fine.
+5. Check that numbers, direction, certainty, conditions, and citations are unchanged, and that the paragraph still connects to its neighbors.
+
+**Invented example.** Source: "Low reservoir levels in summer increase water temperature downstream, particularly in years with little snow."
+
+- **Too close:** "Low reservoir levels during summer raise downstream water temperature, especially in years with limited snow."
+- **Rebuilt:** "Snow-poor years matter for our site because downstream warming is then strongest when summer storage is low [CITE]."
+- **Wrong:** "Low snowfall causes downstream warming [CITE]." The source describes a relation with reservoir level, not this cause.
+
+If the source is not available, say that closeness was not checked. Do not promise a similarity score, and do not help hide copied work.
+
+## Before the Full Review
+
+Before calling the draft ready or starting a reviewer-style review, make one pass across the paper for consistency only:
+
+- one name for each model, group, variable, and dataset;
+- the same years, sample, counts, units, and headline numbers in the Abstract, text, displays, and Conclusion;
+- each question answered, with no answer stronger than its Results;
+- every open item applied, declined, or reported;
+- the requested length, and whether caveats added one by one now crowd the Abstract or a Methods paragraph; keep each limit once, where it matters most.
+
+Then read the paper from start to finish as in the deep structure review, and use the paper-review skill for scientific criticism. A review by the assistant that wrote the text is a self-check, not an independent review; say so. Write the review in the author's language, in plain words, unless the author asks for the coded template.

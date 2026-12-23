@@ -30,6 +30,12 @@ An independent audit agent reported 14 defects in the existing tools. The fixes 
 
 Two agents, one in English and one in Traditional Chinese, wrote an Introduction paragraph and a Results section from the same invented brief. Both listed one line per paragraph, grouped earlier work by kind, explained Figure 3 only once, stated only the difference when Figure 4 appeared, and closed on the question. Both reported that the older worked example in the Results guide was too dense and that the guide did not say what to do when an outline was already agreed; both points were fixed afterward. There was no comparison with the previous version and no human rating.
 
+## Whole revision journey
+
+One agent played a researcher from outline to review on an invented English paper: draft, language polish, a rename in Results only, a paraphrase, replaced data, then a review. Old years, values, and a model name stayed in other sections until the review, because nothing carried unfinished items between requests. The revision guide and the extra script cues were written from this run.
+
+A second agent repeated the journey with a new invented paper in Traditional Chinese. By its own search, it listed 6 of 6 leftover names after the rename and 12 of 13 stale places after the data change, and no old name or value remained once the list was applied. The review still found faults the earlier steps should have caught: one proposed wording assumed that new schools were randomized, and the new group name was not explained at first use. The guide now covers both; that revised wording was not tested again. The counts are the agent's self-check, and the two runs differ in paper and language, so they are not a controlled comparison.
+
 ## What this means
 
 - The self-written cases in `evals/revision_coherence_cases.json` all pass, but they were written alongside the patterns. They do not indicate recall on real edits; the first row does.
