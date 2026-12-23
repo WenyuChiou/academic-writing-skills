@@ -308,6 +308,7 @@ def _citation_set(text: str) -> set[str]:
 
 _MOVED = 3   # words (or Chinese characters) that a marker may pass without being called moved
 _AUXILIARIES = frozenset("do does did".split())
+_FUNCTION_WORDS = frozenset("the a an is are was were be been remain remained this that these those it".split())
 _PREPOSITIONS = frozenset("in at on for to among during with within under after before when where from by between".split())
 
 
@@ -318,6 +319,17 @@ def _claims(text: str, splitter: str = r"[;；]") -> list[str]:
 def _stem(word: str) -> str:
     """'did not reduce' and 'reduced' must line up, so endings are cut."""
     return re.sub(r"(?:ing|ed|es|s|e)$", "", word) if len(word) > 4 else word
+
+
+def _pair_claims(before: list[list[str]], after: list[list[str]]) -> list[int | None]:
+    """For each claim, the revised claim that shares most of its content words, or None when two fit equally."""
+    pairs: list[int | None] = []
+    for claim in before:
+        likeness = [SequenceMatcher(None, *([w for w in c if w not in _FUNCTION_WORDS] for c in (claim, other)),
+                                    autojunk=False).ratio() for other in after]
+        best = max(likeness, default=0)
+        pairs.append(likeness.index(best) if len(after) == 1 or (best and likeness.count(best) == 1) else None)
+    return pairs
 
 
 def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) -> bool:
@@ -354,6 +366,12 @@ def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) ->
             return True
         if [c for c, _ in b_contents] != [c for c, _ in a_contents]:
             return False   # whole claims were reordered and each kept its marker
+    if len(b_contents) == len(a_contents):
+        by_claim = [[[w for w, c in zip(words, claims) if c == k] for k in range(len(b_contents))]
+                    for words, claims in ((b_words, b_word_claims), (a_words, a_word_claims))]
+        pairs = _pair_claims(*by_claim)
+        if sorted(pairs, key=str) == sorted(range(len(pairs)), key=str) and pairs != sorted(pairs):
+            return any(n != a_contents[k][1] for (_, n), k in zip(b_contents, pairs))   # sentences were reordered
     matcher = SequenceMatcher(None, b_words, a_words, autojunk=False)
     if matcher.ratio() < 0.8 and sorted(b_words) != sorted(a_words):
         return len(b_contents) == len(a_contents) and [n for _, n in b_contents] != [n for _, n in a_contents]
@@ -414,13 +432,8 @@ def _trend_added_or_lost(before_text: str, after_text: str) -> bool:
         still, moved = _NO_CHANGE_RE.search(claim), _TREND_RE.search(claim)
         return "" if bool(still) == bool(moved) else "still" if still else "moved"
 
-    a_words = [words(a) for a in after]
-    for i, claim in enumerate(before):   # each claim is compared with the one that shares most of its words
-        likeness = [SequenceMatcher(None, words(claim), a, autojunk=False).ratio() + (k == i) * 1e-6
-                    for k, a in enumerate(a_words)]
-        if {state(claim), state(after[likeness.index(max(likeness))])} == {"still", "moved"}:
-            return True
-    return False
+    pairs = _pair_claims([words(b) for b in before], [words(a) for a in after])
+    return any(k is not None and {state(claim), state(after[k])} == {"still", "moved"} for claim, k in zip(before, pairs))
 
 
 def meaning_drift(before_text: str, after_text: str) -> list[dict[str, Any]]:

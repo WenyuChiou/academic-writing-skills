@@ -362,6 +362,7 @@ def test_citations_without_a_reference_list_are_reported(tmp_path):
     ("Flow remained stable during summer.", "Flow climbed during summer.", True),
     ("Rainfall increased; streamflow remained stable.", "Rainfall increased; streamflow increased.", True),
     ("Rainfall increased; streamflow remained stable.", "Rainfall remained stable; streamflow increased.", True),
+    ("The temperature remained stable. The pressure increased.", "The pressure was steady. Temperature increased.", True),
     ("In May, group A did not differ but group B did differ.", "Group A did differ but in May group B did not differ.", True),
     # Harmless edits
     ("The treatment did not reduce flow. The control reduced flow.",
@@ -379,6 +380,9 @@ def test_citations_without_a_reference_list_are_reported(tmp_path):
     ("More than half of respondents agreed.", "Over half of respondents agreed.", False),
     ("The method works only for small samples and does not scale.",
      "The method works for small samples only and does not scale.", False),
+    ("There was no change in flow in any of the monitored sites during the entire study period. Rainfall did not increase.",
+     "Rainfall did not increase. There was no change in flow at any of the monitored sites during the entire study period.", False),
+    ("The temperature remained stable. The pressure increased.", "The pressure increased. Temperature was steady.", False),
     ("We sampled more than 50 sites.", "We sampled over 50 sites.", False),
     ("我們在冬季取樣，2020和2021年都採用相同流程。", "我們在冬季採樣，2020和2021年都採用相同流程。", False),
     ("Flow increased. We collected additional samples.", "Flow increased. We collected more samples.", False),
