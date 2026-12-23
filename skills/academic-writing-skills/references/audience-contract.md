@@ -29,7 +29,7 @@ Find this from the author first, then from the journal's aims and scope and two 
 | Readers | Text |
 |---|---|
 | Same field | "Missed appointments fell from 18% to 12% in the 40 clinics that sent reminders. Because the clinics volunteered, their own characteristics may explain part of the difference." |
-| Know the methods, not the topic | "A missed appointment leaves a slot empty, so we use its rate as the outcome. The rate fell from 18% to 12% in 40 clinics that sent reminders. The clinics volunteered and were not assigned at random, so the fall cannot be credited to the reminders alone." |
+| Know the methods, not the topic | "A missed appointment leaves a slot empty, so we use its rate as the outcome. The rate fell from 18% to 12% in 40 clinics that sent reminders. The clinics volunteered, and those that volunteer may differ from others, so the fall cannot be credited to the reminders alone." |
 | Several fields | "When a patient misses an appointment, the slot stays empty. In 40 clinics that sent reminders, missed appointments fell from 18 to 12 in every 100. The clinics had volunteered, so we cannot tell how much of the fall the reminders caused." |
 
 The order and the explanation change. The numbers and the limit do not.

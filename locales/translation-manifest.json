@@ -19,7 +19,7 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/audience-contract.md",
       "target": "skills/academic-writing-skills-zh-cn/references/audience-contract.md",
-      "source_sha256": "7a092504247277cdaba9c8b9f3556f636607f82d5e6fee964f2a35e9b2b57508",
+      "source_sha256": "621b59e0485c8169656ca3c4d8e97c813d0a8210375ce97bf9c39f1a4259e6fa",
       "target_sha256": "24626fca97edd4868a4193a42d5a8f534badbf8e0032b91e60d650ac05a11500"
     },
     {
@@ -285,8 +285,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/audience-contract.md",
       "target": "skills/academic-writing-skills-zh-tw/references/audience-contract.md",
-      "source_sha256": "7a092504247277cdaba9c8b9f3556f636607f82d5e6fee964f2a35e9b2b57508",
-      "target_sha256": "2016987ac26897b983b41119452be3dda7e8c5bf0b01011f67e9f8b434199f1f"
+      "source_sha256": "621b59e0485c8169656ca3c4d8e97c813d0a8210375ce97bf9c39f1a4259e6fa",
+      "target_sha256": "7f1236e8fcf6d4dd06196ab96a351f0f395b610f34609239f0f5947564fee87c"
     },
     {
       "locale": "zh-TW",
