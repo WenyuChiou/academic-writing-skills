@@ -355,7 +355,7 @@ def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) ->
         if [c for c, _ in b_contents] != [c for c, _ in a_contents]:
             return False   # whole claims were reordered and each kept its marker
     matcher = SequenceMatcher(None, b_words, a_words, autojunk=False)
-    if matcher.ratio() < 0.8:
+    if matcher.ratio() < 0.8 and sorted(b_words) != sorted(a_words):
         return len(b_contents) == len(a_contents) and [n for _, n in b_contents] != [n for _, n in a_contents]
     spots = {b + k: a + k for b, a, size in matcher.get_matching_blocks() for k in range(size)}
     for b_at, a_at, b_claim, a_claim in zip(b_places, a_places, b_claims, a_claims):
@@ -372,6 +372,9 @@ def _marker_moved(before_text: str, after_text: str, marker: re.Pattern[str]) ->
                 continue
         reordered = sorted(b_words) == sorted(a_words) and b_words != a_words
         if reordered and b_words[max(0, b_at - 2):b_at + 1] == a_words[max(0, a_at - 2):a_at + 1]:
+            continue
+        same_word = b_words[b_at:b_at + 1] == a_words[a_at:a_at + 1]   # still 'not significant', elsewhere in the sentence
+        if reordered and same_word and b_words[b_at:b_at + 1] and b_words.count(b_words[b_at]) == 1:
             continue
         return True
     return False
@@ -398,6 +401,7 @@ _BARE_COMPARATIVE_RE = re.compile(r"(?<![\w.])[+\-−]\d[\d.]*|\b(?:higher|lower
 
 _NOT_TREND_RE = re.compile(
     r"\brais(?:e[sd]?|ing)\s+(?:\w+\s+){0,2}(?:questions?|concerns?|issues?|possibilit\w+|doubts?)|"
+    r"\bcut(?:s|ting)?\s+(?:\w+\s+){0,4}into\b|"   # preparing a specimen
     r"\b(?:fell|fall(?:s|en|ing)?)\s+(?:with)?(?:in|into|under|outside|between)\b|"
     r"\b(?:more|less|fewer|greater|higher|lower)\s+than\s+\d", re.IGNORECASE)
 
