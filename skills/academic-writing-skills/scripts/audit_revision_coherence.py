@@ -131,6 +131,8 @@ def expand_inputs(text: str, root: Path, open_files: tuple[Path, ...]) -> str:
         for target in (root / name, root / f"{name}.tex"):
             if target.is_file() and target.resolve() not in open_files:
                 inner = target.read_text(encoding="utf-8-sig")
+                body = re.search(r"\\begin\{document\}(.*?)\\end\{document\}", inner, re.S)
+                inner = body[1] if body else inner   # a subfile is a complete document of its own
                 return "\n" + expand_inputs(inner, root, (*open_files, target.resolve())) + "\n"
         return match[0]
 

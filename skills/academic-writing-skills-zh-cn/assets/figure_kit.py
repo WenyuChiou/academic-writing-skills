@@ -454,9 +454,14 @@ def _tex(text: str) -> str:
 
 
 def _number(cell: Any) -> float | None:
-    text = str(cell).translate(str.maketrans("−⁻⁺⁰¹²³⁴⁵⁶⁷⁸⁹", "--+0123456789"))
-    match = re.match(r"\s*([-+]?(?:(?:\d+(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+))(?:[eE]([-+]?\d+)|\s*[×x]\s*10\^?\{?([-+]?\d+)\}?)?", text)
-    return float(f"{match[1].replace(',', '')}e{match[2] or match[3] or 0}") if match else None
+    """Leading number of a cell. A superscript counts only as a power of ten, not as a footnote mark."""
+    match = re.match(r"\s*([-+−]?(?:(?:\d+(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+))"
+                     r"(?:[eE]([-+−]?\d+)|\s*[×x]\s*10(?:\^\{?([-+−]?\d+)\}?|([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)))?", str(cell))
+    if not match:
+        return None
+    plain = str.maketrans("−⁻⁺⁰¹²³⁴⁵⁶⁷⁸⁹", "--+0123456789")
+    power = match[2] or match[3] or match[4] or "0"
+    return float(f"{match[1].replace(',', '')}e{power}".translate(plain))
 
 
 def draw_table(spec: dict[str, Any], out: Path) -> list[Path]:

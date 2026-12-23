@@ -192,7 +192,7 @@ def test_input_files_are_compared_in_place(tmp_path):
 
 
 @pytest.mark.parametrize("cell,value", [("1e-5", 1e-5), (2e-6, 2e-6), ("2.5×10⁻³", 0.0025), ("1,234.5", 1234.5),
-                                        ("−3.2 ± 0.1", -3.2), (".05", 0.05), ("-.25", -0.25), ("NA", None)])
+                                        ("−3.2 ± 0.1", -3.2), ("9¹", 9), ("2 x 10^{-3}", 0.002), (".05", 0.05), ("-.25", -0.25), ("NA", None)])
 def test_table_numbers_include_exponents(cell, value):
     pytest.importorskip("matplotlib")
     sys.path.insert(0, str(ROOT / "skills" / "academic-writing-skills" / "assets"))
@@ -219,15 +219,30 @@ def test_added_year_locates_the_old_count():
     assert [c["at"]["paragraph"] for c in cues] == [2]
 
 
-def test_moved_sentence_is_not_a_changed_sentence():
-    first, second = "Storage rose by 12 units.", "Flow may fall in dry years."
-    assert epistemic.compare_epistemic_stance(f"{first} {second}", f"{second} {first}")["status"] == "PASS"
-    assert epistemic.compare_epistemic_stance(f"{first} {second}", f"Flow will fall in dry years. {first}")["status"] == "FINDINGS"
+def test_results_swapped_between_groups_are_flagged():
+    text = "Group A was tested first. The effect was {}significant. Group B was tested second. The effect was {}significant."
+    assert epistemic.compare_epistemic_stance(text.format("", "not "), text.format("not ", ""))["status"] == "FINDINGS"
+
+
+def test_text_after_a_subfile_is_read(tmp_path):
+    (tmp_path / "results.tex").write_text(
+        "\\documentclass[main]{subfiles}\n\\begin{document}\nFlow rose.\n\\end{document}\n")
+    main = tmp_path / "main.tex"
+    main.write_text("\\begin{document}\n\\subfile{results}\n\\section{Conclusion}\nStorage fell.\n\\end{document}\n")
+    text = arc.read_manuscript(main)
+    assert "Flow rose." in text and "Storage fell." in text
 
 
 @pytest.mark.parametrize("before,after,same", [
     ("Demand rose (World Bank, 2022).", "Demand rose (Asian Bank, 2022).", False),
     ("Recently, Smith (2020) showed it.", "It was shown (Smith, 2020).", True),
+    ("Uptake rose (Smith, 2020a, 2020b).", "Uptake rose (Smith, 2020a, 2020c).", False),
+    ("Uptake rose (Smith, 2020a,b).", "Uptake rose (Smith, 2020a,c).", False),
+    ("Uptake rose (Smith, 2020a,b).", "Smith (2020a, 2020b) saw it rise.", True),
+    ("流量上升（張三，2020a、2020b）。", "流量上升（張三，2020a、2020c）。", False),
+    ("As Smith (2020), a survey, shows.", "Smith (2020), a survey, shows it.", True),
+    ("Consult Smith (2020) for details.", "See Smith (2020) for details.", True),
+    ("我們與張三（2020）的研究使用相同資料。", "本研究與張三（2020）的研究使用相同資料。", True),
     ("In Smith (2020) it rose.", "It rose (Smith, 2020).", True),
 ])
 def test_group_authors_are_compared_in_full(before, after, same):

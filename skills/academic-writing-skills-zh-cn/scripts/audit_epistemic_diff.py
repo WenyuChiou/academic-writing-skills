@@ -11,7 +11,6 @@ Flags unauthorized drift introduced during de-AI or clarity rewrites:
 from __future__ import annotations
 
 import argparse
-from difflib import SequenceMatcher
 import json
 import re
 from pathlib import Path
@@ -270,19 +269,34 @@ def _compare_pair(b_text: str, a_text: str, *, loc: str, allow_semantic_change: 
 
 
 _NAME = r"[A-Z\u00C0-\u00DE][\w'’-]+"
+_YEARS = (r"((?:19|20)\d{2}[a-z]?\b(?:\s*(?:[,，、&]|and\b|和|與|与)\s*(?:and\s+)?"
+          r"(?:(?:19|20)\d{2}[a-z]?\b|[a-z](?=\s*[,，、;；)）&])))*)")
 _LAST_NAME_YEAR_RE = re.compile(
-    rf"((?:{_NAME},\s+)*{_NAME},?\s+(?:and|&)\s+)?((?:{_NAME}\s+(?:of\s+|for\s+|the\s+)*)*{_NAME})(?:\s+et\s+al\.?|\s+and\s+others)?(?:,\s*|\s*[（(]\s*)((?:19|20)\d{{2}}[a-z]?)\b")
+    rf"((?:{_NAME},\s+)*{_NAME},?\s+(?:and|&)\s+)?((?:{_NAME}\s+(?:of\s+|for\s+|the\s+)*)*{_NAME})(?:\s+et\s+al\.?|\s+and\s+others)?(?:,\s*|\s*[（(]\s*){_YEARS}")
 _OPENERS = frozenset("in as the following recently see while both and but although however similarly by from since when "
-                     "unlike like with for to also here earlier later both after before e.g cf".split())
+                     "unlike like with for to also here earlier later after before consult read compare contrast using "
+                     "adapting adapted extending following per only even if whereas because thus then".split())
+_ZH_NOT_NAMES = frozenset("我們 我们 研究 本文 作者 結果 结果 資料 数据 模型 方法 他們 他们 兩者 两者 前者 後者 后者 發現 发现 理論 理论".split())
 _ZH_COAUTHORS_RE = re.compile(  # two characters before the conjunction: the start of a name is unmarked
-    r"([\u4e00-\u9fff]{2})[與与和及、]([\u4e00-\u9fff]{2,4})\s*[（(,，]\s*((?:19|20)\d{2}[a-z]?)")
+    r"([\u4e00-\u9fff]{2})[與与和及、]([\u4e00-\u9fff]{2,4})\s*[（(,，]\s*" + _YEARS)
+_ZH_AUTHOR_YEARS_RE = re.compile(r"([\u4e00-\u9fff]{2})(?:等人?)?\s*[（(,，]\s*" + _YEARS)
+
+
+def _works(years: str) -> list[str]:
+    """'2020a, b, 2021' -> ['2020a', '2020b', '2021']."""
+    works: list[str] = []
+    for token in re.findall(r"(?:19|20)\d{2}[a-z]?|\b[a-z]\b", years):
+        works.append(token if token[0].isdigit() else works[-1][:4] + token)
+    return works
 
 
 def _citation_set(text: str) -> set[str]:
     """Citations as a set, equal for 'World Bank (2022)' and '(Smith, 2020; World Bank, 2022)' forms."""
-    named = {"+".join(n for n in re.findall(_NAME, (m[1] or "") + m[2]) if n.lower() not in _OPENERS).lower() + f":{m[3]}"
-             for m in _LAST_NAME_YEAR_RE.finditer(text)}
-    named |= {f"zh:{m[1]}+{m[2]}:{m[3]}" for m in _ZH_COAUTHORS_RE.finditer(text)}
+    named = {"+".join(n for n in re.findall(_NAME, (m[1] or "") + m[2]) if n.lower() not in _OPENERS).lower() + f":{work}"
+             for m in _LAST_NAME_YEAR_RE.finditer(text) for work in _works(m[3])}
+    named |= {f"zh:{m[1]}+{m[2]}:{work}" for m in _ZH_COAUTHORS_RE.finditer(text)
+              if m[1] not in _ZH_NOT_NAMES for work in _works(m[3])}
+    named |= {f"zh-also:{work}" for m in _ZH_AUTHOR_YEARS_RE.finditer(text) for work in _works(m[2])[1:]}
     return named | {key for key in _extract_citations(text) if key.startswith(("zh:", "num:", "tex:", "pandoc:"))}
 
 
@@ -319,19 +333,6 @@ def meaning_drift(before_text: str, after_text: str) -> list[dict[str, Any]]:
     return drift
 
 
-def _matched(before: list[str], after: list[str]) -> list[tuple[str, str]]:
-    """Pair equal-length lists by wording, so that moving a sentence is not reported as changing it."""
-    words = [[re.findall(r"[\u3400-\u9fff]|[^\W_]+", s.lower()) for s in side] for side in (before, after)]
-    scored = sorted(((SequenceMatcher(None, b, a, autojunk=False).ratio(), -abs(i - j), i, j)
-                     for i, b in enumerate(words[0]) for j, a in enumerate(words[1])), reverse=True)
-    pair: dict[int, int] = {}
-    for score, _near, i, j in scored:
-        if score >= 0.5 and i not in pair and j not in pair.values():
-            pair[i] = j
-    rest = [j for j in range(len(after)) if j not in pair.values()]
-    return [(before[i], after[pair[i] if i in pair else rest.pop(0)]) for i in range(len(before))]
-
-
 def compare_epistemic_stance(
     before_text: str,
     after_text: str,
@@ -344,7 +345,7 @@ def compare_epistemic_stance(
     findings: list[dict[str, Any]] = []
 
     if b_sents and a_sents and len(b_sents) == len(a_sents):
-        for idx, (bs, as_) in enumerate(_matched(b_sents, a_sents), start=1):
+        for idx, (bs, as_) in enumerate(zip(b_sents, a_sents), start=1):
             findings.extend(_compare_pair(bs, as_, loc=f"s{idx}", allow_semantic_change=allow_semantic_change))
     else:
         findings.extend(_compare_pair(before_text, after_text, loc="doc", allow_semantic_change=allow_semantic_change))

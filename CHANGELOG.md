@@ -37,7 +37,6 @@ Found by an independent audit and by running the tools on published papers:
 - **`manuscript_check.py`:** placeholders block submission in `.md` and `.tex`; `\input` files, `\ref`, and `\cite` are checked, and unchecked citations are stated; empty files are an error; figure or table mentions without a caption are reported.
 - **Context envelope:** standard Chinese section headings now receive roles, so methods, limits, and abstract sync locks are no longer blank.
 - **Citation identity:** changing a lead author or a group author is now detected.
-- `audit_epistemic_diff.py` no longer reports a moved sentence as a changed one.
 - Chinese sentence repetition is detected; stock-phrase matching tolerates particles; ordinary or technical wording such as "in recent years" and 「閉環」 is reported without blocking.
 - Uncited BibTeX entries are one diagnostic instead of one blocker each; Markdown math such as `$-0.25$` is no longer a currency error.
 
