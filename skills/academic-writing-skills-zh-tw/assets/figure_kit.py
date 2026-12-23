@@ -455,7 +455,7 @@ def _tex(text: str) -> str:
 
 def _number(cell: Any) -> float | None:
     text = str(cell).translate(str.maketrans("−⁻⁺⁰¹²³⁴⁵⁶⁷⁸⁹", "--+0123456789"))
-    match = re.match(r"\s*([-+]?(?:\d+(?:,\d{3})+|\d+)(?:\.\d+)?)(?:[eE]([-+]?\d+)|\s*[×x]\s*10\^?\{?([-+]?\d+)\}?)?", text)
+    match = re.match(r"\s*([-+]?(?:(?:\d+(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+))(?:[eE]([-+]?\d+)|\s*[×x]\s*10\^?\{?([-+]?\d+)\}?)?", text)
     return float(f"{match[1].replace(',', '')}e{match[2] or match[3] or 0}") if match else None
 
 

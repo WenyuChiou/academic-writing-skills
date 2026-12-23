@@ -192,7 +192,7 @@ def test_input_files_are_compared_in_place(tmp_path):
 
 
 @pytest.mark.parametrize("cell,value", [("1e-5", 1e-5), (2e-6, 2e-6), ("2.5×10⁻³", 0.0025), ("1,234.5", 1234.5),
-                                        ("−3.2 ± 0.1", -3.2), ("NA", None)])
+                                        ("−3.2 ± 0.1", -3.2), (".05", 0.05), ("-.25", -0.25), ("NA", None)])
 def test_table_numbers_include_exponents(cell, value):
     pytest.importorskip("matplotlib")
     sys.path.insert(0, str(ROOT / "skills" / "academic-writing-skills" / "assets"))
