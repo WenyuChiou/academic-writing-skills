@@ -13,7 +13,7 @@ from typing import Any
 
 from audit_prose_patterns import audit_text as audit_prose_text, compute_prose_metrics
 from audit_reader_flow import reader_lines, reader_review
-from audit_text_consistency import applies_to_role, artifact_role, audit_fragment
+from audit_text_consistency import applies_to_role, artifact_role, audit_fragment, docx_text
 
 
 MANUAL_CHECKS = [
@@ -260,7 +260,7 @@ def main() -> int:
             candidate_path = Path(args.candidate).expanduser()
 
         raw = candidate_path.read_bytes()
-        text = raw.decode("utf-8")
+        text = docx_text(candidate_path) if candidate_path.suffix.lower() == ".docx" else raw.decode("utf-8-sig")
         findings = audit_prose_text(text, args.label, state) if args.no_state else audit_candidate(text, args.label, state)
         profile_loaded = (not args.no_state) and not any(item["code"].startswith("CAND00") for item in findings)
         profile_status = _classify_profile_status(state, findings, no_state=args.no_state)
@@ -280,7 +280,7 @@ def main() -> int:
         before_text: str | None = None
         if args.before is not None:
             before_raw = Path(args.before).expanduser().read_bytes()
-            before_text = before_raw.decode("utf-8")
+            before_text = docx_text(Path(args.before).expanduser()) if args.before.lower().endswith(".docx") else before_raw.decode("utf-8-sig")
             result["before_sha256"] = hashlib.sha256(before_raw).hexdigest()
         if args.prose_diff or args.before is not None:
             result["prose_diff"] = compute_prose_diff(before_text, text, args.label, state)

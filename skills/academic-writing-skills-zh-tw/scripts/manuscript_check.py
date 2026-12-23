@@ -43,7 +43,7 @@ from audit_prose_patterns import audit_text as audit_prose_text, clean_latex_pro
 from audit_reader_flow import reader_lines, reader_review  # noqa: E402
 from audit_revision_coherence import compare as compare_revision, expand_inputs, read_manuscript, structure_cues  # noqa: E402
 from audit_revision_triad import audit_revision_triad  # noqa: E402
-from audit_text_consistency import audit as audit_state_consistency  # noqa: E402
+from audit_text_consistency import audit as audit_state_consistency, expand_text_macros, tex_project_files  # noqa: E402
 
 DIAGNOSTIC_PROSE_CODES = frozenset({
     "PROSE002", "PROSE004", "PROSE005", "PROSE006", "PROSE007", "PROSE008",
@@ -58,7 +58,11 @@ PLACEHOLDER_RE = re.compile(
     r"\b(?:Figure|Fig\.|Table|Section|Eq\.)\s*[?]{2}|\\todo\b(?:\[[^\]]*\])?\{|\blorem ipsum\b|"
     r"[\[【（(](?:待補|待补|待填|待確認|待确认|待查)[^\]】）)]{0,20}[\]】）)]", re.IGNORECASE)
 _DISPLAY_MENTION_RE = re.compile(
-    r"\b(Figure|Fig\.|Table)\s+(\d{1,2})(?![\d.]*\d)|(圖|图|表)\s*(\d{1,2})(?![\d.]*\d)", re.IGNORECASE)
+    r"\b(Figure|Fig\.|Table)\s+(\d{1,2})(?![\d.]*\d)|"
+    r"(?<![代地發发報报年附量視视意])(圖|图|表)\s*(\d{1,2})(?![\d.]*\d)(?!\s*[個个處处項项年月日次種种張张幅公%])", re.IGNORECASE)
+# "表2 各組的平均降幅（公尺）" is a caption; "表2 列出各組的平均降幅" is a sentence.
+_ZH_CAPTION_REST = re.compile(
+    r"[*_]*\s+(?!(?:列出|列示|顯示|显示|呈現|呈现|說明|说明|比較了|比较了|整理了|彙整了|汇总了|是|為|为|中|與|与|和|及|的|則|则|也|可)\w*)[^\s|]")
 
 
 def _strip_code_and_comments(raw: str, suffix: str) -> str:
@@ -76,31 +80,12 @@ def _missing_display_captions(raw: str) -> list[str]:
             word = (match[1] or match[3]).lower()
             key = ("table" if word in {"table", "表"} else "figure", match[2] or match[4])
             before, after = line[:match.start()], line[match.end():]
-            if index == 0 and not re.search(r"\w", before) and re.match(r"[*_]*\s*(?:[.:：|。、]|$|[\u4e00-\u9fff ]+$)", after):
+            if index == 0 and not re.search(r"\w", before) and (
+                    re.match(r"[*_]*\s*(?:[.:：|。、]|$|[\u4e00-\u9fff ]+$)", after) or match[3] and _ZH_CAPTION_REST.match(after)):
                 captioned.add(key)
-            elif not re.match(r"\s+(?:of|in)\s+[A-Z(]", after):
+            elif not re.match(r"\s+(?:of|in)\s+[A-Z(]", after):   # a table of another paper
                 mentioned.append(key)
     return [f"{kind} {number}" for kind, number in dict.fromkeys(mentioned) if (kind, number) not in captioned]
-
-
-def _latex_project(main: Path) -> tuple[list[Path], list[str]]:
-    """Main file plus every readable \\input or \\include, and the names that could not be read."""
-    files, missing, queue = [], [], [main]
-    while queue:
-        path = queue.pop(0)
-        if path in files:
-            continue
-        files.append(path)
-        text = _strip_code_and_comments(path.read_text(encoding="utf-8-sig"), ".tex")
-        for name in re.findall(r"\\(?:input|include|subfile)\s*\{([^}]+)\}", text):
-            target = main.parent / name.strip()
-            if not target.is_file():
-                target = target.with_name(target.name + ".tex")
-            if target.is_file():
-                queue.append(target.resolve())
-            elif "\\" not in name and "#" not in name:
-                missing.append(name.strip())
-    return files, missing
 
 
 def _latex_reference_findings(files: list[Path], missing: list[str], bib_path: Path | None) -> tuple[list[dict[str, Any]], str]:
@@ -345,6 +330,8 @@ def run_manuscript_check(
                 "message": f"Invalid comment anchors: {', '.join(docx_report['comment_anchors']['invalid_anchor_ids'])}",
             })
 
+        if stage != "submission":   # a repeating header row is a finishing touch, not a drafting problem
+            table_findings = [{**f, "severity": "diagnostic"} if "tblHeader" in f["message"] else f for f in table_findings]
         _append_findings(table_findings, blocking, diagnostics)
         _append_findings(caption_findings, blocking, diagnostics)
         _append_findings(check_table_notes(ms_path), blocking, diagnostics)
@@ -355,8 +342,9 @@ def run_manuscript_check(
 
     elif suffix == ".tex":
         try:
-            tex_files, tex_missing = _latex_project(ms_path)
-            raw_tex = expand_inputs(ms_path.read_text(encoding="utf-8-sig"), ms_path.parent, (ms_path.resolve(),))
+            tex_files, tex_missing = tex_project_files(ms_path)
+            raw_tex = expand_text_macros(
+                expand_inputs(ms_path.read_text(encoding="utf-8-sig"), ms_path.parent, (ms_path.resolve(),)))
         except (OSError, UnicodeDecodeError) as exc:
             return {
                 "status": "ERROR",
@@ -370,9 +358,10 @@ def run_manuscript_check(
         checks_run.extend(["prose", "text_formatting", "latex_tables", "caption_order"])
         prose_text = clean_latex_prose(raw_tex)
         reader_text = clean_latex_prose(raw_tex, reader_boundaries=True)
-        _append_findings(check_text_formatting(ms_path), blocking, diagnostics)
-        _append_findings(check_latex_tables(ms_path), blocking, diagnostics)
-        _append_findings(check_table_notes(ms_path), blocking, diagnostics)
+        for part in tex_files:
+            _append_findings(check_text_formatting(part), blocking, diagnostics)
+            _append_findings(check_latex_tables(part), blocking, diagnostics)
+            _append_findings(check_table_notes(part), blocking, diagnostics)
         _append_findings(check_caption_duplicates_and_order(extract_caption_occurrences(ms_path)), blocking, diagnostics)
         tex_findings, citation_source = _latex_reference_findings(
             tex_files, tex_missing, bib_path.expanduser().resolve() if bib_path is not None else None)
@@ -482,8 +471,8 @@ def run_manuscript_check(
             "blocking_findings": [],
             "diagnostic_findings": [],
         }
-    diagnostics.extend({**cue, "severity": "diagnostic", "artifact": artifact_label, "match": cue["at"]["search"]}
-                       for cue in cues)
+    diagnostics[:0] = ({**cue, "severity": "diagnostic", "artifact": artifact_label, "match": cue["at"]["search"]}
+                       for cue in cues)   # contradictions first, style cues after
 
     if highlights_path is not None:
         checks_run.append("highlights")
@@ -596,10 +585,18 @@ def _format_human_summary(report: dict[str, Any]) -> str:
             lines.append(f"  - [{item.get('code', 'FINDING')}] {item.get('message', '')} ({loc})")
     if report["diagnostic_findings"]:
         lines.append("")
-        lines.append("Diagnostics (top 10, inspect in context):")
+        hidden = len(report["diagnostic_findings"]) - 10
+        lines.append(f"Diagnostics (top 10, inspect in context{f'; {hidden} more with --json' if hidden > 0 else ''}):")
         for item in report["diagnostic_findings"][:10]:
             loc = item.get("match") or item.get("artifact", "")
             lines.append(f"  - [{item.get('code', 'DIAG')}] {item.get('message', '')} ({loc})")
+    revision = report.get("metadata", {}).get("revision_coherence")
+    if revision and revision["reread"]:
+        lines.append("")
+        lines.append("Reread these unchanged sentences against the edit (more with audit_revision_coherence.py compare):")
+        for group in revision["reread"][:6]:
+            lines.append(f"  Edit in P{group['edited_paragraph']}:")
+            lines.extend(f"    - P{at['paragraph']} s{at['sentence']} \"{at['search']}\"" for at in group["reread"][:4])
     lines.append("")
     lines.extend(reader_lines(report["reader_review"]))
     lines.append(f"Next: {report['recommended_next']}")

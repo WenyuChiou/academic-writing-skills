@@ -73,7 +73,7 @@ description: "为学术论文建立研究定位与大纲、规划并修订相互
 - **实质起草或格式化文件编修：** 起草前先读 [execution-and-acceptance.md](references/execution-and-acceptance.md)，依读者路径与图注／本文／SM 配置执行，优先保留作者主要比较，并维持与项目状态互通的阶段记录（局部精简、章节／全面审查边界扩充）。
 - **读者连贯与跨领域可读性：** 将句间连贯列为首次交付前与任何实质修订后的高优先关卡；套用 [workflow handoff test](references/prose-and-citation-editing.md#workflow-handoff-test) 与 [discussion-and-limitations.md](references/discussion-and-limitations.md) 的限制／缺陷分类（纯语法局部编辑跳过扩展关卡）。于首次出现处补足最小必要脉络，并在明确要求独立可读性审查、概念密集章节或反复理解卡关时载入 [independent-reader-review.md](references/independent-reader-review.md)（切勿将 AI 读者充当人类验证）。
 - **改后连带检查。** 单个段落改好了，前后文仍可能因此断掉。凡是改到内容、顺序或连接词，依 [structure-and-flow-review.md](references/structure-and-flow-review.md) 执行：记下这段承接什么、交出什么；连同前后段重读；在全文搜索依赖旧写法的文字。获准范围以外需要联动的地方要报告，不可默默修改。两个版本都有文件时，运行 `scripts/audit_revision_coherence.py`，并逐句判断重读清单；模式提示抓不到多数语义改变。
-- **跨多次要求的修改。** 作者持续修改同一篇论文时，依 [revising-across-requests.md](references/revising-across-requests.md) 运行。每次修改后，列出其他地方已不一致的*待改清单*，并把未完成项目带到下一次要求，直到作者套用或拒绝。更改名称、更换数字、文本读起来像 AI、改写，以及完整审稿前的一致性检查，也用这份指引。
+- **跨多次要求的修改。** 作者持续修改同一篇论文时，依 [revising-across-requests.md](references/revising-across-requests.md) 运行。改之前先留备份（LaTeX 备份整个文件夹）；新对话先找 `revision_notes.md` 或项目纪录。每次修改后，列出其他地方已不一致的*待改清单*，并把未完成项目带到下一次要求，直到作者套用或拒绝。更改名称、更换数字、文本读起来像 AI、改写，以及完整审稿前的一致性检查，也用这份指引。
 - **深层架构检核。** 用户问到逻辑、架构或顺畅度，或审查章节与全文时，先完成 [structure-and-flow-review.md](references/structure-and-flow-review.md) 的五轮阅读，再润色句子，并以稿件本身的语言判读。
 - **段落与读者审查。** 实质修订时，先将各段首句连起来读，指出每段的任务、证据如何支持重点，以及读者为何要接着看下一段。修复拆段或调序造成的断点，保留功能完整的短段。先交代尚待解答的问题，再说研究计划。关键信息应在使用前说明。自动检查的 `PASS` 与 `reader_review` 分开报告，逐位说明读者实际看过的范围。
 
@@ -124,7 +124,7 @@ description: "为学术论文建立研究定位与大纲、规划并修订相互
 - `scripts/audit_text_consistency.py`：撷取支援格式文本并扫描已锁定字串、禁用异体词与事实冲突
 - `scripts/audit_prose_patterns.py`：检报完全重复、句首／片语重复、陈腔滥调、非技术字词过度使用、图表关联行内数值过载（`PROSE018`）、中文节奏／句首单调（`PROSE027`）、跨段让步句首依赖（`PROSE023`）、空洞段尾（`PROSE024`）、三件套密度（`PROSE025`）与均匀段落群（`PROSE026`），不声称 AI 撰写
 - `scripts/audit_epistemic_diff.py`：比对改前改后文字，检测未授权因果／情态强度漂移（`EPIST001`–`EPIST002`）、否定翻转（`EPIST003`）与数字／引用／方向漂移（`EPIST004`）
-- `scripts/audit_revision_coherence.py`：`compare` 列出需对照修改重读的未改句子，另附少数模式提示（`COHER001`–`COHER008`、`COHER010`–`COHER011`：指代对象消失、句间关系改变、旧数字残留、定义丢失、项数不符、章节指向失效、顺序变动、重复叙述、名称更改不完全、标题或分段改变）；`outline` 抽出章节与段落骨架；中英文提供完整提示，其他语言仅提供不依赖语言的提示
+- `scripts/audit_revision_coherence.py`：`compare` 列出需对照修改重读的未改句子，另附少数模式提示（`COHER001`–`COHER008`、`COHER010`–`COHER013`：指代对象消失、句间关系改变、旧数字残留、定义丢失、项数不符、章节指向失效、顺序变动、重复叙述、名称更改不完全、标题或分段改变、表格内容改变、图说／公式／文献改变）；`outline` 抽出章节与段落骨架；中英文提供完整提示，其他语言仅提供不依赖语言的提示
 - `scripts/audit_candidate_text.py`：依项目术语、禁用异体词与散文设定档扫描提议段落并记录杂凑值
 - `scripts/build_context_envelope.py`：抽取确定性架构脊椎与受限脉络信封（含只读 `.paper/`、状态与下游依赖锁）
 - `scripts/verify_delegate_numbers.py`：验证 `strict_preservation` 或 `curated_salience` 数值溯源、正负号、省略对账与 `Class B` 下游孤儿警示

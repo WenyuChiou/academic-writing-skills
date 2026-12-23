@@ -16,6 +16,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+import zipfile
 
 # Tier 1 = associative / correlational, Tier 2 = predictive, Tier 3 = causal/proof
 CAUSAL_PATTERNS: list[tuple[int, str, re.Pattern[str]]] = [
@@ -47,11 +48,15 @@ NEGATION_RE = re.compile(
 # Directional sequence (preserves order so "A rose while B fell" != "A fell while B rose")
 DIRECTION_TOKEN_RE = re.compile(
     r"\b(?:increas(?:e[sd]?|ing)|rose|ris(?:e|en|ing)|higher|greater|more|larger|outperform(?:s|ed)?|exceed(?:s|ed)?|improv(?:e[sd]?|ing)|gain(?:s|ed)?|gr(?:ew|ows?|own|owing)|"
-    r"decreas(?:e[sd]?|ing)|declin(?:e[sd]?|ing)|drop(?:s|ped)?|lower|less|smaller|reduc(?:e[sd]?|ing)|narrow(?:s|ed)?|fell|fall(?:s|ing)?|cuts?|shr(?:ank|inks?|unk|inking))\b|"
+    r"decreas(?:e[sd]?|ing)|declin(?:e[sd]?|ing)|drop(?:s|ped)?|lower|less|smaller|reduc(?:e[sd]?|ing)|narrow(?:s|ed)?|fell|fall(?:s|ing)?|cuts?|shr(?:ank|inks?|unk|inking)|"
+    r"faster|slower|longer|shorter|stronger|weaker|better|worse|warmer|cooler|wetter|drier)\b|"
+    r"[較较更][大小高低多少快慢長长短強强弱早晚好差深淺浅]|"
     r"上升|提高|增加|高於|高于|優於|优于|升至|增至|上漲|上涨|增長|增长|成長|成长|下降|降低|減少|减少|低於|低于|劣於|劣于|降至|減至|减至|下跌|衰退|縮小|缩小",
     re.IGNORECASE,
 )
 _UP_WORDS = frozenset({
+    "faster", "longer", "stronger", "better", "warmer", "wetter",
+    *(degree + way for degree in "較较更" for way in "大高多快長长強强晚好深"),
     "increase", "increases", "increased", "increasing", "rose", "rise", "risen", "rising",
     "higher", "greater", "more", "larger", "outperform", "outperforms", "outperformed",
     "exceed", "exceeds", "exceeded", "improve", "improves", "improved", "improving",
@@ -539,6 +544,13 @@ def compare_epistemic_stance(
     }
 
 
+def _file_text(path: Path) -> str:
+    if path.suffix.lower() != ".docx":
+        return path.read_text(encoding="utf-8-sig")
+    from audit_text_consistency import docx_text
+    return docx_text(path)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--before", default=None)
@@ -559,8 +571,13 @@ def main() -> int:
             print(f"ERROR: {err['error']}")
         return 2
 
-    before_text = args.before_file.read_text(encoding="utf-8") if args.before_file else str(args.before)
-    after_text = args.after_file.read_text(encoding="utf-8") if args.after_file else str(args.after)
+    try:
+        before_text, after_text = (
+            (_file_text(path) if path else str(text))
+            for path, text in ((args.before_file, args.before), (args.after_file, args.after)))
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        print(json.dumps({"status": "ERROR", "error": str(exc), "findings": []}, ensure_ascii=False) if args.as_json else f"ERROR: {exc}")
+        return 2
     result = compare_epistemic_stance(before_text, after_text, allow_semantic_change=args.allow_semantic_change)
     if args.as_json:
         print(json.dumps(result, ensure_ascii=False, indent=2))

@@ -11,6 +11,23 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-23
+
+Three invented papers (Chinese water resources in Markdown, computer science in multi-file LaTeX, social science in Word) were taken from outline to final review. These are the problems an author would have met.
+
+### Added
+- **After-edit check:** compares table cells (`COHER012`) and figure captions, displayed equations, and references (`COHER013`), names the sentences that still use an old table value or label, and names the table that still holds a value replaced in the text. Dropped research questions, changed study periods, and two-digit values with a unit are followed. These edits used to return `NO_CHANGE`.
+- **Scoped pass:** warns (`PASS_WITH_WARNINGS`) when a revision removes a hedge or strengthens a claim.
+- **Revision guide:** keep a copy before editing, look for `revision_notes.md` in a new session, check labels inside figure images after a rename, show where moved facts landed, correct a confirmed number, translate, and hand the paper to someone else on one page.
+- `manuscript_check.py --baseline` prints the sentences to reread. The wording checks read `.docx`.
+
+### Fixed
+- **Word write-back:** unchanged words keep their italics, superscripts, and bookmarks, Track Changes marks only the words that changed, and rejecting them restores the original look. The whole paragraph used to take the format of its first word while the tool reported success.
+- **LaTeX projects:** formatting, table, note, caption, abstract, citation, and project-term checks read `\input` files; they had looked at the main file only while listed as run. Simple macros are replaced by their value, so "2.4 times faster" no longer reaches a delegate as "times faster".
+- **LaTeX write-back:** accepts one sentence per line, escapes `%`, `&`, and `#`, and explains a refusal.
+- **Chinese drafts:** duplicate 圖/表 captions are found, correct captions such as 「表2 各組降幅（公尺）」 are recognized, reversed 較大/較小 and 較快/較慢 are reported, and the context envelope keeps sign rules and limitations.
+- **False alarms:** sections not yet written, a question label in a heading, uniform reference entries, dashes in empty cells, and a missing repeat-header setting while drafting.
+
 ## [2.7.3] - 2026-12-23
 
 ### Added

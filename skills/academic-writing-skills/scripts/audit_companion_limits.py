@@ -12,6 +12,9 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
 
+from audit_revision_coherence import expand_inputs
+from audit_text_consistency import tex_project_files
+
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 W_PREFIX = f"{{{W_NS}}}"
@@ -425,6 +428,7 @@ def check_abstract(path: Path, max_words: int = 250) -> list[dict[str, Any]]:
     """Flag abstract body exceeding max_words (extracting \\begin{abstract}...\\end{abstract} for .tex when present)."""
     text = "\n".join(read_lines(path))
     if path.suffix.lower() == ".tex":
+        text = _strip_latex_comments(_expanded_tex(path))
         abs_match = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", text, re.DOTALL)
         text = _unwrap_latex_inline(abs_match.group(1) if abs_match else text)
     words = re.findall(r"[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*", text)
@@ -433,6 +437,13 @@ def check_abstract(path: Path, max_words: int = 250) -> list[dict[str, Any]]:
             "code": "COMP002", "artifact": str(path),
             "word_count": len(words), "limit": max_words,
             "message": f"abstract is {len(words)} words (limit {max_words})",
+        }]
+    characters = len(re.findall(r"[\u3400-\u9fff]", text))
+    if characters > 2 * max_words and characters > len(words):
+        return [{
+            "code": "COMP002", "severity": "diagnostic", "artifact": str(path),
+            "character_count": characters, "limit": 2 * max_words,
+            "message": f"abstract is {characters} Chinese characters; journals often allow about {2 * max_words}. Check the venue's own limit",
         }]
     return []
 
@@ -453,7 +464,7 @@ def _parse_caption_label(raw_label: str) -> tuple[str, str, str, int]:
 
 
 def _extract_tex_caption_occurrences(path: Path) -> list[dict[str, Any]]:
-    text = _strip_latex_comments(path.read_text(encoding="utf-8"))
+    text = _strip_latex_comments(_expanded_tex(path))
     counters = {"figure": 0, "table": 0}
     occurrences: list[dict[str, Any]] = []
     for match in LATEX_FLOAT_ENV_RE.finditer(text):
@@ -492,9 +503,17 @@ def _extract_tex_caption_occurrences(path: Path) -> list[dict[str, Any]]:
     return occurrences
 
 
+def _expanded_tex(path: Path) -> str:
+    return expand_inputs(path.read_text(encoding="utf-8-sig"), path.parent, (path.resolve(),))
+
+
 def _normalize_md_caption_line(line: str) -> str:
     """Strip blockquote '>' prefixes and bold/italic emphasis wrappers around Figure/Table labels."""
     cleaned = re.sub(r"^(?:>\s*)+", "", line).strip()
+    # 表1 各組樣本數 -> Table 1. 各組樣本數; a sentence such as 表1列出 or 表1 顯示 is left alone.
+    cleaned = re.sub(
+        r"^[*_]*(圖|图|表)\s*(\d+)[*_]*(?:\s*[.:：。]\s*|\s+(?!(?:列出|列示|顯示|显示|呈現|呈现|說明|说明|是|為|为|中|與|与|和|及|的|則|则|也|可)))(?=\S)",
+        lambda m: f"{'Table' if m[1] == '表' else 'Figure'} {m[2]}. ", cleaned)
     return re.sub(
         r"^(?:\*\*|__|[*_])*\s*((?:Figure|Table)\s+[SR]?\d+)\s*(?:([.:])\s*(?:\*\*|__|[*_])*|(?:\*\*|__|[*_])+\s*([.:])\s*)",
         lambda m: f"{m.group(1)}{m.group(2) or m.group(3)} ",
@@ -818,7 +837,7 @@ def check_latex_citations(tex_paths: list[Path], bib_paths: list[Path]) -> list[
     """Reconcile LaTeX \\cite keys against .bib entries across line breaks and multicite groups in both directions."""
     cited: set[str] = set()
     nocite_all = False
-    for tex in tex_paths:
+    for tex in dict.fromkeys(part for main in tex_paths for part in tex_project_files(main)[0]):
         text = _strip_latex_comments(tex.read_text(encoding="utf-8"))
         tex_cited, tex_nocite_all = _extract_cite_keys_from_tex(text)
         cited.update(tex_cited)
@@ -1132,7 +1151,7 @@ def main() -> int:
         findings.extend(check_text_formatting(text_path))
     for csv_path in args.csv:
         findings.extend(check_csv_table(csv_path))
-    for tex_path in args.tex:
+    for tex_path in dict.fromkeys(part for main in args.tex for part in tex_project_files(main)[0]):
         findings.extend(check_text_formatting(tex_path))
         findings.extend(check_latex_tables(tex_path))
     if args.tex and args.bib:

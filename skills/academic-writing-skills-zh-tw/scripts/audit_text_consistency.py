@@ -58,6 +58,60 @@ def docx_text(path: Path) -> str:
     return "\n".join(parts)
 
 
+def expand_text_macros(text: str) -> str:
+    """Put the value of argument-free macros such as \\newcommand{\\method}{FlowNet} where they are used."""
+    names: dict[str, str] = {}
+    head = re.compile(r"\\(?:(?:re)?newcommand|providecommand|DeclareRobustCommand)\*?\s*\{?\\([A-Za-z]+)\}?\s*(?=\{)|\\def\s*\\([A-Za-z]+)\s*(?=\{)")
+    kept, at = [], 0
+    for match in head.finditer(text):
+        if match.start() < at:
+            continue
+        depth, end = 0, match.end()
+        while end < len(text):
+            depth += (text[end] == "{") - (text[end] == "}") if text[end - 1] != "\\" else 0
+            end += 1
+            if depth == 0:
+                break
+        value = text[match.end() + 1:end - 1]
+        if (match[1] or match[2]).startswith("the") or "#" in value or "\\begin" in value or len(value) > 200:
+            continue
+        value = re.sub(r"\\xspace\b", "", value)
+        names[match[1] or match[2]] = re.sub(r"^\{\\(?:sc|bf|it|tt|em)\s+([^{}]*)\}$|^\\text(?:sc|bf|it|tt|sf)\{([^{}]*)\}$",
+                                             lambda m: m[1] or m[2], value)
+        kept.append(text[at:match.start()])
+        at = end
+    text = "".join(kept) + text[at:]
+    if not names:
+        return text
+    use = re.compile(r"\\(" + "|".join(sorted(map(re.escape, names), key=len, reverse=True)) + r")(?![A-Za-z])(?:\{\}|\\(?= ))?")
+    for _ in range(3):   # a macro may use another one
+        updated = use.sub(lambda m: names[m[1]], text)
+        if updated == text or len(updated) > 4 * len(text) + 10000:
+            break
+        text = updated
+    return text
+
+
+def tex_project_files(main: Path) -> tuple[list[Path], list[str]]:
+    """Main file plus every readable \\input, \\include or \\subfile, and the names that could not be read."""
+    files, missing, queue = [], [], [main.resolve()]
+    while queue:
+        path = queue.pop(0)
+        if path in files:
+            continue
+        files.append(path)
+        text = re.sub(r"(?<!\\)%.*", "", path.read_text(encoding="utf-8-sig"))
+        for name in re.findall(r"\\(?:input|include|subfile)\s*\{([^}]+)\}", text):
+            target = main.parent / name.strip()
+            if not target.is_file():
+                target = target.with_name(target.name + ".tex")
+            if target.is_file():
+                queue.append(target.resolve())
+            elif "\\" not in name and "#" not in name:
+                missing.append(name.strip())
+    return files, missing
+
+
 def extract_text(path: Path) -> str:
     if path.suffix.lower() == ".docx":
         return docx_text(path)
@@ -65,7 +119,8 @@ def extract_text(path: Path) -> str:
         # Replacement characters can hide the very text a scan must verify.
         raw = path.read_text(encoding="utf-8-sig")
         if path.suffix.lower() == ".tex":
-            raw = "\n".join(re.sub(r"(?<!\\)%.*$", "", line) for line in raw.splitlines())
+            files, _missing = tex_project_files(path)
+            raw = "\n".join(re.sub(r"(?<!\\)%.*", "", f.read_text(encoding="utf-8-sig")) for f in files)
         return raw
     raise ValueError(f"unsupported file type: {path.suffix}")
 

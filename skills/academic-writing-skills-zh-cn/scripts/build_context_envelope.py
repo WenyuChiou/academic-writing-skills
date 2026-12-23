@@ -24,6 +24,9 @@ from typing import Any
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from audit_text_consistency import expand_text_macros  # noqa: E402
+
 TOOL_VERSION = "2.4.0"
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
@@ -181,7 +184,10 @@ METHODS_STRUCTURAL_RE = re.compile(
     r"|\bconfidence\s+interval[s]?\b|\b95%\s*CI\b|\bcredible\s+interval[s]?\b|\buncertaint(?:y|ies)\b"
     r"|\bbundl(?:e|ed|es|ing)\b|\bsimultaneously\b|\bcondition[s]?\b|\bscenario[s]?\b|\bprompt\s+length\b|\btoken[s]?\b"
     r"|\bscale\s+(?:from|of|ranging)\b|\b[01]\s*[–-]\s*[4579]\b|\bthreshold[s]?\b|\bcutoff[s]?\b"
-    r"|\bN\s*=\s*[\d,]+|\bn\s*=\s*[\d,]+|\binconclusive\b|\bequivalence\b|\bcannot\s+isolate\b)",
+    r"|\bN\s*=\s*[\d,]+|\bn\s*=\s*[\d,]+|\binconclusive\b|\bequivalence\b|\bcannot\s+isolate\b"
+    r"|\b(?:higher|larger|positive|negative|lower|smaller)\s+(?:values?|scores?)\s+(?:mean|indicate|denote|represent)s?\b"
+    r"|定義為|定义为|計算為|计算为|減去|减去|除以|[正負负]值|數值越|数值越|值越[大小高低]|越[大小高低][，,]?\s*(?:表示|代表)|標準化|标准化"
+    r"|信賴區間|信赖区间|置信区间|門檻|门槛|閾值|阈值|不確定性|不确定性|重複\s*\d+\s*次)",
     re.IGNORECASE,
 )
 
@@ -192,7 +198,10 @@ NONCLAIM_RE = re.compile(
     r"|rather\s+than\s+(?:isolated|causal|clinical|actual|verified|forecasting|predicting)"
     r"|not\s+(?:future\s+prediction|clinical|diagnostic|actual\s+adoption|verified|equivalence)"
     r"|stated\s+[a-z\s]{1,25}\s+intention[s]?|retrospective\s+(?:self-report\s+)?agreement"
-    r"|bounded\s+by|limit[s]?\s+(?:what\s+can\s+be\s+inferred|inference|generalizability))\b",
+    r"|bounded\s+by|limit[s]?\s+(?:what\s+can\s+be\s+inferred|inference|generalizability))\b"
+    r"|\b(?:cannot|should\s+not|could\s+not)\s+be\s+(?:attributed|generali[sz]ed|extended|extrapolated|taken)\b"
+    r"|[不無无][能法宜應应](?:直接)?(?:推論|推论|推及|推廣|推广|歸因|归因|視為|视为|證明|证明|區分|区分|判斷|判断|代表|外推|解釋為|解释为)"
+    r"|不能(?:全部|完全|直接|單獨|单独)|(?:研究|主要)限制",
     re.IGNORECASE,
 )
 
@@ -1609,6 +1618,7 @@ def extract_from_tex(path: Path, raw_text: str | None = None) -> tuple[list[dict
     body = _expand_latex_inputs(path, allowed_root, child_digests=child_digests) if raw_text is None and path.is_file() else (
         "\n".join(re.sub(r"(?<!\\)%.*$", "", ln) for ln in (raw_text or "").splitlines())
     )
+    body = expand_text_macros(body)   # "\\speedup faster" must not reach a delegate as " faster"
     abstract_env_re = re.compile(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", flags=re.DOTALL)
 
     title_span = _find_tex_command_span(body, ("title",))

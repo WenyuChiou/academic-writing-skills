@@ -38,13 +38,13 @@ Write four short notes for yourself, using the full manuscript when it is availa
 5. Check that the edit did not add a sentence the paper already contains elsewhere.
 6. Read the final version once from the preceding heading to the next heading, at normal speed. Repair the smallest obstruction, then repeat this step for the changed place only.
 
-When both versions exist as files, locate candidates first:
+Save a copy before editing (see [revising-across-requests.md](revising-across-requests.md#keep-the-version-before-the-edit)); without it there is nothing to compare. Then locate candidates:
 
 ```bash
 python scripts/audit_revision_coherence.py compare before.docx after.docx
 ```
 
-It reads `.docx`, `.tex`, `.md`, and `.txt`. Pass whole manuscripts, not only the edited paragraph; a stale number elsewhere is invisible otherwise. The output has two parts. The **reread list** names unchanged sentences most likely to depend on each edited paragraph: read every one against the edit and decide whether it still agrees. The `COHER` cues recognize only a few patterns and miss most changes of meaning, such as a dropped condition or a stronger claim. `REREAD_REQUIRED` means that no pattern matched, not that the edit is safe, and the list is ranked by shared words, so a dependency phrased differently can still be missing. The script never replaces steps 1–6.
+It reads `.docx`, `.tex`, `.md`, and `.txt`. Pass whole manuscripts, not only the edited paragraph; a stale number elsewhere is invisible otherwise. For LaTeX give the main file; included files are read with it. Table cells, captions, displayed equations, and references are compared too, but figure images are not. The output has two parts. The **reread list** names unchanged sentences most likely to depend on each edited paragraph: read every one against the edit and decide whether it still agrees. The `COHER` cues recognize only a few patterns and miss most changes of meaning, such as a dropped condition or a stronger claim. `REREAD_REQUIRED` means that no pattern matched, not that the edit is safe, and the list is ranked by shared words, so a dependency phrased differently can still be missing. The script never replaces steps 1–6.
 
 ### When a dependency lies outside the permitted edit
 
