@@ -68,8 +68,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/field-writing-profiles.md",
       "target": "skills/academic-writing-skills-zh-cn/references/field-writing-profiles.md",
-      "source_sha256": "35c385375a4c00f688950cf26388baf1aed7666a574a43a6a82e04ae7ab3cd7e",
-      "target_sha256": "a8a623a7fb70c798713a71e9452c35b838b8e34b1a39855eff46b851bcd5b531"
+      "source_sha256": "71dfe1103ea9161a09cdfcdfd85260843f936c765614eee155e3c247735eb143",
+      "target_sha256": "dc9b7ab736c9599c5c2a0c3c96acec63750cecf777809d130019da81ca16a626"
     },
     {
       "locale": "zh-CN",
@@ -334,8 +334,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/field-writing-profiles.md",
       "target": "skills/academic-writing-skills-zh-tw/references/field-writing-profiles.md",
-      "source_sha256": "35c385375a4c00f688950cf26388baf1aed7666a574a43a6a82e04ae7ab3cd7e",
-      "target_sha256": "3767aee0be9a3c7dd9db9b8166a78c0d9feea17103b5300d40c50349bd59a7df"
+      "source_sha256": "71dfe1103ea9161a09cdfcdfd85260843f936c765614eee155e3c247735eb143",
+      "target_sha256": "644b66e3cf3d67b531ab075f709951c07c6ae4f76a6e2ba35e8954fb874d7d90"
     },
     {
       "locale": "zh-TW",

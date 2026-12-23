@@ -33,7 +33,7 @@ A reader who sees only the title, Abstract, first figure, main result display, a
 
 What is new, whether it works against fair baselines, and why it works. State the contribution explicitly in two or three sentences in the Abstract and Introduction. One new name is usually enough; every extra coined term is a cost to the reader.
 
-A study that builds no system or algorithm, such as a study of people, records, or an existing tool, can still serve these readers. Open with a choice they make when they design or test a system, and state what the evidence tells them about it. Say plainly that no system was built. Skip the method and ablation items below, and tell the author to check that the venue accepts this kind of study.
+A study that builds no system or algorithm, such as a study of people, records, or an existing tool, can still serve these readers. Open with a choice they make when they design or test a system, and state what the evidence tells them about it. Say plainly that no system was built. Write Methods, evidence, and displays from the matching design in [study-design-adapters.md](study-design-adapters.md): who or what was studied, how it was selected, and how it was measured and analyzed. The algorithm, baseline, and ablation items below do not apply. Tell the author to check that the venue accepts this kind of study.
 
 ### Section jobs
 
