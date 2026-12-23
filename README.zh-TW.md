@@ -1,10 +1,10 @@
 <div align="center">
 
-[English](./README.md) | 繁體中文 | [简体中文](./README.zh-CN.md) · 本專案是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
-
-[![plugin version](https://img.shields.io/badge/plugin-v2.8.2-blue.svg)](./CHANGELOG.md) [![license](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
-
 ![學術寫作流程：以證據為基礎（Ground）、發展論證（Develop）、撰稿（Draft）、審閱（Review）、修訂（Revise），將證據連結至手稿，並回到論證與撰稿階段反覆修訂。](./docs/images/workflow-cover.png)
+
+[English](./README.md) | **繁體中文** | [简体中文](./README.zh-CN.md) · 本專案是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
+
+[![plugin version](https://img.shields.io/badge/plugin-v2.8.2-blue.svg)](./CHANGELOG.md)
 
 </div>
 
@@ -16,18 +16,15 @@
 - **為真實投稿流程打造：** 單一指令跑完整 `.docx`／`.tex`／`.md` 體檢（`manuscript_check.py`）、雙向文獻對帳（`audit_citations.py`）與失敗即擋下的 Word 追蹤修訂回寫。
 - **30 秒立即上手：** 單段修改零設定檔即可開始；全篇或修回階段啟用四輪審稿與跨檔同步。
 
-**程式與命令列助手**
-
-<img src="./docs/images/chips/chip-claude-code.svg" alt="Claude Code" height="28"> <img src="./docs/images/chips/chip-codex.svg" alt="Codex" height="28"> <img src="./docs/images/chips/chip-gemini.svg" alt="Gemini" height="28"> <img src="./docs/images/chips/chip-antigravity.svg" alt="Antigravity" height="28"> <img src="./docs/images/chips/chip-cursor.svg" alt="Cursor" height="28"> <img src="./docs/images/chips/chip-openclaw.svg" alt="OpenClaw" height="28">
+<sub>**程式與命令列助手**</sub><br>
+<img src="./docs/images/chips/chip-claude-code.svg" alt="Claude Code" height="28"> <img src="./docs/images/chips/chip-codex.svg" alt="Codex" height="28"> <img src="./docs/images/chips/chip-antigravity.svg" alt="Antigravity" height="28"> <img src="./docs/images/chips/chip-cursor.svg" alt="Cursor" height="28"> <img src="./docs/images/chips/chip-openclaw.svg" alt="OpenClaw" height="28">
 
 <sub>同時相容 **OpenCode**、**Hermes Agent**、**Factory Droid** 與其他 **Agent Skills** 客戶端。</sub>
 
-**個人助手**
-
+<sub>**個人助手**</sub><br>
 <img src="./docs/images/chips/chip-claude-duet.svg" alt="Claude Duet" height="28"> <img src="./docs/images/chips/chip-muse.svg" alt="Meta Muse" height="28"> <img src="./docs/images/chips/chip-grok-bot.svg" alt="Grok Bot" height="28"> <img src="./docs/images/chips/chip-dots.svg" alt="dots" height="28">
 
-**網頁對話助手**
-
+<sub>**網頁對話助手**</sub><br>
 <img src="./docs/images/chips/chip-claude.svg" alt="Claude" height="28"> <img src="./docs/images/chips/chip-chatgpt.svg" alt="ChatGPT" height="28"> <img src="./docs/images/chips/chip-gemini.svg" alt="Gemini" height="28">
 
 ## 修改前與修改後對照

@@ -1,10 +1,8 @@
 <div align="center">
 
-[English](./PAPER_REVIEW.md) | [繁體中文](./PAPER_REVIEW.zh-TW.md) | 简体中文 · 隶属 [Academic Writing Skills](../README.zh-CN.md)
-
-[![changelog](https://img.shields.io/badge/changelog-latest-blue.svg)](../CHANGELOG.md) [![license](https://img.shields.io/badge/license-MIT-green.svg)](../LICENSE)
-
 ![论文审查流程：从论证、证据、图表到交付完整性逐层把关，默认不修改原稿。](./images/workflow-cover.png)
+
+[English](./PAPER_REVIEW.md) | [繁體中文](./PAPER_REVIEW.zh-TW.md) | **简体中文** · 隶属 [Academic Writing Skills](../README.zh-CN.md)
 
 </div>
 
@@ -12,13 +10,14 @@
 
 **投稿前先找出问题，默认不改你的文件。**
 
-**编程与命令行助手**
+<sub>**编程与命令行助手**</sub><br>
+<img src="./images/chips/chip-claude-code.svg" alt="Claude Code" height="28"> <img src="./images/chips/chip-codex.svg" alt="Codex" height="28"> <img src="./images/chips/chip-antigravity.svg" alt="Antigravity" height="28"> <img src="./images/chips/chip-cursor.svg" alt="Cursor" height="28"> <img src="./images/chips/chip-openclaw.svg" alt="OpenClaw" height="28">
 
-<img src="./images/chips/chip-claude-code.svg" alt="Claude Code" height="28"> <img src="./images/chips/chip-codex.svg" alt="Codex" height="28"> <img src="./images/chips/chip-gemini.svg" alt="Gemini" height="28"> <img src="./images/chips/chip-antigravity.svg" alt="Antigravity" height="28"> <img src="./images/chips/chip-cursor.svg" alt="Cursor" height="28"> <img src="./images/chips/chip-openclaw.svg" alt="OpenClaw" height="28">
-
-**个人助手**
-
+<sub>**个人助手**</sub><br>
 <img src="./images/chips/chip-claude-duet.svg" alt="Claude Duet" height="28"> <img src="./images/chips/chip-muse.svg" alt="Meta Muse" height="28"> <img src="./images/chips/chip-grok-bot.svg" alt="Grok Bot" height="28"> <img src="./images/chips/chip-dots.svg" alt="dots" height="28">
+
+<sub>**网页对话助手**</sub><br>
+<img src="./images/chips/chip-claude.svg" alt="Claude" height="28"> <img src="./images/chips/chip-chatgpt.svg" alt="ChatGPT" height="28"> <img src="./images/chips/chip-gemini.svg" alt="Gemini" height="28">
 
 <img src="./images/chips/chip-paper-review.svg" alt="Paper Review" height="28"> **明确分工：** **Academic Writing Skills** 负责起草与改写；**Paper Review** 专注找出论证、方法、证据范围、图表与交付缺口，默认不修改原稿。
 
