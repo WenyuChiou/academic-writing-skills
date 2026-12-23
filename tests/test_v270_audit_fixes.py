@@ -411,5 +411,6 @@ def test_strict_proofread_follows_the_claim_not_the_sentence_number(before, afte
 def test_author_of_a_chinese_multi_year_citation_is_compared():
     drift = epistemic.meaning_drift("流量上升（張三，2020a、2020b）。", "流量上升（李四，2020a、2020b）。")
     assert [d["kind"] for d in drift] == ["citation"]
+    assert epistemic.meaning_drift("流量上升（參見張三，2020、2021）。", "流量上升（參見李四，2020、2021）。")
     assert epistemic.meaning_drift("流量上升（ 張三，2020、2021）。", "流量上升（ 李四，2020、2021）。")
     assert not epistemic.meaning_drift("流量上升（張三，2020、2021）。", "流量上升（ 張三，2020、2021）。")
