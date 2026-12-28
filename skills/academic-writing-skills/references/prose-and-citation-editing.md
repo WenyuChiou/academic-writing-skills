@@ -141,7 +141,18 @@ For example, this hypothetical wording can be repaired without changing the proc
 - Before: `We first fit the income distributions. We then sample incomes from these distributions. We next calculate losses relative to income.`
 - Minimal repair: `We fit the income distributions and sample incomes from them. The sampled incomes are then used to calculate losses relative to income.`
 
-Use sentence-opening `Beyond X,` and `Taken together,` sparingly, not as default bridges or summaries. Prefer naming the added evidence, actual boundary, or combined finding directly. Retain `Beyond X,` when it identifies a genuine extension and `Taken together,` when the sentence actually synthesizes distinct evidence. Do not replace them mechanically with another stock connector. Literal wording such as `floodwater extended beyond the boundary` is not a stock transition. Both openings receive contextual diagnostics; project-specific stronger preferences remain in the prose profile.
+Use sentence-opening `Beyond X,`, `Taken together,`, and reflexive synthesis closers such as `These findings suggest`, `These studies suggest`, or `These studies show` sparingly, not as default bridges or summaries. Prefer naming the added evidence, actual boundary, or combined finding directly. Retain `Beyond X,` when it identifies a genuine extension, `Taken together,` when the sentence actually synthesizes distinct evidence, and `These findings/studies suggest/show` only when no sharper relation-specific wording fits. Do not replace them mechanically with another stock connector. Literal wording such as `floodwater extended beyond the boundary` is not a stock transition. These openings receive contextual diagnostics (`PROSE012`, non-blocking); project-specific stronger preferences remain in the prose profile.
+
+#### Multi-study synthesis closings by logical relation
+
+Especially in Introduction and Discussion, after citing several studies, test: **What do these studies collectively tell us, and why does that matter for the present study?** Make the relationship among the cited studies explicit, then choose the closing form from the actual argument move rather than copying a fixed starter (the phrasing examples below illustrate logical shapes, not templates to repeat verbatim):
+
+| Actual relation among cited studies | Closing job | Illustrative shape (adapt to content) |
+|---|---|---|
+| Convergence / agreement | Name the shared pattern and where it stops | `Across these studies, [shared pattern]—yet [remaining boundary].` |
+| Divergence / scope split | Foreground the axis that separates results | `Whether [X] holds depends on [scale/sample/method]: [Group A] finds [Y], whereas [Group B] reports [Z].` |
+| Complementarity | Join distinct pieces without a hollow wrapper | `[Group A] characterizes [X], while [Group B] isolates [Y]; combining them leaves [Z] unexamined.` |
+| Bridge to next claim / present study | State the missing premise or test directly | `Because those evaluations hold [X] constant, the effect of [Y] remains open for the present comparison.` |
 
 After drafting, read the exact passage aloud or simulate how a researcher would naturally say it. The test is not whether the prose sounds conversational. It is whether the sentence can be spoken at an ordinary pace, whether its subject and action remain clear, and whether the listener can follow the information in the order presented. Rewrite passages that sound assembled, require backtracking, or contain wording a researcher would be unlikely to say.
 

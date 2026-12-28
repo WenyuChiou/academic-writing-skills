@@ -145,7 +145,9 @@ EXPLANATORY_CUE_RE = re.compile(
 )
 INDIRECT_ACADEMIC_VERB_RE = re.compile(r"\b(?:draw|draws|drawing|drew|drawn)\s+on\b", re.IGNORECASE)
 CONNECTIVE_FRAME_RE = re.compile(
-    r"^\s*(?:Beyond\s+[^,]{1,80},|Taken\s+together\b\s*,?)", re.IGNORECASE,
+    r"^\s*(?:Beyond\s+[^,]{1,80},|Taken\s+together\b\s*,?|"
+    r"These\s+(?:findings|studies)\s+(?:suggest|show(?!\s+up\b(?!\s+to\b)))\b)",
+    re.IGNORECASE,
 )
 PROCEDURAL_FRAME_RE = re.compile(
     r"^\s*We\s+(?:first|second|third|then|next|finally|subsequently)\b", re.IGNORECASE,
@@ -733,18 +735,20 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
                 "message": "short transition-led sentence; verify that it carries substantive content",
             })
 
-    for sentence in sentence_list:
-        matches: list[str] = []
-        connective = CONNECTIVE_FRAME_RE.match(sentence)
-        if connective:
-            matches.append(connective.group(0).strip())
-        matches.extend(match.group(0) for match in INDIRECT_ACADEMIC_VERB_RE.finditer(sentence))
-        if matches:
-            findings.append({
-                "code": "PROSE012", "artifact": artifact,
-                "match": " | ".join(matches), "count": len(matches),
-                "message": "formulaic connective or indirect academic verb; retain only when it clarifies the relation better than direct wording",
-            })
+    for paragraph in re.split(r"\n\s*\n", text):
+        for sentence in sentences(paragraph):
+            matches: list[str] = []
+            connective = CONNECTIVE_FRAME_RE.match(sentence)
+            if connective:
+                matches.append(connective.group(0).strip())
+            matches.extend(match.group(0) for match in INDIRECT_ACADEMIC_VERB_RE.finditer(sentence))
+            if matches:
+                findings.append({
+                    "code": "PROSE012", "artifact": artifact,
+                    "match": " | ".join(matches), "count": len(matches),
+                    "severity": "diagnostic",
+                    "message": "formulaic connective, reflexive synthesis closer, or indirect academic verb; retain only when it clarifies the relation better than direct wording",
+                })
 
     for match in NEGATIVE_PARALLELISM_RE.finditer(text):
         findings.append({

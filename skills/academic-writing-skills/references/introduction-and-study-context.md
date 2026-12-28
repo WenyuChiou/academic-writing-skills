@@ -45,6 +45,14 @@ When several questions are proposed, make their relationship intelligible: they 
 
 At section scope, test whether the reader can identify the problem, existing knowledge, missing piece, consequence of that gap, and the study's response. Read paragraph openings and endings together: they should advance the argument rather than repeatedly announce importance or novelty. A paragraph-level task checks its contribution to that chain and available neighboring text, not every function in the full Introduction.
 
+### Synthesizing Multi-Study Citation Clusters
+
+Whenever a paragraph or subsection cites several studies in sequence, pause and check: **What do these studies collectively tell us, and why does that matter for the present study?** Do not leave the reader to assemble the relationship from adjacent citations or isolated one-paper summaries.
+
+- **Clarify inter-study relations:** explicitly state whether the cited studies converge on a shared pattern, diverge across populations/scales/methods, complement different parts of the problem, or refine an earlier assumption.
+- **Bridge to the next argument:** close the cluster by carrying that collective takeaway forward into the next claim, the missing comparison, or the present study's focus.
+- **Choose natural, relation-matched closings:** avoid defaulting to `Taken together`, `These findings suggest` / `These findings show`, or `These studies suggest` / `These studies show` at the end of every literature block. Match the wording to the actual logical relation (see [prose-and-citation-editing.md](prose-and-citation-editing.md#multi-study-synthesis-closings-by-logical-relation)).
+
 ## Study Area, Context, and Evidence Setting
 
 This section establishes the setting needed to interpret the design, the reason for using it, and the actual scope of the evidence. It is not a general geographic or demographic encyclopedia. In a non-geographic study, the corresponding setting may be a population, institution, dataset, experimental environment, or case.

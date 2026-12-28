@@ -3,9 +3,10 @@
 ## Contents
 
 1. Choose the Discussion's function
-2. Extension-analysis mode
-3. Limitations paragraph planning
-4. Hidden inference checks
+2. Interpreting results against multiple prior studies
+3. Extension-analysis mode
+4. Limitations paragraph planning
+5. Hidden inference checks
 
 ## Choose the Discussion's Function
 
@@ -14,6 +15,14 @@ Plan Discussion from the actual manuscript and author preference. It may interpr
 In an extension-analysis mode, prioritize analyses that add useful understanding beyond the direct answers already reported in Results, then state limitations. Conclusions generally synthesize the main Results and use Discussion to qualify them; an extension that changes a main answer must propagate to that answer and its summaries. Place an analysis with Results when it directly supplies the primary evidence for a study question, unless the genre intentionally combines the sections.
 
 Keep direct findings, supported explanations, plausible interpretations, alternatives, and broader implications distinct. Use transitions that name the actual extension or qualification. Do not give the same result a new name merely to manufacture another contribution.
+
+## Interpreting Results Against Multiple Prior Studies
+
+Whenever a Discussion paragraph cites multiple prior studies, check: **What do these studies collectively tell us, and why does that matter for the present study?** Treating cited papers as a string of separate comparisons forces readers to infer how they relate to one another and to your result.
+
+- **State how the prior studies relate:** make clear whether they converge, diverge by context/population/window/metric/normalization, or cover complementary pieces of the same mechanism or decision problem.
+- **Anchor back to the present study:** state what that collective evidence implies for interpreting your own finding, narrowing an alternative explanation, or defining the next argument.
+- **Vary closings by logical relation:** do not mechanically close every citation block with `Taken together`, `These findings suggest` / `These findings show`, or `These studies suggest` / `These studies show`. Name the convergence, axis of divergence, complementary division, or unresolved link directly (see [prose-and-citation-editing.md](prose-and-citation-editing.md#multi-study-synthesis-closings-by-logical-relation)).
 
 ## Extension-Analysis Mode
 

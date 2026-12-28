@@ -5,9 +5,10 @@
 ## 目錄
 
 1. 選擇討論的功能
-2. 延伸分析模式
-3. 研究限制段落規劃
-4. 隱含推論檢查
+2. 對照多篇先前研究解讀結果
+3. 延伸分析模式
+4. 研究限制段落規劃
+5. 隱含推論檢查
 
 <a id="choose-the-discussions-function"></a>
 ## 選擇討論的功能
@@ -17,6 +18,15 @@
 在延伸分析模式下，優先進行能在 Results 已回報的直接答案之外增添實用理解的分析，然後說明研究限制。結論通常綜合歸納主要的 Results 並利用 Discussion 對其進行限定；若某項延伸分析改變了主要答案，該變更必須傳播至該答案及其總結中。當某項分析直接為某個研究問題提供主要證據時，應將該分析置於 Results 中，除非該文體刻意合併這兩個章節。
 
 將直接發現、有支持依據的解釋、合理解讀、替代解釋與更廣泛的意涵明確區分開來。使用能指出實際延伸或限定條件的轉折詞。切勿僅為了製造另一項貢獻而給相同的結果冠上新的名稱。
+
+<a id="interpreting-results-against-multiple-prior-studies"></a>
+## 對照多篇先前研究解讀結果
+
+每當討論段落引用多篇先前研究時，請檢查：**這些研究合起來告訴我們什麼，以及這對本研究為何重要？** 若將前人研究逐篇分開列舉，讀者必須自行推論它們彼此的關係以及與本研究結果的連結。
+
+- **說明先前研究之間的關係：** 交代它們是趨於一致、因情境／族群／時間窗／指標／正規化方式而分歧，還是各自涵蓋了同一機制或決策問題的互補部分。
+- **扣回本研究：** 說明這組文獻合起來對解讀本研究發現、限縮替代解釋或引出下一論點有何意涵。
+- **依邏輯關係變化收尾：** 勿在每個引文區塊尾端機械套用 `Taken together`、`These findings suggest`／`These findings show` 或 `These studies suggest`／`These studies show`；直接點出收斂處、分歧軸線、互補分工或未解連結（見 [prose-and-citation-editing.md](prose-and-citation-editing.md#multi-study-synthesis-closings-by-logical-relation)）。
 
 <a id="extension-analysis-mode"></a>
 ## 延伸分析模式
