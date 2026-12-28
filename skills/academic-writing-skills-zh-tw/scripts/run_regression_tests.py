@@ -328,10 +328,13 @@ def main() -> int:
             "These findings show higher retention under stable rules.",
             "These studies suggest a narrower role for subsidies.",
             "These studies show diverging effects across basins.",
+            "These studies show up to a 20% reduction in losses.",
+            "Discussion\n\nThese findings suggest that exposure shapes adoption.",
         ):
+            prose012_hits = [item for item in audit_prose_text(passage, "connective", {}) if item["code"] == "PROSE012"]
             require(
-                any(item["code"] == "PROSE012" for item in audit_prose_text(passage, "connective", {})),
-                f"contextual transition was missed: {passage}",
+                prose012_hits and all(item.get("severity") == "diagnostic" for item in prose012_hits),
+                f"contextual transition was missed or lacked diagnostic severity: {passage}",
             )
         require(
             not any(item["code"] == "PROSE012" for item in audit_prose_text(
