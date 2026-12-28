@@ -259,6 +259,22 @@ export_publication_figure(fig, "figure_out.png")
 - **Word（`.docx`）：** 採用 Word 原生樣式與 OMML 方程式，插入高解析度圖檔（`300–600 DPI` `.png` 或 `.svg`）並搭配 Word 圖說（避免圖內嵌標題）；透過 OOXML / `python-docx` 或 Node `docx` 套件設定三線表（頂線與底線 `1 pt`、欄頭底線 `0.5 pt`、`insideV=none`、跨頁重複表頭 `w:tblHeader` 與防孤兒列 `w:keepNext`），並於列印版面確認核定文字與分頁。
 - **Markdown（`.md`）：** 保持管線表格與來源數據一致，僅在需要補充資料資訊時於表格下方附簡短一行 `Note.`（詳細解讀寫回正文），並在匯入 Pandoc 或 Quarto 轉換前確保 `-$40K` 與區間空白（`0.068 [0.061, 0.075]`）格式無誤。
 
+<a id="default-word-docx-manuscript-formatting-profile-author-baseline"></a>
+#### 預設 Word（`.docx`）稿件排版設定檔（作者基準）
+
+依 [overlay-contract.md](overlay-contract.md) 分類，此設定檔屬**作者預設偏好**，並非通用期刊規定；任何經查證的目標期刊指南均優先覆寫。本表彙整作者既有 LLM 與 ABM Word 稿件及獨立表格檔的唯讀 OOXML 實測設定（`LLM-survey-Manuscript_v5_Submission_Clean.docx`、`MANUSCRIPT_FULL_flow_tracked_v6.docx`、`HydroReOpLLM_Technical_Note.docx`、`Manuscript_Psychological_Methods.docx`、`ABM_02-last_04_Manuscript_Clean.docx` 與 `TABLE_2_DAILY_KGE_RMSE.docx`）：
+
+| 項目 | 預設 `.docx` 設定 | 觀察到的期刊／草稿差異 |
+|---|---|---|
+| 紙張與邊界 | US Letter（`8.50 × 11.00 in`）、四邊界 `1.00 in`（頁首／頁尾距離 `0.50 in`，裝訂邊 `0.00 in`） | 全部六份檔案一致（`ABM_02-last` 左邊界為 `0.98 in`） |
+| 行號與頁尾 | 投稿版啟用連續行號（`countBy=1`、`restart=continuous`）；頁首留白；頁尾置中 `PAGE` 欄位（`10 pt`） | 工作草稿／技術短文除非要求否則不加行號 |
+| 內文字體與字級 | `Times New Roman`、`12 pt`、`#000000`（中英混排草稿加設東亞備援 `微軟正黑體`） | `MANUSCRIPT_FULL_flow_tracked_v6.docx` 自 `docDefaults` 繼承 `11 pt`；定稿請在 `Normal` 明確指定 `12 pt` |
+| 行距與縮排 | 投稿版 `1.5×`（`line=360`）／工作草稿 `2.0×`（`line=480`）；左右對齊（`both`）、首行縮排 `0.25–0.33 in`（`360–480` twips）、`before=0–10 pt`、`after=3–6 pt` | AGU／*Earth's Future* 投稿版（`LLM-survey_v5`、`ABM_02-last`）採 `1.5×`；工作草稿／APA 稿採 `2.0×` |
+| 標題與層級 | 篇名 `14 pt` 粗體（勿用 Word 預設 `26 pt` 藍色）；H1 `12–13 pt` 粗體黑色（`before=10–12 pt`、`after=3–6 pt`、`firstLine=0`）；H2 `12 pt` 粗體黑色（`before=4–12 pt`、`after=3–4 pt`）；H3 `11.5–12 pt` 粗體黑色（`before=8 pt`、`after=4 pt`） | APA 風格稿（`Manuscript_Psychological_Methods.docx`）將篇名與 H1 置中；其餘稿件採靠左或左右對齊編號標題 |
+| 圖檔與圖表說明 | 滿版寬度內嵌圖檔（`1 in` 邊界下為 `6.50 in`）；純黑色 `Fig. 1.`／`Figure 1.`／`Table 1.` 說明（`10–12 pt`、`firstLine=0`、`after=6–8 pt`，勿用 Word 預設 `9 pt` `#4F81BD`）；表題置於表上、圖說置於圖下 | 同一稿件內須統一前綴是否加粗（`ABM_02-last` 與 `HydroReOpLLM_Technical_Note` 將 `Figure 1.` 加粗；`LLM-survey_v5` 不加粗） |
+| 資料表格 | 三線表 OOXML：`top`／`bottom` 為 `1 pt`（`sz=8`、`#000000`），欄頭底線 `0.5 pt`（`sz=4`、`#000000`），無垂直／左右／內部格線（`nil`／`none`），儲存格內距上下 `2.9–4.0 pt`、左右 `4.0 pt`，儲存格字級 `9.5–10.5 pt`，並設 `w:tblHeader` 跨頁重複表頭與 `w:keepNext` 防孤兒列 | 避免早期 SM 草稿出現的儲存格全框線與逐列覆寫邊框；完稿請於列印版面核對 |
+| 參考文獻 | `Times New Roman` `12 pt`、凸排縮排 `0.50 in`（`left=720`、`hanging=720` twips），行距同內文並設 `after=4–6 pt` | `MANUSCRIPT_FULL_flow_tracked_v6`／`HydroReOpLLM_Technical_Note` 採精簡 `0.25 in`（`360` twips）凸排 |
+
 ```latex
 \begin{table}[htbp]
   \centering

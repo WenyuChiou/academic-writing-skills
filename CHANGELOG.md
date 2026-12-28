@@ -11,6 +11,13 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-28
+
+### Added
+- **Multi-study citation synthesis and relation-matched closings (EN/zh-TW/zh-CN):** added explicit post-citation-cluster synthesis checks (*"What do these studies collectively tell us, and why does that matter for the present study?"*) in `introduction-and-study-context.md`, a new `Interpreting Results Against Multiple Prior Studies` section in `discussion-and-limitations.md`, a 4-row relation-to-closing table (convergence, divergence, complementarity, bridge to present study) in `prose-and-citation-editing.md`, and matching `paper-review` checklist items in Framing and Discussion.
+- **Contextual `PROSE012` closer cue (`audit_prose_patterns.py`, mirrored across locales):** added non-blocking diagnostic detection for sentence-opening `These findings suggest`, `These findings show`, `These studies suggest`, and `These studies show` (excluding literal `show up`) alongside `Taken together` and `Beyond X,`, plus contextual guidance in `banned_words.md` and positive/negative regression tests in `run_regression_tests.py`.
+- **Author default Word (`.docx`) manuscript formatting profile (EN/zh-TW/zh-CN):** added a read-only OOXML-grounded baseline table in `figures-tables-and-supplements.md` (US Letter, `1.00 in` margins, `Times New Roman` `12 pt`, `1.5×` submission / `2.0×` draft spacing, `14 pt` bold title, `12–13 pt` bold headings, `6.50 in` full-width figures, plain black captions, three-line OOXML tables with `w:tblHeader`, and `0.50 in` hanging references), classified as an author preference overridden by any active venue guide per `overlay-contract.md`.
+
 ## [2.8.2] - 2026-12-23
 
 ### Added

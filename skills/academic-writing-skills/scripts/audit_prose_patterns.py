@@ -145,7 +145,9 @@ EXPLANATORY_CUE_RE = re.compile(
 )
 INDIRECT_ACADEMIC_VERB_RE = re.compile(r"\b(?:draw|draws|drawing|drew|drawn)\s+on\b", re.IGNORECASE)
 CONNECTIVE_FRAME_RE = re.compile(
-    r"^\s*(?:Beyond\s+[^,]{1,80},|Taken\s+together\b\s*,?)", re.IGNORECASE,
+    r"^\s*(?:Beyond\s+[^,]{1,80},|Taken\s+together\b\s*,?|"
+    r"These\s+(?:findings|studies)\s+(?:suggest|show(?!\s+up\b))\b)",
+    re.IGNORECASE,
 )
 PROCEDURAL_FRAME_RE = re.compile(
     r"^\s*We\s+(?:first|second|third|then|next|finally|subsequently)\b", re.IGNORECASE,
@@ -743,7 +745,7 @@ def audit_text(text: str, artifact: str, state: dict[str, Any]) -> list[dict[str
             findings.append({
                 "code": "PROSE012", "artifact": artifact,
                 "match": " | ".join(matches), "count": len(matches),
-                "message": "formulaic connective or indirect academic verb; retain only when it clarifies the relation better than direct wording",
+                "message": "formulaic connective, reflexive synthesis closer, or indirect academic verb; retain only when it clarifies the relation better than direct wording",
             })
 
     for match in NEGATIVE_PARALLELISM_RE.finditer(text):
