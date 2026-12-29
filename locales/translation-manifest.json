@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "source_revision": "f37d4cabb72134a7292c15320421d1be213a5871",
+  "source_revision": "a80b8e719c12db6b053352d142599d0e0b59720d",
   "locales": [
     "zh-TW",
     "zh-CN"
   ],
-  "review_state": "v2.11.0 study-as-narrative-subject and role-before-detail order, plus PR #88 follow-ups; source and translation digests identify exact texts",
-  "method": "Antigravity draft; parent located repairs; OpenCC tw2s with bounded locale glossary; not semantic approval. v2.4.0 reader additions written directly in each locale. v2.7.0 additions: zh-TW written directly, zh-CN converted with OpenCC and terms corrected by hand; no native-speaker review. v2.9.0 additions: written directly in EN/zh-TW/zh-CN alongside script mirrors; reviewed in Round 1/2 (no native-speaker review). v2.10.0 additions: written directly in EN/zh-TW/zh-CN alongside script/asset mirrors; no native-speaker review. v2.11.0 additions: written directly in EN/zh-TW/zh-CN alongside script mirror; no native-speaker review.",
+  "review_state": "v2.12.0 reader checks and supplementary text roles, source and translation digests identify exact texts",
+  "method": "Antigravity draft; parent located repairs; OpenCC tw2s with bounded locale glossary; not semantic approval. v2.4.0 reader additions written directly in each locale. v2.7.0 additions: zh-TW written directly, zh-CN converted with OpenCC and terms corrected by hand; no native-speaker review. v2.9.0 additions: written directly in EN/zh-TW/zh-CN alongside script mirrors; reviewed in Round 1/2 (no native-speaker review). v2.10.0 additions: written directly in EN/zh-TW/zh-CN alongside script/asset mirrors; no native-speaker review. v2.11.0 additions: written directly in EN/zh-TW/zh-CN alongside script mirror; no native-speaker review. v2.12.0 additions written directly in English, Traditional Chinese and Simplified Chinese. No native-speaker review.",
   "translations": [
     {
       "locale": "zh-CN",
@@ -89,8 +89,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/independent-reader-review.md",
       "target": "skills/academic-writing-skills-zh-cn/references/independent-reader-review.md",
-      "source_sha256": "1dae1d4b303bff293c6225ff32bb9c7faed33b5c02f78cea43c8ce910a816d7d",
-      "target_sha256": "736a3a9733b91bd3b218cd3e8d000c06b31836823cbb611411d164ed6ae3b0a0"
+      "source_sha256": "69e2ba2aeec87e493f1a5c9ac77dd7b61d65ddddbc6f7ce816ad6b7865274dfc",
+      "target_sha256": "3883cfa3ed21d3626bbe054d1a0cbc17cd978fb72939d98f96ede3c799b6beba"
     },
     {
       "locale": "zh-CN",
@@ -362,8 +362,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/independent-reader-review.md",
       "target": "skills/academic-writing-skills-zh-tw/references/independent-reader-review.md",
-      "source_sha256": "1dae1d4b303bff293c6225ff32bb9c7faed33b5c02f78cea43c8ce910a816d7d",
-      "target_sha256": "0e60bb7075c183ec81b9a8c16e764edd2726cb2c72f36243d081bf52dd76ae7f"
+      "source_sha256": "69e2ba2aeec87e493f1a5c9ac77dd7b61d65ddddbc6f7ce816ad6b7865274dfc",
+      "target_sha256": "57a8cdcfa74dc3342a00775c8fcf5511f43b2bbc4775fe438df1d63aa11f47d2"
     },
     {
       "locale": "zh-TW",
@@ -563,5 +563,5 @@
     "receipt_sha256": "997d6c1c18b4c75099e5ab4bb249eb9b3e59a72fe64704b757fd367b83712c0a",
     "limit": "Historical review through 2.3.0 only. It does not cover the 2.4.0 additions. Source-unit comparison plus targeted current-field confirmation, not a fresh whole64-file reread or scientific verification of original guidance."
   },
-  "source_version": "2.11.0"
+  "source_version": "2.12.0"
 }
