@@ -385,13 +385,28 @@ def test_indentless_yaml_sequences_and_malformed_stdlib_values(
             "target_venue: 'unclosed\n",
             'target_venue: "ok" trailing\n',
             "target_venue: {a: 1}\n",
-            "target_venue: foo]\n",
             'style_bands:\n  assumed_terms: ["ok", "unclosed]\n',
         ):
             bad_path = tmp_path / "bad_stdlib.yml"
             bad_path.write_text(bad, encoding="utf-8")
             with pytest.raises(ValueError):
                 bce.exemplar_style_line(bad_path, None)
+
+    # Apostrophes inside unquoted flow-list items and plain values ending in ']' stay valid.
+    edge_prof = tmp_path / "edge_valid.yml"
+    edge_prof.write_text(
+        "schema_version: 1\n"
+        'target_venue: "Journal of Stats"\n'
+        "status: confirmed\n"
+        "style_bands:\n"
+        "  heading_style: numbered headings [1]\n"
+        "  assumed_terms: [Cramér's V, don't split, 'it''s fine']\n",
+        encoding="utf-8",
+    )
+    edge_summary, _ = bce.exemplar_style_line(edge_prof, None)
+    assert edge_summary is not None
+    assert "headings=numbered headings [1]" in edge_summary
+    assert "assumed=3" in edge_summary
 
 
 def test_spine_only_skips_missing_state_exemplar_and_invalid_state_json_returns_exit_2(
@@ -514,3 +529,28 @@ def test_run_scoped_manuscript_pass_forwards_exemplar_and_detects_stale_reply(
     _ = capsys.readouterr()
     m2 = json.loads((wd2 / "pass_manifest.json").read_text(encoding="utf-8"))
     assert "venue=Override Venue" in m2["exemplar_style"]
+    assert m2["exemplar_profile_path"] == str(override.expanduser().absolute())
+
+    # Offline --verify-reply without repeating --exemplar-profile restores selection from manifest
+    # and still recomputes live profile content/SHA so mutations invalidate the reply.
+    verify_omitted_base = [
+        "--manuscript",
+        str(manuscript),
+        "--target",
+        "Results",
+        "--state",
+        str(state),
+        "--workdir",
+        str(wd2),
+        "--verify-reply",
+        str(reply),
+    ]
+    assert rsp.main(verify_omitted_base) == 0
+    _ = capsys.readouterr()
+
+    override.write_text(
+        SAMPLE_PROFILE.replace("Water Resources Research", "Override Venue").replace("120-210", "90-150"),
+        encoding="utf-8",
+    )
+    assert rsp.main(verify_omitted_base) != 0
+    _ = capsys.readouterr()

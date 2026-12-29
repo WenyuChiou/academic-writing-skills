@@ -5466,28 +5466,42 @@ def _split_inline_yaml_list(raw: str) -> list[Any]:
     in_single = False
     in_double = False
     escaped = False
-    for ch in inner:
+    idx = 0
+    while idx < len(inner):
+        ch = inner[idx]
         if escaped:
             buf.append(ch)
             escaped = False
+            idx += 1
             continue
         if in_double and ch == "\\":
             buf.append(ch)
             escaped = True
+            idx += 1
             continue
         if ch == '"' and not in_single:
-            in_double = not in_double
+            if in_double or not "".join(buf).strip():
+                in_double = not in_double
             buf.append(ch)
+            idx += 1
             continue
         if ch == "'" and not in_double:
-            in_single = not in_single
+            if in_single and idx + 1 < len(inner) and inner[idx + 1] == "'":
+                buf.append("''")
+                idx += 2
+                continue
+            if in_single or not "".join(buf).strip():
+                in_single = not in_single
             buf.append(ch)
+            idx += 1
             continue
         if ch == "," and not in_single and not in_double:
             items.append("".join(buf).strip())
             buf = []
+            idx += 1
             continue
         buf.append(ch)
+        idx += 1
     if in_single or in_double or escaped:
         raise ValueError(f"unterminated quote in inline YAML list: {stripped[:80]}")
     items.append("".join(buf).strip())
@@ -5554,8 +5568,6 @@ def _parse_yaml_scalar(raw: str) -> Any:
         if not closed:
             raise ValueError(f"unclosed single-quoted YAML scalar: {val[:80]}")
         return "".join(out)
-    if val.endswith("]") or val.endswith("}"):
-        raise ValueError(f"unbalanced closing bracket in YAML scalar: {val[:80]}")
     lower = val.lower()
     if lower in {"null", "~"}:
         return None

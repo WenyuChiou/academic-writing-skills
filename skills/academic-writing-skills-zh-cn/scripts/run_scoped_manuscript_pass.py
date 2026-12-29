@@ -1566,16 +1566,27 @@ def main(argv: list[str] | None = None) -> int:
             )
         readers = readers_line(args.readers, args.state)
         onboard_line = onboarding_reminder_line(args.readers, args.state)
-        ex_style, ex_sha = exemplar_style_line(args.exemplar_profile, args.state)
-        if args.verify_reply is not None and not (args.readers or "").strip():
-            # A reply is checked against the readers it was written for.
+        eff_exemplar_profile = args.exemplar_profile
+        saved_ex_path = (
+            str(args.exemplar_profile.expanduser().absolute())
+            if args.exemplar_profile is not None
+            else None
+        )
+        if args.verify_reply is not None:
             try:
                 recorded = json.loads((workdir / "pass_manifest.json").read_text(encoding="utf-8"))
                 if isinstance(recorded, dict):
-                    readers = recorded.get("readers")
-                    onboard_line = recorded.get("onboarding_reminder")
+                    if not (args.readers or "").strip():
+                        # A reply is checked against the readers it was written for.
+                        readers = recorded.get("readers")
+                        onboard_line = recorded.get("onboarding_reminder")
+                    if eff_exemplar_profile is None:
+                        recorded_ex = recorded.get("exemplar_profile_path")
+                        if isinstance(recorded_ex, str) and recorded_ex.strip():
+                            eff_exemplar_profile = Path(recorded_ex)
             except (OSError, json.JSONDecodeError):
                 pass
+        ex_style, ex_sha = exemplar_style_line(eff_exemplar_profile, args.state)
         envelope_text, env_meta = build_scoped_context_envelope(
             blocks,
             spine,
@@ -1687,6 +1698,7 @@ def main(argv: list[str] | None = None) -> int:
                 "readers": env_meta.get("readers"),
                 "onboarding_reminder": env_meta.get("onboarding_reminder"),
                 "exemplar_style": env_meta.get("exemplar_style"),
+                "exemplar_profile_path": saved_ex_path,
                 "exemplar_profile_sha256": env_meta.get("exemplar_profile_sha256"),
                 "blocks": env_meta.get("block_manifest", []),
             }
