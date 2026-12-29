@@ -76,6 +76,14 @@ audience:
 
 For grant proposals (`grant_panel`), reuse `audience-contract.md` alongside a brief funder mapping (section page limits, significance vs. feasibility weighting, preliminary-data expectation) for NSTC, NSFC, NSF, or NIH. Do not fabricate agency rules or budget forms; verify live RFP requirements directly.
 
+## Active Reader Guidance Across Sections
+
+Keep the declared `audience` active after planning, not as a static header line:
+
+- **Prerequisite onboarding check:** confirm every term in `does_not_know` (and any borrowed guest term) is explained at or before its first use in the body, and re-onboarded at standalone entry boundaries (Abstract, figure/table captions, and Supplementary Material) where a reader may start cold.
+- **Mid-paper audience drift check:** compare the Abstract, Results, and Discussion against the declared `primary` archetype's term budget, numeric salience, and framing. Flag silent shifts into specialist shorthand or overloaded parenthetical numbers that break the reading budget.
+- **Exemplar cross-check:** when calibrating style from comparable articles via [exemplar-style-calibration.md](exemplar-style-calibration.md), cross-check `style_bands.assumed_terms` and `style_bands.onboarded_terms` against `knows` and `does_not_know`. Never drop an explanation required by `does_not_know` merely because a specialist exemplar leaves that term undefined, and never let exemplars alter facts or official venue rules.
+
 ## Cross-Skill Handoff
 
 - `gap-to-topic` records who must be convinced (`primary`, `decision`).

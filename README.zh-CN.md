@@ -4,7 +4,7 @@
 
 [English](./README.md) | [繁體中文](./README.zh-TW.md) | **简体中文** · 本项目是 [ai-research-skills](https://github.com/WenyuChiou/ai-research-skills) 的一部分。
 
-[![plugin version](https://img.shields.io/badge/plugin-v2.9.0-blue.svg)](./CHANGELOG.md)
+[![plugin version](https://img.shields.io/badge/plugin-v2.10.0-blue.svg)](./CHANGELOG.md)
 
 </div>
 

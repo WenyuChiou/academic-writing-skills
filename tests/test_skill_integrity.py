@@ -20,6 +20,7 @@ CORE_REFERENCES = {
     "discussion-and-limitations.md",
     "execution-and-acceptance.md",
     "evidence-context-cases.md",
+    "exemplar-style-calibration.md",
     "field-writing-profiles.md",
     "figures-tables-and-supplements.md",
     "independent-reader-review.md",
@@ -97,7 +98,7 @@ def frontmatter(path: Path) -> dict[str, str]:
 def test_plugin_manifest_marks_major_architecture_release():
     manifest = json.loads(read(ROOT / ".claude-plugin" / "plugin.json"))
     assert manifest["name"] == "academic-writing-skills"
-    assert manifest["version"] == "2.9.0"
+    assert manifest["version"] == "2.10.0"
     locale_manifest = json.loads(read(ROOT / "locales" / "translation-manifest.json"))
     assert locale_manifest["source_version"] == manifest["version"]
     guide_version = re.search(
