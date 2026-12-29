@@ -122,3 +122,28 @@ def test_localized_panel_labels_and_equivalent_subfigure_labels():
     assert not cues("圓點只標示租金中位數（左圖）。從圓點可見平均租金上升（右圖）。")
     assert not cues("圆点只标示租金中位数（图 2（a））。从圆点可见平均租金上升（图 2（b））。")
     assert cues("The dots show only median rent in Figure 1(a). The dots show mean rent in Figure 1a.")
+
+
+@pytest.mark.parametrize("first, caption, last", [
+    ("為了記錄路線，我們繪製地圖。", "圖 1：路線示意", "為了記錄路標，我們拍攝照片。"),
+    ("为了记录路线，我们绘制地图。", "图 1：路线示意", "为了记录路标，我们拍摄照片。"),
+    ("为了记录路线，我们绘制地图。", "表 S1. 线路", "为了记录路标，我们拍摄照片。"),
+])
+def test_numbered_chinese_caption_preserves_opening_comparison(first, caption, last):
+    for label in (caption, "Figure 1：路線示意", "圖 1.2：路線示意", "图 1.2. 路线示意"):
+        assert cues(first, label, last) == [("FLOW008", [1, 3])]
+    assert not cues(first, "圖 1 顯示海拔變化。", last)
+    assert not cues(first, "圖 1、圖 2 顯示海拔變化。", last)
+    assert not cues(first, "图 1.2 显示海拔变化。", last)
+
+
+@pytest.mark.parametrize("first, last", [
+    ("We measured rents. The dots show only median rent.", "The dots show mean rent. Rents fell."),
+    ("圓點只標示租金中位數。", "從圓點可見平均租金上升。"),
+    ("圆点只标示租金中位数。", "从圆点可见平均租金上升。"),
+])
+def test_statistic_switch_across_adjacent_paragraphs(first, last):
+    assert cues(first, last) == [("FLOW010", [1, 2])]
+    for interruption in ("# Results", "2.1 Results", "Figure 1. Rents", "圖 1：租金",
+                         "x = 2y", "Rents rose.", "| City | Rent |", "RQ1. How much?"):
+        assert not cues(first, interruption, last)

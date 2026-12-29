@@ -13,7 +13,10 @@ _BOUNDARY = re.compile(
     r"^(?:#|>|[-*+]\s|\d+[.)]\s|"
     r"references$|bibliography$|\\(?:section|begin|end)\b)", re.I
 )
-_CAPTION = re.compile(r"^(?:note\s*[.:]|(?:figure|fig\.|table)\s*S?\d+[a-z]?\s*(?:[.:]|$))", re.I)
+_CAPTION = re.compile(
+    r"^(?:note\s*[.:]|(?:figure|fig\.|table|[圖图表])\s*S?\d+(?:[.．]\d+)*[a-z]?"
+    r"\s*(?:[:：]|[.．](?!\d)|$))", re.I
+)
 _QUESTION = re.compile(r"^(?:\*{0,2})(?:[SR]Q|Question)\s*\d+\b", re.I)
 _ANNOUNCE = re.compile(
     r"\b(?:we\s+(?:therefore\s+)?(?:ask(?:ed)?|pose[ds]?|address(?:ed)?)|"
@@ -111,6 +114,10 @@ _ZH_MEDIAN = re.compile(r"^(圓點|圆点|長條|条形|柱形|折線|折线)(?:
 _ZH_MEAN = re.compile(r"^(?:從|从)?(圓點|圆点|長條|条形|柱形|折線|折线)(?:可見|可见|顯示|显示|表示)[^不未無无，。]{0,10}?(?:平均|均值)")
 
 
+_STATISTIC_MESSAGE = (
+    "The text describes a median-only display, then attributes a mean to the same marks. "
+    "Check the statistic and its source against the actual display."
+)
 _PANEL = re.compile(
     r"(?:\b(?:panel|figure|fig\.)\s*|[圖图]\s*)[（(]?"
     r"(s?\d+(?:\s*[（(][a-z][）)]|[a-z])?|[a-z]|left|right|upper|lower)(?![a-z0-9_])"
@@ -149,7 +156,11 @@ def _comparison_cues(blocks):
     recent: list[tuple[int, bool, int, bool]] = []
     last_group_end = 0
     after_display = False
+    tail: tuple[int, str] | None = None
     for i, p, sentences in blocks:
+        # A display or heading interrupts sentence adjacency, even where we
+        # deliberately retain the preceding paragraph opening for FLOW008.
+        prior, tail = tail, None
         if p is None or (after_display and _DISPLAY_NOTE.match(p)):
             after_display = True
             continue
@@ -193,11 +204,13 @@ def _comparison_cues(blocks):
                 "Repeated inference markers (therefore / 因此). "
                 "Check what follows from the evidence at each occurrence."
             )
+        if not sentences:
+            continue
+        tail = (i, sentences[-1])
+        if prior and _statistic_switch(prior[1], sentences[0]):
+            yield "FLOW010", prior[0], i, _STATISTIC_MESSAGE
         if any(_statistic_switch(a, b) for a, b in zip(sentences, sentences[1:])):
-            yield "FLOW010", i, i, (
-                "The text describes a median-only display, then attributes a mean to the same marks. "
-                "Check the statistic and its source against the actual display."
-            )
+            yield "FLOW010", i, i, _STATISTIC_MESSAGE
 
 
 def _locations(text: str) -> list[dict[str, Any]]:
