@@ -159,7 +159,10 @@ every wording choice.
 
 Useful diagnostics (start with `manuscript_check.py` for an automatic one-command audit):
 
+With `manuscript_check.py`, pass a complete caption list with `--companion`. Use `--supplement` for independent UTF-8 text indexes or extracts (.txt, .md, .markdown, .tex). This checks text formatting without matching every caption to the main paper. Verify that each cited item actually supports the claim separately.
+
 ```bash
+python skills/academic-writing-skills/scripts/manuscript_check.py manuscript.docx --supplement index.txt extracts.md --json
 python skills/academic-writing-skills/scripts/manuscript_check.py manuscript.docx --stage draft
 python skills/academic-writing-skills/scripts/manuscript_check.py manuscript.docx --stage submission --project-root . --require-analysis-audit  # empirical; use --analysis-waiver "not-applicable: <reason>" for non-empirical work
 python skills/academic-writing-skills/scripts/audit_manuscript_state.py manuscript_state.json

@@ -11,6 +11,15 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-29
+
+### Added
+- The reader report now locates repeated purpose clauses and inference markers in English and Chinese. A third cue asks readers to check adjacent descriptions that switch from a median to a mean for the same chart marks. All three are advisory and inspect text only.
+- In the manuscript checker, use `--supplement` for independent text indexes or extracts. Formatting checks still run. Use `--companion` for complete caption lists or CSV files. Repeated options accumulate files.
+
+### Changed
+- The English, Traditional Chinese and Simplified Chinese guides now ask readers to compare a figure's contents with the claim and its source, and to retain useful parallel wording.
+
 ## [2.11.0] - 2026-12-29
 
 ### Added

@@ -145,6 +145,29 @@ def _append_findings(
             blocking.append(item)
 
 
+def _supplement_checks(
+    paths: list[Path], reserved: list[Path],
+) -> dict[Path, list[dict[str, Any]]]:
+    """Check independent text extracts without assuming a complete caption list."""
+    results = {}
+    for supplied in paths:
+        path = supplied.expanduser().resolve()
+        if not path.is_file():
+            raise ValueError(f"Supplement file not found: {path}")
+        if path.suffix.lower() not in {".txt", ".md", ".markdown", ".tex"}:
+            raise ValueError(f"Unsupported supplement format: {path}")
+        if any(path.samefile(other) for other in [*reserved, *results]):
+            raise ValueError(f"Duplicate supplement or conflicting file role: {path}")
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+            if not text.strip() or "\x00" in text:
+                raise ValueError(f"Expected non-empty supplement text: {path}")
+            results[path] = check_text_formatting(path)
+        except (OSError, UnicodeDecodeError) as exc:
+            raise ValueError(f"Cannot read supplement {path}: {exc}") from exc
+    return results
+
+
 def run_manuscript_check(
     manuscript: Path,
     *,
@@ -152,6 +175,7 @@ def run_manuscript_check(
     state_path: Path | None = None,
     project_root: Path | None = None,
     companions: list[Path] | None = None,
+    supplements: list[Path] | None = None,
     response_path: Path | None = None,
     tracked_path: Path | None = None,
     bib_path: Path | None = None,
@@ -177,6 +201,7 @@ def run_manuscript_check(
             "diagnostic_findings": [],
         }
 
+    other_inputs = [ms_path]
     for extra_label, extra_path in (
         ("state", state_path),
         ("response", response_path),
@@ -186,7 +211,11 @@ def run_manuscript_check(
         ("abstract", abstract_path),
         ("baseline", baseline_path),
     ):
-        if extra_path is not None and not extra_path.expanduser().resolve().is_file():
+        if extra_path is None:
+            continue
+        resolved_extra = extra_path.expanduser().resolve()
+        other_inputs.append(resolved_extra)
+        if not resolved_extra.is_file():
             return {
                 "status": "ERROR",
                 "manuscript": str(ms_path),
@@ -343,6 +372,7 @@ def run_manuscript_check(
     elif suffix == ".tex":
         try:
             tex_files, tex_missing = tex_project_files(ms_path)
+            other_inputs.extend(tex_files[1:])
             raw_tex = expand_text_macros(
                 expand_inputs(ms_path.read_text(encoding="utf-8-sig"), ms_path.parent, (ms_path.resolve(),)))
         except (OSError, UnicodeDecodeError) as exc:
@@ -389,6 +419,19 @@ def run_manuscript_check(
         _append_findings(check_text_formatting(ms_path), blocking, diagnostics)
         _append_findings(check_table_notes(ms_path), blocking, diagnostics)
         _append_findings(check_caption_duplicates_and_order(extract_caption_occurrences(ms_path)), blocking, diagnostics)
+
+    try:
+        supplement_checks = _supplement_checks(supplements or [], other_inputs + companion_paths)
+    except (ValueError, OSError, RuntimeError) as exc:
+        return {
+            "status": "ERROR",
+            "manuscript": str(ms_path),
+            "stage": stage,
+            "error": f"--supplement: {exc}",
+            "checks_run": [],
+            "blocking_findings": [],
+            "diagnostic_findings": [],
+        }
 
     if not prose_text.strip():
         return {
@@ -494,6 +537,10 @@ def run_manuscript_check(
             checks_run.append(f"companion_text:{comp.name}")
             _append_findings(check_text_formatting(comp), blocking, diagnostics)
             _append_findings(check_caption_sync(ms_path, comp), blocking, diagnostics)
+
+    for path, findings in supplement_checks.items():
+        checks_run.append(f"supplement_text:{path.name}")
+        _append_findings(findings, blocking, diagnostics)
 
     if response_path is not None:
         checks_run.append("revision_triad")
@@ -621,7 +668,10 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional project root for resolving relative artifact paths in --state (defaults to state directory)",
     )
-    parser.add_argument("--companion", type=Path, nargs="*", default=[], help="Optional companion CSV/SM/caption files")
+    parser.add_argument("--companion", type=Path, nargs="*", action="extend", default=[],
+                        help="CSV tables or complete standalone captions to compare with the manuscript")
+    parser.add_argument("--supplement", type=Path, nargs="+", action="extend", default=[], metavar="PATH",
+                        help="Independent UTF-8 .txt/.md/.markdown/.tex files (formatting only, no caption sync)")
     parser.add_argument("--response", type=Path, default=None, help="Optional response-to-reviewers .docx/.md")
     parser.add_argument("--tracked", type=Path, default=None, help="Optional track-changes .docx for triad checks")
     parser.add_argument("--bib", type=Path, default=None, help="Optional .bib file for .tex citation reconciliation")
@@ -646,6 +696,7 @@ def main(argv: list[str] | None = None) -> int:
         state_path=args.state,
         project_root=args.project_root,
         companions=args.companion,
+        supplements=args.supplement,
         response_path=args.response,
         tracked_path=args.tracked,
         bib_path=args.bib,

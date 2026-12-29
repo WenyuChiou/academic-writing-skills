@@ -156,7 +156,10 @@ terminology、decisions、open issues 与 release checks，不会保存每一次
 
 可使用的 diagnostics（建议优先使用 `manuscript_check.py` 一键体检）：
 
+使用 `manuscript_check.py` 时，完整图注清单用 `--companion`。独立的 UTF-8 补充目录或摘录（.txt、.md、.markdown、.tex）用 `--supplement`，仅检查文本格式，跳过与正文逐条比对图注。各引用条目是否支持主张仍须另行核对。
+
 ```bash
+python skills/academic-writing-skills/scripts/manuscript_check.py manuscript.docx --supplement index.txt extracts.md --json
 python skills/academic-writing-skills/scripts/manuscript_check.py manuscript.docx --stage draft
 python skills/academic-writing-skills/scripts/manuscript_check.py manuscript.docx --stage submission --project-root . --require-analysis-audit  # 实证投稿；非实证可用 --analysis-waiver "not-applicable: <reason>"
 python skills/academic-writing-skills/scripts/audit_manuscript_state.py manuscript_state.json
