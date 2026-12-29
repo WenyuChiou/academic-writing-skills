@@ -43,6 +43,8 @@ from audit_text_consistency import audit_fragment  # noqa: E402
 from build_context_envelope import (  # noqa: E402
     _as_str_list,
     build_scoped_context_envelope,
+    exemplar_style_line,
+    onboarding_reminder_line,
     readers_line,
     compute_block_sha256,
     compute_content_anchor,
@@ -1461,6 +1463,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--task", default="Revise ONLY the authorized target unit using the architecture spine and two-stage evidence-salience contract.")
     parser.add_argument("--workdir", type=Path, required=True, help="Directory to store envelope, schema, and evidence_refs")
     parser.add_argument("--readers", default=None, help="Who the text is for, what they know and do not know (default: `audience` in --state)")
+    parser.add_argument("--exemplar-profile", type=Path, default=None, help="Optional exemplar_style_profile.yml (default: `exemplar_style_profile` in --state)")
     parser.add_argument("--companion", type=Path, nargs="*", default=[], help="Optional companion CSV/TSV/SM files")
     parser.add_argument("--state", type=Path, default=None, help="Optional manuscript_state.json")
     parser.add_argument("--ledger", type=Path, default=None, help="Optional .writing/<stem>.ledger.json (read-only)")
@@ -1562,11 +1565,15 @@ def main(argv: list[str] | None = None) -> int:
                 "{revised_target_prose, declared_omitted_to_display, cross_section_sync_alerts, unverified_context_locks}."
             )
         readers = readers_line(args.readers, args.state)
+        onboard_line = onboarding_reminder_line(args.readers, args.state)
+        ex_style, ex_sha = exemplar_style_line(args.exemplar_profile, args.state)
         if args.verify_reply is not None and not (args.readers or "").strip():
             # A reply is checked against the readers it was written for.
             try:
                 recorded = json.loads((workdir / "pass_manifest.json").read_text(encoding="utf-8"))
-                readers = recorded.get("readers") if isinstance(recorded, dict) else readers
+                if isinstance(recorded, dict):
+                    readers = recorded.get("readers")
+                    onboard_line = recorded.get("onboarding_reminder")
             except (OSError, json.JSONDecodeError):
                 pass
         envelope_text, env_meta = build_scoped_context_envelope(
@@ -1579,6 +1586,9 @@ def main(argv: list[str] | None = None) -> int:
             target_blocks=target_block_list,
             frozen_blocks=frozen_block_list,
             readers=readers,
+            exemplar_style=ex_style,
+            exemplar_profile_sha256=ex_sha,
+            onboarding_reminder=onboard_line,
         )
         if not env_meta["within_budget"]:
             print(
@@ -1675,6 +1685,9 @@ def main(argv: list[str] | None = None) -> int:
                 "target_locator": eff_target_label,
                 "response_mode": expected_response_mode,
                 "readers": env_meta.get("readers"),
+                "onboarding_reminder": env_meta.get("onboarding_reminder"),
+                "exemplar_style": env_meta.get("exemplar_style"),
+                "exemplar_profile_sha256": env_meta.get("exemplar_profile_sha256"),
                 "blocks": env_meta.get("block_manifest", []),
             }
             manifest_file.write_text(json.dumps(active_manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

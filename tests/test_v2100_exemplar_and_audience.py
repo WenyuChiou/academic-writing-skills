@@ -19,6 +19,7 @@ SCRIPTS = CORE / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import audit_manuscript_state as ams  # noqa: E402
 import build_context_envelope as bce  # noqa: E402
+import run_scoped_manuscript_pass as rsp  # noqa: E402
 
 LOCALE_CHECK_SPEC = importlib.util.spec_from_file_location(
     "locale_check_v2100", ROOT / "scripts" / "check_localizations.py"
@@ -343,3 +344,173 @@ def test_skill_line_limits_anchors_and_routing_across_locales() -> None:
         assert ".research/exemplar_style_profile.yml" in overlay
 
     assert locale_check.check(ROOT)["status"] == "pass"
+
+
+@pytest.mark.parametrize("block_yaml", [False, True], ids=["pyyaml", "stdlib_fallback"])
+def test_indentless_yaml_sequences_and_malformed_stdlib_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, block_yaml: bool
+) -> None:
+    _configure_yaml_mode(monkeypatch, block_yaml)
+    indentless = (
+        "schema_version: 1\n"
+        'target_venue: "Nature Water"\n'
+        "status: confirmed\n"
+        "exemplars:\n"
+        '- title: "Indentless One"\n'
+        "  access: full_text_oa\n"
+        "  venue_match: exact\n"
+        "style_bands:\n"
+        "  assumed_terms:\n"
+        "  - aquifer\n"
+        "  - runoff\n"
+        "  paragraph_words_range: 130-190\n"
+        "forbidden_copy_terms:\n"
+        '- "signature phrase"\n'
+    )
+    prof = tmp_path / "indentless.yml"
+    prof.write_text(indentless, encoding="utf-8")
+    summary, digest = bce.exemplar_style_line(prof, None)
+    assert summary is not None and digest
+    assert "venue=Nature Water" in summary
+    assert "exemplars=1(full_text_oa=1)" in summary
+    assert "assumed=2" in summary
+    assert "forbidden=1" in summary
+    assert "Indentless One" not in summary
+    assert "signature phrase" not in summary
+
+    if block_yaml:
+        for bad in (
+            "target_venue: [unclosed\n",
+            'target_venue: "unclosed\n',
+            "target_venue: 'unclosed\n",
+            'target_venue: "ok" trailing\n',
+            "target_venue: {a: 1}\n",
+            "target_venue: foo]\n",
+            'style_bands:\n  assumed_terms: ["ok", "unclosed]\n',
+        ):
+            bad_path = tmp_path / "bad_stdlib.yml"
+            bad_path.write_text(bad, encoding="utf-8")
+            with pytest.raises(ValueError):
+                bce.exemplar_style_line(bad_path, None)
+
+
+def test_spine_only_skips_missing_state_exemplar_and_invalid_state_json_returns_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text(DRAFT, encoding="utf-8")
+
+    # Spine-only mode succeeds even if state points to a deleted exemplar file.
+    state_missing_ex = tmp_path / "state_missing_ex.json"
+    state_missing_ex.write_text(
+        json.dumps({"exemplar_style_profile": ".research/deleted_profile.yml"}),
+        encoding="utf-8",
+    )
+    code = bce.main([str(manuscript), "--state", str(state_missing_ex), "--json"])
+    assert code == 0
+    assert json.loads(capsys.readouterr().out)["summary"]["status"] == "PASS"
+
+    # Non-object JSON state returns JSON ERROR and exit code 2 (no AttributeError traceback).
+    for raw_state in ("[]", "null"):
+        bad_state = tmp_path / "bad_state.json"
+        bad_state.write_text(raw_state, encoding="utf-8")
+        assert bce.readers_line(None, bad_state) is None
+        assert bce.onboarding_reminder_line(None, bad_state) is None
+        rc = bce.main([str(manuscript), "--target", "Results", "--state", str(bad_state)])
+        assert rc == 2
+        assert json.loads(capsys.readouterr().err)["status"] == "ERROR"
+
+
+def test_run_scoped_manuscript_pass_forwards_exemplar_and_detects_stale_reply(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text(DRAFT, encoding="utf-8")
+    prof_dir = tmp_path / ".research"
+    prof_dir.mkdir()
+    profile = prof_dir / "exemplar_style_profile.yml"
+    profile.write_text(SAMPLE_PROFILE, encoding="utf-8")
+    state = tmp_path / "manuscript_state.json"
+    state.write_text(
+        json.dumps(
+            {
+                "audience": {
+                    "primary": "cross_field",
+                    "does_not_know": ["bootstrap CI"],
+                    "source": "user",
+                },
+                "exemplar_style_profile": ".research/exemplar_style_profile.yml",
+            }
+        ),
+        encoding="utf-8",
+    )
+    workdir = tmp_path / "wd"
+    base = [
+        "--manuscript",
+        str(manuscript),
+        "--target",
+        "Results",
+        "--state",
+        str(state),
+        "--workdir",
+        str(workdir),
+    ]
+    assert rsp.main([*base, "--backend", "envelope-only", "--json"]) == 0
+    _ = capsys.readouterr()
+
+    env_text = (workdir / "context_envelope.txt").read_text(encoding="utf-8")
+    manifest = json.loads((workdir / "pass_manifest.json").read_text(encoding="utf-8"))
+    assert "EXEMPLAR STYLE: " in env_text
+    assert "Onboarding reminder: " in env_text
+    assert manifest["exemplar_style"] and "venue=Water Resources Research" in manifest["exemplar_style"]
+    assert manifest["exemplar_profile_sha256"]
+    assert manifest["onboarding_reminder"] and "bootstrap CI" in manifest["onboarding_reminder"]
+
+    reply = tmp_path / "reply.json"
+    reply.write_text(
+        json.dumps(
+            {
+                "revised_target_prose": "Mean error fell from 0.18 to 0.12.",
+                "declared_omitted_to_display": [],
+                "cross_section_sync_alerts": [],
+                "unverified_context_locks": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    # Matching profile passes verification; mutating profile invalidates the reply.
+    assert rsp.main([*base, "--verify-reply", str(reply)]) == 0
+    _ = capsys.readouterr()
+
+    profile.write_text(SAMPLE_PROFILE.replace("120-210", "100-180"), encoding="utf-8")
+    rc_stale = rsp.main([*base, "--verify-reply", str(reply)])
+    _ = capsys.readouterr()
+    assert rc_stale != 0
+
+    # Explicit --exemplar-profile CLI flag is accepted and overrides state.
+    override = tmp_path / "override.yml"
+    override.write_text(SAMPLE_PROFILE.replace("Water Resources Research", "Override Venue"), encoding="utf-8")
+    wd2 = tmp_path / "wd2"
+    assert (
+        rsp.main(
+            [
+                "--manuscript",
+                str(manuscript),
+                "--target",
+                "Results",
+                "--state",
+                str(state),
+                "--exemplar-profile",
+                str(override),
+                "--workdir",
+                str(wd2),
+                "--backend",
+                "envelope-only",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    _ = capsys.readouterr()
+    m2 = json.loads((wd2 / "pass_manifest.json").read_text(encoding="utf-8"))
+    assert "venue=Override Venue" in m2["exemplar_style"]

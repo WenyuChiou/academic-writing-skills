@@ -5455,7 +5455,10 @@ def _strip_yaml_comment(raw: str) -> str:
 
 
 def _split_inline_yaml_list(raw: str) -> list[Any]:
-    inner = raw.strip()[1:-1].strip()
+    stripped = raw.strip()
+    if not (stripped.startswith("[") and stripped.endswith("]")):
+        raise ValueError(f"malformed inline YAML list: {stripped[:80]}")
+    inner = stripped[1:-1].strip()
     if not inner:
         return []
     items: list[str] = []
@@ -5485,6 +5488,8 @@ def _split_inline_yaml_list(raw: str) -> list[Any]:
             buf = []
             continue
         buf.append(ch)
+    if in_single or in_double or escaped:
+        raise ValueError(f"unterminated quote in inline YAML list: {stripped[:80]}")
     items.append("".join(buf).strip())
     return [_parse_yaml_scalar(tok) for tok in items if tok]
 
@@ -5497,13 +5502,60 @@ def _parse_yaml_scalar(raw: str) -> Any:
         return []
     if val == "{}":
         return {}
-    if val.startswith("[") and val.endswith("]"):
+    if val.startswith("["):
+        if not val.endswith("]"):
+            raise ValueError(f"unclosed inline YAML list: {val[:80]}")
         return _split_inline_yaml_list(val)
-    if len(val) >= 2 and val[0] == '"' and val[-1] == '"':
-        body = val[1:-1]
-        return body.replace('\\"', '"').replace("\\\\", "\\")
-    if len(val) >= 2 and val[0] == "'" and val[-1] == "'":
-        return val[1:-1].replace("''", "'")
+    if val.startswith("{"):
+        raise ValueError(f"malformed or unsupported inline YAML mapping: {val[:80]}")
+    if val.startswith('"'):
+        out: list[str] = []
+        escaped = False
+        closed = False
+        for idx, ch in enumerate(val[1:], start=1):
+            if escaped:
+                if ch == '"':
+                    out.append('"')
+                elif ch == "\\":
+                    out.append("\\")
+                else:
+                    out.append("\\" + ch)
+                escaped = False
+                continue
+            if ch == "\\":
+                escaped = True
+                continue
+            if ch == '"':
+                if idx != len(val) - 1:
+                    raise ValueError(f"unexpected trailing text after quoted YAML scalar: {val[:80]}")
+                closed = True
+                break
+            out.append(ch)
+        if not closed:
+            raise ValueError(f"unclosed double-quoted YAML scalar: {val[:80]}")
+        return "".join(out)
+    if val.startswith("'"):
+        out = []
+        idx = 1
+        closed = False
+        while idx < len(val):
+            ch = val[idx]
+            if ch == "'":
+                if idx + 1 < len(val) and val[idx + 1] == "'":
+                    out.append("'")
+                    idx += 2
+                    continue
+                if idx != len(val) - 1:
+                    raise ValueError(f"unexpected trailing text after quoted YAML scalar: {val[:80]}")
+                closed = True
+                break
+            out.append(ch)
+            idx += 1
+        if not closed:
+            raise ValueError(f"unclosed single-quoted YAML scalar: {val[:80]}")
+        return "".join(out)
+    if val.endswith("]") or val.endswith("}"):
+        raise ValueError(f"unbalanced closing bracket in YAML scalar: {val[:80]}")
     lower = val.lower()
     if lower in {"null", "~"}:
         return None
@@ -5545,24 +5597,25 @@ def _parse_exemplar_yaml_stdlib(text: str) -> dict[str, Any]:
             result[key] = _parse_yaml_scalar(rest)
             i += 1
             continue
-        # Empty value: collect indented children (list or mapping).
-        if i + 1 >= len(entries) or entries[i + 1][0] <= 0:
+        # Empty value: collect indented children or indentless block sequence items.
+        if i + 1 >= len(entries):
             result[key] = None
             i += 1
             continue
-        child_indent = entries[i + 1][0]
-        if entries[i + 1][1].startswith("- "):
+        next_indent, next_text = entries[i + 1]
+        if next_text.startswith("- ") and next_indent >= 0:
+            list_indent = next_indent
             items: list[Any] = []
             i += 1
-            while i < len(entries) and entries[i][0] >= child_indent:
+            while i < len(entries) and entries[i][0] >= list_indent:
                 cur_indent, cur_text = entries[i]
-                if cur_indent == child_indent and cur_text.startswith("- "):
+                if cur_indent == list_indent and cur_text.startswith("- "):
                     after = cur_text[2:].strip()
                     if ":" in after and not (after.startswith('"') or after.startswith("'")):
                         ik, iv = after.split(":", 1)
                         item_dict: dict[str, Any] = {ik.strip(): _parse_yaml_scalar(iv)}
                         i += 1
-                        while i < len(entries) and entries[i][0] > child_indent:
+                        while i < len(entries) and entries[i][0] > list_indent:
                             sub_text = entries[i][1]
                             if ":" in sub_text:
                                 sk, sv = sub_text.split(":", 1)
@@ -5572,10 +5625,13 @@ def _parse_exemplar_yaml_stdlib(text: str) -> dict[str, Any]:
                     else:
                         items.append(_parse_yaml_scalar(after))
                         i += 1
+                elif list_indent == 0 and cur_indent == 0 and not cur_text.startswith("- "):
+                    break
                 else:
                     raise ValueError(f"unexpected list indentation in exemplar profile YAML: {cur_text[:80]}")
             result[key] = items
-        else:
+        elif next_indent > 0:
+            child_indent = next_indent
             mapping: dict[str, Any] = {}
             i += 1
             while i < len(entries) and entries[i][0] >= child_indent:
@@ -5589,24 +5645,29 @@ def _parse_exemplar_yaml_stdlib(text: str) -> dict[str, Any]:
                     mapping[mk] = _parse_yaml_scalar(mv)
                     i += 1
                     continue
-                if i + 1 < len(entries) and entries[i + 1][0] > child_indent:
+                if i + 1 < len(entries) and entries[i + 1][1].startswith("- ") and entries[i + 1][0] >= child_indent:
                     sub_indent = entries[i + 1][0]
-                    if entries[i + 1][1].startswith("- "):
-                        sub_list: list[Any] = []
-                        i += 1
-                        while i < len(entries) and entries[i][0] >= sub_indent:
-                            if entries[i][0] == sub_indent and entries[i][1].startswith("- "):
-                                sub_list.append(_parse_yaml_scalar(entries[i][1][2:].strip()))
-                                i += 1
-                            else:
-                                raise ValueError(f"unexpected nested list item: {entries[i][1][:80]}")
-                        mapping[mk] = sub_list
-                    else:
-                        raise ValueError(f"unsupported nesting depth under {key}.{mk}")
+                    sub_list: list[Any] = []
+                    i += 1
+                    while i < len(entries) and entries[i][0] >= sub_indent:
+                        s_indent, s_text = entries[i]
+                        if s_indent == sub_indent and s_text.startswith("- "):
+                            sub_list.append(_parse_yaml_scalar(s_text[2:].strip()))
+                            i += 1
+                        elif sub_indent == child_indent and s_indent == child_indent and not s_text.startswith("- "):
+                            break
+                        else:
+                            raise ValueError(f"unexpected nested list item: {s_text[:80]}")
+                    mapping[mk] = sub_list
+                elif i + 1 < len(entries) and entries[i + 1][0] > child_indent:
+                    raise ValueError(f"unsupported nesting depth under {key}.{mk}")
                 else:
                     mapping[mk] = None
                     i += 1
             result[key] = mapping
+        else:
+            result[key] = None
+            i += 1
     return result
 
 
@@ -5749,7 +5810,10 @@ def onboarding_reminder_line(explicit_readers: str | None, state_path: Path | No
         return None
     if not (state_path and state_path.is_file()):
         return None
-    record = json.loads(state_path.read_text(encoding="utf-8")).get("audience")
+    state_obj = json.loads(state_path.read_text(encoding="utf-8"))
+    if not isinstance(state_obj, dict):
+        return None
+    record = state_obj.get("audience")
     if not isinstance(record, dict):
         return None
     raw = record.get("does_not_know")
@@ -5772,7 +5836,10 @@ def readers_line(explicit: str | None, state_path: Path | None) -> str | None:
     if not (explicit or "").strip():
         if not (state_path and state_path.is_file()):
             return None
-        record = json.loads(state_path.read_text(encoding="utf-8")).get("audience")
+        state_obj = json.loads(state_path.read_text(encoding="utf-8"))
+        if not isinstance(state_obj, dict):
+            return None
+        record = state_obj.get("audience")
         if isinstance(record, dict):
             labels = (("primary", ""), ("secondary", "also "), ("knows", "know: "), ("does_not_know", "do not know: "),
                       ("decision", "decide: "), ("likely_misreading", "may misread: "))
@@ -6384,8 +6451,6 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if isinstance(args.max_tokens, bool) or args.max_tokens <= 0:
             raise ValueError("max_tokens must be > 0")
-        ex_style, ex_sha = exemplar_style_line(args.exemplar_profile, args.state)
-        onboard_line = onboarding_reminder_line(args.readers, args.state)
         target_block_list = [s.strip() for s in args.target_blocks.split(",") if s.strip()] if args.target_blocks else None
         frozen_block_list = [s.strip() for s in args.frozen_blocks.split(",") if s.strip()] if args.frozen_blocks else None
         blocks, spine = load_or_build_spine(
@@ -6427,6 +6492,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False, indent=2))
             return 0
 
+        ex_style, ex_sha = exemplar_style_line(args.exemplar_profile, args.state)
+        onboard_line = onboarding_reminder_line(args.readers, args.state)
         envelope_text, meta = build_scoped_context_envelope(
             blocks,
             spine,
