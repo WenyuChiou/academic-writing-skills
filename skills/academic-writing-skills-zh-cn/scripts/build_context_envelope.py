@@ -5435,22 +5435,34 @@ def _strip_yaml_comment(raw: str) -> str:
     in_single = False
     in_double = False
     escaped = False
-    for idx, ch in enumerate(raw):
+    idx = 0
+    while idx < len(raw):
+        ch = raw[idx]
         if escaped:
             escaped = False
+            idx += 1
             continue
         if in_double and ch == "\\":
             escaped = True
+            idx += 1
             continue
         if ch == '"' and not in_single:
-            in_double = not in_double
+            if in_double or idx == 0 or raw[idx - 1].isspace() or raw[idx - 1] in ":[,":
+                in_double = not in_double
+            idx += 1
             continue
         if ch == "'" and not in_double:
-            in_single = not in_single
+            if in_single and idx + 1 < len(raw) and raw[idx + 1] == "'":
+                idx += 2
+                continue
+            if in_single or idx == 0 or raw[idx - 1].isspace() or raw[idx - 1] in ":[,":
+                in_single = not in_single
+            idx += 1
             continue
         if ch == "#" and not in_single and not in_double:
             if idx == 0 or raw[idx - 1].isspace():
                 return raw[:idx].rstrip()
+        idx += 1
     return raw.rstrip()
 
 

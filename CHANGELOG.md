@@ -11,6 +11,17 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-29
+
+### Added
+- **Study-as-narrative-subject and role-before-detail order (EN/zh-TW/zh-CN):** added `### Study-as-Subject and Role-Before-Detail Order` to `references/methods-and-assumptions.md` (Methods opening study-action map, 3-step component/dataset/model order from role in this study → operational fit → provenance/specs affecting interpretation, baseline preservation, and a hypothetical Data-first vs. Study-role-first contrast) and reordered its *Understand the inputs* table row to role-first.
+- **Cross-guide and review alignment (EN/zh-TW/zh-CN):** tied Study Area/Data subsections in `introduction-and-study-context.md` to the new anchor; added a *dataset, model, or tool* row to `outline-to-paragraph.md`; added a narrative-subject drift check to Reading 3 of `structure-and-flow-review.md`; extended `prose-and-citation-editing.md` to anchor narrative subject to the study and its comparisons across sections; prefixed CS/ML and Water Methods bullets in `field-writing-profiles.md` with study purpose/question served; updated `paper-review/SKILL.md` Pass 2 (non-blocking readability/structure flag unless hiding provenance or validity); and added a compact routing phrase to `academic-writing-skills/SKILL.md` (+0 lines). Kept `audience-contract.md` untouched and deferred any `FLOW008` regex cue.
+
+### Fixed
+- **Stdlib YAML comment stripping (`scripts/build_context_envelope.py`, mirrored across locales):** updated `_strip_yaml_comment` so quotes open only after start-of-line, whitespace, `:`, `[`, or `,` (with `''` escape handling inside single-quoted scalars), preventing apostrophes such as `assumed_terms: [Cramér's V] # note` from breaking inline list parsing or leaking trailing comments when PyYAML is absent. Added parametrized unit tests for both PyYAML and stdlib fallback paths in `tests/test_v2100_exemplar_and_audience.py`.
+- **Precedence table alignment (`references/exemplar-style-calibration.md`, EN/zh-TW/zh-CN):** noted `reviewer preferences` alongside `exemplar_style_profile.yml` in row 7 to match `overlay-contract.md`.
+- **Fallback test assertion (`tests/test_v2100_exemplar_and_audience.py`):** broadened the non-mapping YAML root `ValueError` match regex to accept both PyYAML (`mapping`) and stdlib fallback (`invalid top-level YAML entry`) errors.
+
 ## [2.10.0] - 2026-12-29
 
 ### Added

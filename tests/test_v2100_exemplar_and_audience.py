@@ -264,7 +264,7 @@ def test_exemplar_profile_rejects_missing_traversal_bad_yaml_and_symlinks(
     # Non-mapping YAML root and malformed YAML fail closed.
     non_map = tmp_path / "list.yml"
     non_map.write_text("- item1\n- item2\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="mapping"):
+    with pytest.raises(ValueError, match=r"mapping|invalid top-level YAML entry"):
         bce.exemplar_style_line(non_map, None)
 
     pytest.importorskip("yaml")
@@ -554,3 +554,49 @@ def test_run_scoped_manuscript_pass_forwards_exemplar_and_detects_stale_reply(
     )
     assert rsp.main(verify_omitted_base) != 0
     _ = capsys.readouterr()
+
+
+@pytest.mark.parametrize("block_yaml", [False, True])
+def test_exemplar_yaml_apostrophe_with_trailing_comment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, block_yaml: bool
+) -> None:
+    _configure_yaml_mode(monkeypatch, block_yaml)
+    assert bce._strip_yaml_comment("assumed_terms: [Cramér's V] # note") == "assumed_terms: [Cramér's V]"
+    assert (
+        bce._strip_yaml_comment("assumed_terms: ['a # 1', 'Cramér''s V'] # note")
+        == "assumed_terms: ['a # 1', 'Cramér''s V']"
+    )
+    assert bce._strip_yaml_comment("voice_and_stance: author's tone # strip") == "voice_and_stance: author's tone"
+    assert bce._strip_yaml_comment('voice_and_stance: 5" gauge # strip') == 'voice_and_stance: 5" gauge'
+
+    profile = tmp_path / "apostrophe_profile.yml"
+    profile.write_text(
+        SAMPLE_PROFILE.replace(
+            '  voice_and_stance: "active first-person plural; hedged causal claims"',
+            "  voice_and_stance: author's concise tone # strip voice note",
+        ).replace(
+            '  assumed_terms: ["watershed", "baseline"]',
+            "  assumed_terms: [Cramér's V, O'Brien's test] # strip assumed note",
+        ),
+        encoding="utf-8",
+    )
+    line, _ = bce.exemplar_style_line(profile, None)
+    assert line is not None
+    assert "author's concise tone" in line
+    assert "strip voice note" not in line
+    assert "strip assumed note" not in line
+    loaded_apos, _ = bce._load_exemplar_profile_yaml(profile)
+    assert loaded_apos["style_bands"]["assumed_terms"] == ["Cramér's V", "O'Brien's test"]
+
+    # Quoted '# 1' inside single-quoted item survives while trailing comment is stripped.
+    quoted_profile = tmp_path / "quoted_hash_profile.yml"
+    quoted_profile.write_text(
+        SAMPLE_PROFILE.replace(
+            '  voice_and_stance: "active first-person plural; hedged causal claims"',
+            "  voice_and_stance: 'active #1; author''s tone' # trailing",
+        ),
+        encoding="utf-8",
+    )
+    loaded, _ = bce._load_exemplar_profile_yaml(quoted_profile)
+    assert loaded["style_bands"]["voice_and_stance"] == "active #1; author's tone"
+    assert loaded["style_bands"]["assumed_terms"] == ["watershed", "baseline"]

@@ -39,7 +39,7 @@ A study that builds no system or algorithm, such as a study of people, records, 
 
 - **Introduction:** problem, tension, the idea, and the main evidence. Leave versions, tools, and hyperparameters to the method section.
 - **Related work:** group by the question each line of work answers, and end each group with the difference that matters here. It can come before the conclusion when it would interrupt the path from motivation to method; bring it forward when readers need it to understand the problem.
-- **Method:** the simplest complete version first, then variants. Give the input, operation, and output of each step. Add pseudocode when words are ambiguous.
+- **Method:** lead with the study purpose or question served, then present the simplest complete version and variants. Give the input, operation, and output of each step. Add pseudocode when words are ambiguous.
 - **Experiments:** setup, main comparison, then ablations. Each experiment opens with the question it answers. Most experiments should support the core claim.
 - **Limitations:** show failure cases and the conditions under which the claim was not tested.
 
@@ -70,7 +70,7 @@ Which water question is addressed, where and at what scale, whether the data and
 
 - **Introduction:** the water problem, what current understanding or models cannot explain or decide, and the question. Introduce a method as the way to answer a water question, not as the reason for the paper.
 - **Study area and data:** only the features that affect the design or interpretation: climate, regulation, land use, record length, gauge density, gaps, and data processing.
-- **Methods:** forcing, structure, parameters, calibration, and evaluation, in the order in which information moves. Keep conceptual assumptions apart from numerical choices.
+- **Methods:** lead with the water question each step serves before walking through forcing, structure, parameters, calibration, and evaluation in the order in which information moves. Keep conceptual assumptions apart from numerical choices.
 - **Results:** agreement with observations first, then the behavior that answers the question, then sensitivity.
 - **Discussion:** physical or behavioral explanation, alternatives, comparison with other basins, and the consequence for prediction or management.
 
