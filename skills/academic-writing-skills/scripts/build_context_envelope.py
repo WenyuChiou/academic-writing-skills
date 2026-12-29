@@ -5431,10 +5431,18 @@ def _resolve_exemplar_profile_path(explicit: Path | None, state_path: Path | Non
     return _validate_regular_profile_file(resolved, "exemplar_style_profile")
 
 
+def _can_open_yaml_quote(raw: str, idx: int, in_flow_seq: bool) -> bool:
+    prefix = raw[:idx].rstrip(" \t")
+    if not prefix or prefix.lstrip(" \t") == "-":
+        return True
+    return prefix[-1] in (":[," if in_flow_seq else ":[")
+
+
 def _strip_yaml_comment(raw: str) -> str:
     in_single = False
     in_double = False
     escaped = False
+    bracket_depth = 0
     idx = 0
     while idx < len(raw):
         ch = raw[idx]
@@ -5447,7 +5455,7 @@ def _strip_yaml_comment(raw: str) -> str:
             idx += 1
             continue
         if ch == '"' and not in_single:
-            if in_double or idx == 0 or raw[idx - 1].isspace() or raw[idx - 1] in ":[,":
+            if in_double or _can_open_yaml_quote(raw, idx, bracket_depth > 0):
                 in_double = not in_double
             idx += 1
             continue
@@ -5455,12 +5463,16 @@ def _strip_yaml_comment(raw: str) -> str:
             if in_single and idx + 1 < len(raw) and raw[idx + 1] == "'":
                 idx += 2
                 continue
-            if in_single or idx == 0 or raw[idx - 1].isspace() or raw[idx - 1] in ":[,":
+            if in_single or _can_open_yaml_quote(raw, idx, bracket_depth > 0):
                 in_single = not in_single
             idx += 1
             continue
-        if ch == "#" and not in_single and not in_double:
-            if idx == 0 or raw[idx - 1].isspace():
+        if not in_single and not in_double:
+            if ch == "[":
+                bracket_depth += 1
+            elif ch == "]" and bracket_depth > 0:
+                bracket_depth -= 1
+            elif ch == "#" and (idx == 0 or raw[idx - 1].isspace()):
                 return raw[:idx].rstrip()
         idx += 1
     return raw.rstrip()

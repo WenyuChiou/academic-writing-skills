@@ -568,25 +568,37 @@ def test_exemplar_yaml_apostrophe_with_trailing_comment(
     )
     assert bce._strip_yaml_comment("voice_and_stance: author's tone # strip") == "voice_and_stance: author's tone"
     assert bce._strip_yaml_comment('voice_and_stance: 5" gauge # strip') == 'voice_and_stance: 5" gauge'
+    assert (
+        bce._strip_yaml_comment("assumed_terms: [5' contours from the '90s, baseline] # note")
+        == "assumed_terms: [5' contours from the '90s, baseline]"
+    )
+    assert (
+        bce._strip_yaml_comment("voice_and_stance: active, '90s style # strip")
+        == "voice_and_stance: active, '90s style"
+    )
 
     profile = tmp_path / "apostrophe_profile.yml"
     profile.write_text(
         SAMPLE_PROFILE.replace(
             '  voice_and_stance: "active first-person plural; hedged causal claims"',
-            "  voice_and_stance: author's concise tone # strip voice note",
+            "  voice_and_stance: author's concise, '90s-inspired tone # strip voice note",
         ).replace(
             '  assumed_terms: ["watershed", "baseline"]',
-            "  assumed_terms: [Cramér's V, O'Brien's test] # strip assumed note",
+            "  assumed_terms: [Cramér's V, 5' contours from the '90s, O'Brien's test] # strip assumed note",
         ),
         encoding="utf-8",
     )
     line, _ = bce.exemplar_style_line(profile, None)
     assert line is not None
-    assert "author's concise tone" in line
+    assert "author's concise, '90s-inspired tone" in line
     assert "strip voice note" not in line
     assert "strip assumed note" not in line
     loaded_apos, _ = bce._load_exemplar_profile_yaml(profile)
-    assert loaded_apos["style_bands"]["assumed_terms"] == ["Cramér's V", "O'Brien's test"]
+    assert loaded_apos["style_bands"]["assumed_terms"] == [
+        "Cramér's V",
+        "5' contours from the '90s",
+        "O'Brien's test",
+    ]
 
     # Quoted '# 1' inside single-quoted item survives while trailing comment is stripped.
     quoted_profile = tmp_path / "quoted_hash_profile.yml"
