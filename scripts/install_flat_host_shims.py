@@ -56,6 +56,7 @@ DELEGATE_REQUIRED_REFERENCES = (
     "figures-tables-and-supplements.md",
     "overlay-contract.md",
     "audience-contract.md",
+    "exemplar-style-calibration.md",
     "outline-to-paragraph.md",
     "revising-across-requests.md",
     "structure-and-flow-review.md",

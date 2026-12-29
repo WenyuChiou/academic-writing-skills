@@ -1,0 +1,345 @@
+"""Focused tests for v2.10.0 exemplar style calibration and active reader guidance."""
+
+from __future__ import annotations
+
+import builtins
+import importlib.util
+import json
+from pathlib import Path
+import stat
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CORE = ROOT / "skills" / "academic-writing-skills"
+SCRIPTS = CORE / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+import audit_manuscript_state as ams  # noqa: E402
+import build_context_envelope as bce  # noqa: E402
+
+LOCALE_CHECK_SPEC = importlib.util.spec_from_file_location(
+    "locale_check_v2100", ROOT / "scripts" / "check_localizations.py"
+)
+assert LOCALE_CHECK_SPEC is not None and LOCALE_CHECK_SPEC.loader is not None
+locale_check = importlib.util.module_from_spec(LOCALE_CHECK_SPEC)
+LOCALE_CHECK_SPEC.loader.exec_module(locale_check)
+
+DRAFT = (
+    "# Study Title\n\n"
+    "## Abstract\n\nWe test a model across two waves.\n\n"
+    "## 1. Introduction\n\nPrior work leaves open transfer limits. RQ1: Does transfer hold?\n\n"
+    "## 2. Methods\n\nBootstrap uses 2,000 resamples.\n\n"
+    "## 3. Results\n\nMean error fell from 0.18 to 0.12.\n"
+)
+
+SAMPLE_PROFILE = """\
+schema_version: 1
+target_venue: "Water Resources Research"
+article_type: "Research Article"
+venue_guide_checked:
+  url: "https://example.org/author-guidelines"
+  checked_date: "2026-12-29"
+  overrides_exemplars: true
+status: confirmed
+discovery_mode: proactive_oa_search
+exemplars:
+  - title: "DO NOT LEAK EXEMPLAR TITLE PROSE"
+    authors_short: "Smith et al."
+    year: 2025
+    venue: "Water Resources Research"
+    doi_or_url: "https://doi.org/10.1029/example1"
+    access: full_text_oa
+    venue_match: exact
+    why_selected: "Same venue and study design"
+  - title: "ANOTHER SECRET TITLE SENTENCE"
+    authors_short: "Lee et al."
+    year: 2024
+    venue: "Hydrology Adjacent"
+    doi_or_url: "https://doi.org/10.1000/example2"
+    access: abstract_only
+    venue_match: adjacent
+    why_selected: "Paywalled full text; abstract only"
+style_bands:
+  section_order: ["Abstract", "Introduction", "Methods", "Results", "Discussion"]
+  heading_style: "numbered sentence case"
+  intro_move_count: "4 moves"
+  paragraph_words_range: "120-210"
+  sentence_rhythm: "mean 18-24w; varied short pivots"
+  citation_style_notes: "parenthetical author-year"
+  voice_and_stance: "active first-person plural; hedged causal claims"
+  figure_table_norms: "standalone captions with units"
+  assumed_terms: ["watershed", "baseline"]
+  onboarded_terms: ["bootstrap", "transfer error"]
+forbidden_copy_terms:
+  - "DISTINCTIVE PHRASE MUST NOT APPEAR"
+  - "SECOND SIGNATURE CLAUSE"
+"""
+
+
+def _block_yaml_import(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    real_import = builtins.__import__
+
+    def guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name == "yaml" or name.startswith("yaml."):
+            raise ImportError("blocked for stdlib fallback test")
+        return real_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", guarded_import)
+
+
+def _configure_yaml_mode(monkeypatch: pytest.MonkeyPatch, block_yaml: bool) -> None:
+    if block_yaml:
+        _block_yaml_import(monkeypatch)
+    else:
+        pytest.importorskip("yaml")
+
+
+def test_manuscript_state_template_audience_and_exemplar_fields(tmp_path: Path) -> None:
+    base_bytes = (CORE / "assets" / "manuscript_state_template.json").read_bytes()
+    for suffix in ("-zh-tw", "-zh-cn"):
+        mirror = ROOT / f"skills/academic-writing-skills{suffix}/assets/manuscript_state_template.json"
+        assert mirror.read_bytes() == base_bytes
+
+    data = json.loads(base_bytes.decode("utf-8"))
+    assert data["schema_version"] == "1.1"
+    assert data["exemplar_style_profile"] is None
+    assert set(data["audience"]) == {
+        "primary",
+        "secondary",
+        "decision",
+        "budget",
+        "knows",
+        "does_not_know",
+        "likely_misreading",
+        "source",
+    }
+    assert data["audience"]["primary"] is None
+    assert data["audience"]["knows"] == []
+    assert data["audience"]["does_not_know"] == []
+    assert data["audience"]["source"] is None
+
+    (tmp_path / "manuscript.docx").write_bytes(b"placeholder")
+    findings = ams.audit(data, tmp_path)
+    assert not any(item["blocker"] for item in findings), findings
+    state_file = tmp_path / "manuscript_state.json"
+    state_file.write_bytes(base_bytes)
+    assert bce.readers_line(None, state_file) is None
+    assert bce.onboarding_reminder_line(None, state_file) is None
+    assert bce.exemplar_style_line(None, state_file) == (None, None)
+
+
+@pytest.mark.parametrize("block_yaml", [False, True], ids=["pyyaml", "stdlib_fallback"])
+def test_exemplar_profile_loading_parity_and_bounded_injection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], block_yaml: bool
+) -> None:
+    _configure_yaml_mode(monkeypatch, block_yaml)
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text(DRAFT, encoding="utf-8")
+    profile_dir = tmp_path / ".research"
+    profile_dir.mkdir()
+    profile = profile_dir / "exemplar_style_profile.yml"
+    profile.write_text(SAMPLE_PROFILE, encoding="utf-8")
+    state = tmp_path / "manuscript_state.json"
+    state.write_text(
+        json.dumps(
+            {
+                "audience": {
+                    "primary": "cross_field",
+                    "knows": ["surveys"],
+                    "does_not_know": ["bootstrap CI", "transfer gap"],
+                    "source": "user",
+                },
+                "exemplar_style_profile": ".research/exemplar_style_profile.yml",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    code = bce.main([str(manuscript), "--target", "Results", "--state", str(state), "--json"])
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    meta = payload["meta"]
+    env = payload["envelope"]
+
+    assert meta["within_budget"] is True
+    assert meta["est_tokens"] <= 4500
+    assert "EXEMPLAR STYLE: " in env
+    assert len(meta["exemplar_style"]) <= 480
+    assert "venue=Water Resources Research" in meta["exemplar_style"]
+    assert "status=confirmed" in meta["exemplar_style"]
+    assert "guide=2026-12-29/overrides=true" in meta["exemplar_style"]
+    assert "abstract_only=1" in meta["exemplar_style"]
+    assert "adjacent=1" in meta["exemplar_style"]
+    assert "forbidden=2" in meta["exemplar_style"]
+    assert "assumed=2" in meta["exemplar_style"]
+    assert "onboarded=2" in meta["exemplar_style"]
+    assert "para_w=120-210" in meta["exemplar_style"]
+    # Anti-copy guard: raw exemplar titles and literal forbidden_copy_terms never leak into envelope.
+    assert "DO NOT LEAK EXEMPLAR TITLE PROSE" not in env
+    assert "ANOTHER SECRET TITLE SENTENCE" not in env
+    assert "DISTINCTIVE PHRASE MUST NOT APPEAR" not in env
+    assert "SECOND SIGNATURE CLAUSE" not in env
+
+    assert "Onboarding reminder: " in env
+    assert "bootstrap CI" in meta["onboarding_reminder"]
+    assert "transfer gap" in meta["onboarding_reminder"]
+
+    # Mutating profile changes exemplar_profile_sha256 and envelope_inputs_sha256.
+    profile.write_text(SAMPLE_PROFILE.replace("120-210", "100-180"), encoding="utf-8")
+    assert bce.main([str(manuscript), "--target", "Results", "--state", str(state), "--json"]) == 0
+    updated = json.loads(capsys.readouterr().out)["meta"]
+    assert updated["exemplar_profile_sha256"] != meta["exemplar_profile_sha256"]
+    assert updated["envelope_inputs_sha256"] != meta["envelope_inputs_sha256"]
+
+    # Explicit --readers suppresses stale state.audience onboarding reminder.
+    assert (
+        bce.main(
+            [str(manuscript), "--target", "Results", "--state", str(state), "--readers", "Biologists", "--json"]
+        )
+        == 0
+    )
+    overridden = json.loads(capsys.readouterr().out)
+    assert overridden["meta"]["onboarding_reminder"] is None
+    assert "Onboarding reminder:" not in overridden["envelope"]
+
+
+def test_exemplar_profile_cli_override_and_token_cap(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text(DRAFT, encoding="utf-8")
+    huge_profile = tmp_path / "huge.yml"
+    huge_profile.write_text(
+        'schema_version: 1\n'
+        f'target_venue: "{"V" * 300}"\n'
+        f'article_type: "{"T" * 150}"\n'
+        'status: inferred_unconfirmed\n'
+        'style_bands:\n'
+        f'  voice_and_stance: "{"prose " * 100}"\n'
+        f'  sentence_rhythm: "{"rhythm " * 100}"\n'
+        'forbidden_copy_terms: ["x", "y", "z"]\n',
+        encoding="utf-8",
+    )
+    code = bce.main(
+        [str(manuscript), "--target", "Results", "--exemplar-profile", str(huge_profile), "--json"]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert len(payload["meta"]["exemplar_style"]) <= 480
+    assert payload["meta"]["exemplar_style"].endswith("(official venue guide > exemplars; never copy prose/facts)")
+    assert payload["meta"]["est_tokens"] <= 4500
+    assert payload["meta"]["within_budget"] is True
+
+
+def test_exemplar_profile_rejects_missing_traversal_bad_yaml_and_symlinks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text(DRAFT, encoding="utf-8")
+
+    # Missing explicit profile fails cleanly with exit code 2 and JSON ERROR.
+    missing = tmp_path / "missing.yml"
+    assert bce.main([str(manuscript), "--target", "Results", "--exemplar-profile", str(missing)]) == 2
+    assert json.loads(capsys.readouterr().err)["status"] == "ERROR"
+
+    # Traversal, absolute, and backslash paths in state fail closed.
+    outside = tmp_path.parent / "outside_profile.yml"
+    state_dir = tmp_path / "proj"
+    state_dir.mkdir()
+    for bad_path in ("../outside_profile.yml", str(outside), ".research\\profile.yml", "a/../../b.yml"):
+        state = state_dir / "manuscript_state.json"
+        state.write_text(json.dumps({"exemplar_style_profile": bad_path}), encoding="utf-8")
+        assert bce.main([str(manuscript), "--target", "Results", "--state", str(state)]) == 2
+        assert json.loads(capsys.readouterr().err)["status"] == "ERROR"
+
+    # Explicit traversal fails closed.
+    assert bce.main([str(manuscript), "--target", "Results", "--exemplar-profile", "../outside.yml"]) == 2
+    assert json.loads(capsys.readouterr().err)["status"] == "ERROR"
+
+    # Non-mapping YAML root and malformed YAML fail closed.
+    non_map = tmp_path / "list.yml"
+    non_map.write_text("- item1\n- item2\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="mapping"):
+        bce.exemplar_style_line(non_map, None)
+
+    pytest.importorskip("yaml")
+    bad_yaml = tmp_path / "bad.yml"
+    bad_yaml.write_text("target_venue: [unclosed\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid exemplar profile YAML"):
+        bce.exemplar_style_line(bad_yaml, None)
+
+    # Oversized file (> 256 KiB) fails closed.
+    oversized = tmp_path / "oversized.yml"
+    oversized.write_text("target_venue: '" + ("a" * (260 * 1024)) + "'\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="exceeds"):
+        bce.exemplar_style_line(oversized, None)
+
+    # Symlink / Windows reparse point rejection (simulated portably via lstat).
+    real_prof = tmp_path / "linked.yml"
+    real_prof.write_text(SAMPLE_PROFILE, encoding="utf-8")
+    orig_lstat = Path.lstat
+    for mode, attrs in ((stat.S_IFLNK, 0), (stat.S_IFREG, 0x400)):
+        def fake_lstat(self: Path, *args, _m=mode, _a=attrs, **kwargs):
+            if self == real_prof:
+                return SimpleNamespace(st_mode=_m, st_file_attributes=_a, st_size=100)
+            return orig_lstat(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "lstat", fake_lstat)
+        with pytest.raises(ValueError, match="symlink or reparse point"):
+            bce.exemplar_style_line(real_prof, None)
+
+
+def test_skill_line_limits_anchors_and_routing_across_locales() -> None:
+    en_guide = (CORE / "references" / "exemplar-style-calibration.md").read_text(encoding="utf-8")
+    en_anchors = locale_check.anchors(en_guide)
+    for skill_base in ("academic-writing-skills", "paper-review"):
+        for suffix in ("", "-zh-tw", "-zh-cn"):
+            skill_md = ROOT / "skills" / f"{skill_base}{suffix}" / "SKILL.md"
+            lines = skill_md.read_text(encoding="utf-8").splitlines()
+            assert len(lines) <= 205, f"{skill_md}: {len(lines)} lines"
+            text = "\n".join(lines)
+            if skill_base == "academic-writing-skills":
+                assert "exemplar-style-calibration.md" in text
+                assert "--exemplar-profile" in text
+            else:
+                assert "READER:" in text
+                assert "exemplar_style_profile.yml" in text
+                assert "does_not_know" in text
+
+    for suffix in ("", "-zh-tw", "-zh-cn"):
+        base = ROOT / "skills" / f"academic-writing-skills{suffix}" / "references"
+        guide = (base / "exemplar-style-calibration.md").read_text(encoding="utf-8")
+        if suffix:
+            assert en_anchors <= locale_check.anchors(guide), suffix
+        for term in (
+            "OpenAlex",
+            "arXiv",
+            "Europe PMC",
+            "PubMed",
+            "bioRxiv/medRxiv",
+            "Semantic Scholar",
+            "forbidden_copy_terms",
+            "abstract_only",
+            "inferred_unconfirmed",
+            "venue_match: adjacent",
+            ".research/exemplar_style_profile.yml",
+            "overrides_exemplars",
+        ):
+            assert term in guide, (suffix, term)
+
+        audience = (base / "audience-contract.md").read_text(encoding="utf-8")
+        assert "exemplar-style-calibration.md" in audience
+        assert "style_bands.assumed_terms" in audience
+        assert "does_not_know" in audience
+        if suffix:
+            assert "active-reader-guidance-across-sections" in locale_check.anchors(audience)
+
+        overlay = (base / "overlay-contract.md").read_text(encoding="utf-8")
+        assert "exemplar-style-calibration.md" in overlay
+        assert ".research/exemplar_style_profile.yml" in overlay
+
+    assert locale_check.check(ROOT)["status"] == "pass"

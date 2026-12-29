@@ -11,6 +11,13 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-29
+
+### Added
+- **Exemplar style calibration with proactive open-access discovery (`references/exemplar-style-calibration.md`, EN/zh-TW/zh-CN):** added metadata-only `exemplar_style_profile.yml` schema (`.research/exemplar_style_profile.yml`, never stored inside the core skill), `overlay-contract.md` precedence mapping (official venue guide > study design > domain conventions > exemplars), anti-copy/anti-contamination guardrails (`forbidden_copy_terms`, no raw prose excerpts, no imported facts/numbers/citations), two input paths (user-supplied 3–5 papers or proactive OA discovery without bypassing paywalls/CAPTCHAs, candidate confirmation or `inferred_unconfirmed`, `access: abstract_only` honesty, and `venue_match: adjacent` fallback).
+- **Active reader guidance and template wiring (EN/zh-TW/zh-CN):** added optional empty/null-defaulted `"audience"` and `"exemplar_style_profile": null` fields to `assets/manuscript_state_template.json`, added `## Active Reader Guidance Across Sections` to `references/audience-contract.md` (prerequisite first-use/boundary onboarding, mid-paper drift checks, exemplar cross-check), added `exemplar-style-calibration.md` pointers in `overlay-contract.md` and `academic-writing-skills/SKILL.md`, and upgraded `READER:` in `paper-review/SKILL.md` to an active check.
+- **Scoped envelope wiring (`scripts/build_context_envelope.py`, mirrored across locales):** added optional `--exemplar-profile PATH` CLI flag and safe `state["exemplar_style_profile"]` fallback (rejecting symlinks/reparse points, traversal, absolute/backslash state paths, oversized files, and invalid YAML; zero new third-party dependencies via PyYAML + stdlib fallback), injecting bounded `EXEMPLAR STYLE:` and `Onboarding reminder:` (`audience.does_not_know`) lines into the envelope header and `envelope_inputs_sha256`.
+
 ## [2.9.0] - 2026-12-28
 
 ### Added

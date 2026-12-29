@@ -76,6 +76,16 @@ audience:
 
 针对申报书（`grant_panel`），可将 `audience-contract.md` 与简短资助机构对应（章节页数上限、重要性与可行性权重、初步成果期待，适用 NSTC、NSFC、NSF 或 NIH）并用。切勿捏造机构规定或预算表单；请直接核实当期申报指南。
 
+<a id="active-reader-guidance-across-sections"></a>
+## 跨章节主动读者引导
+
+规划完成后，持续让声明的 `audience` 在全文中发挥作用，而非仅停留于表头：
+
+- **先备术语引导检查：** 确认 `does_not_know` 中每一项术语（以及跨领域借用术语）在正文首次出现时或之前已完成解释，并在可能被单独阅读的入口（摘要、图表图注与补充材料）重新引导。
+- **文中受众漂移检查：** 将摘要、结果与讨论对照所声明 `primary` 原型的术语预算、数值显著性与叙事切入角度；标记无预警滑向专家行话或过载括号数字、违反阅读预算之处。
+- **范本交叉核对：** 若通过 [exemplar-style-calibration.md](exemplar-style-calibration.md) 依可比较论文校准风格，须将 `style_bands.assumed_terms` 与 `style_bands.onboarded_terms` 对照 `knows` 与 `does_not_know`。切勿因专业范本未定义某术语就省略 `does_not_know` 所需的解释，亦不得让范本改变事实或官方发表园地规则。
+
+<a id="cross-skill-handoff"></a>
 ## 跨技能衔接
 
 - `gap-to-topic` 记录需要说服谁（`primary`、`decision`）。
