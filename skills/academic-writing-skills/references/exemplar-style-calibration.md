@@ -14,7 +14,7 @@ Under the precedence hierarchy in [overlay-contract.md](overlay-contract.md), ex
 | 4 | Official venue guide and reporting standards | Overrides exemplars on format, length, sections, and references |
 | 5 | Study-design checks | Determines required methods, validation, and uncertainty reporting |
 | 6 | Domain conventions | Shared baseline norms ([field-writing-profiles.md](field-writing-profiles.md)) |
-| 7 | Exemplar style profile (`exemplar_style_profile.yml`) | Advisory calibration for structure, rhythm, voice, and term onboarding |
+| 7 | Exemplar style profile (`exemplar_style_profile.yml`), alongside reviewer preferences | Advisory calibration for structure, rhythm, voice, and term onboarding |
 
 When an exemplar paper contradicts the current official venue guide (for example, an older published layout or deprecated reference style), follow the official venue guide and record `overrides_exemplars: true` with the checked URL and date.
 

@@ -34,6 +34,7 @@ Choose the pattern from the job of the paragraph. These are starting orders, not
 | Review several kinds of work | Name the kinds and the basis for grouping → take each in the same order: what it shows, where it stops → what question they leave open together, even when their limits differ | A list of papers; a kind that is announced but never discussed |
 | State the gap and the response | What earlier work established → the exact missing comparison, setting, or mechanism → why it matters → what this study does about it | "No study has" without a search that supports it |
 | Explain a concept or method | Its purpose → the basic idea → the parts or steps in order → the condition under which it holds | Details arrive before the purpose |
+| Introduce a dataset, model, or tool | Role in the study (which question or step needs it) → scope and fit here → provenance or specs affecting interpretation | Opens with dataset history or tool specs before saying why the study uses it |
 | Justify a choice | The need → the options → the choice and its reason → its cost or limit | The choice is stated, but not the reason |
 | Report a finding | See [Write One Finding](#write-one-finding) | Numbers arrive before the reader knows the comparison |
 | Interpret a finding | The finding in brief → the explanation and its support → another explanation → what follows and where it stops | The result is repeated in new words |

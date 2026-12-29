@@ -16,7 +16,7 @@
 | 4 | 官方发表园地指南与报告准则 | 在格式、篇幅、章节与参考文献上优先于范本 |
 | 5 | 研究设计核查 | 决定必要的方法、验证与不确定性报告 |
 | 6 | 领域惯例 | 共用基准规范（[field-writing-profiles.md](field-writing-profiles.md)） |
-| 7 | 范本风格设定档（`exemplar_style_profile.yml`） | 结构、节奏、语气与术语引导的参考校准 |
+| 7 | 范本风格设定档（`exemplar_style_profile.yml`），与审稿人偏好并列 | 结构、节奏、语气与术语引导的参考校准 |
 
 若范本论文与现行官方发表园地指南不一致（例如旧版排版或已停用的引用格式），应遵循官方指南，并以已核查网址与日期记录 `overrides_exemplars: true`。
 

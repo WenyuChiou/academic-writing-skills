@@ -68,7 +68,7 @@ Distinguish the broad setting, the analytical domain or sampling frame, and the 
 
 Relevant institutional background may extend beyond what the study implements. Explain its role without implying that all such rules are modeled or enforced; describe the actual representation and material omissions in Methods and Limitations as needed. At this stage, background explains why a distinction matters; Methods explains how the study operationalizes it.
 
-At section scope, test whether the reader knows the relevant setting, why it was selected, what was actually studied, and enough background to follow Methods. Keep reviewed maps, captions, tables, and descriptions consistent. Do not add a results-style “so what” or an RQ label solely to close the section.
+At section scope, test whether the reader knows the relevant setting, why it was selected, what was actually studied, and enough background to follow Methods. Tie Study Area and Data subsections to the same role-in-this-study-before-background-specs order in [methods-and-assumptions.md](methods-and-assumptions.md#study-as-subject-and-role-before-detail-order). Keep reviewed maps, captions, tables, and descriptions consistent. Do not add a results-style “so what” or an RQ label solely to close the section.
 
 ## First-Three-Section Handoffs
 

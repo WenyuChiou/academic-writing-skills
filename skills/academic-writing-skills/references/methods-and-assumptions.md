@@ -16,12 +16,28 @@ Methods explains how the study produces the evidence needed to answer its questi
 | Reader function | Information to supply when relevant |
 |---|---|
 | Understand the overall approach | The units studied, the intended comparison, and how the main steps connect to the research purpose. |
-| Understand the inputs | Data sources, selection, measurement, and material transformations or assignments. |
+| Understand the inputs | Role in the study, then source, selection, measurement, and material transformations or assignments. |
 | Follow the procedure | Inputs, operations, outputs, and relevant sequence or dependencies; define symbols before using them. |
 | Understand consequential choices | What comes from evidence, what the researchers choose, why the choice is appropriate, and what remains assumed. |
 | Understand the evaluation and design | The actual comparison baseline, diagnostics, calibration, validation, uncertainty, or sensitivity procedures relevant to the design and claims. |
 
 Begin a procedural paragraph by making its role clear, then explain how it works and any consequential rationale. Introduce prerequisites before dependent operations rather than making readers reconstruct the sequence from later text. Do not add an extended defense of every routine step. Main text must retain the essential logic; a supplement can hold detailed settings or derivations but cannot replace the explanation needed to follow the method.
+
+### Study-as-Subject and Role-Before-Detail Order
+
+Keep the study and its research questions as the recurring narrative subject. Readers enter Methods to learn what the study does to answer those questions and what role each major component plays, before encountering dataset histories, provider backgrounds, or technical specifications.
+
+- **Methods opening study-action map:** Open Methods with a brief map of which questions or comparisons the study runs and what each major component contributes, before introducing dataset histories, software versions, or parameter lists.
+- **Component, dataset, and model order (3 steps):**
+  1. **Role in this study:** state what the dataset, instrument, or model supplies and which research question, comparison, or step depends on it.
+  2. **Operational fit:** give the units, period, spatial or population scope, selection criteria, and material transformations used here.
+  3. **Provenance and background specs:** add provider history, collection mechanics, architecture, or version details only where they affect interpretation or reproducibility; route routine specifications to the supplement.
+- **Baseline preservation:** Preserve accepted or advisor-edited Methods openings when each component's role in the study is already clear; reorder only where background specs or provenance obscure why the study uses the component.
+
+| Pattern | Hypothetical example (adapt only when verified) |
+|---|---|
+| Data-first (avoid) | “Dataset X was established in 1995 by Agency Y and distributes archived records at daily resolution across 12 regions. It contains 14 fields in CSV format. Here, we use Dataset X to evaluate baseline error.” |
+| Study-role-first (preferred) | “To evaluate baseline error under dry-year conditions, we use daily records from Dataset X for the target period across our three study regions. Provenance details affecting missing-data handling follow below; routine archive history and file formats appear in the supplement.” |
 
 ## Separate Origin, Application, and Evaluation
 

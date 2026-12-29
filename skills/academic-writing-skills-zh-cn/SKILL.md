@@ -47,7 +47,7 @@ description: "为学术论文建立研究定位与大纲、规划并修订相互
 每阶段皆须检验**由上而下**（缺口 → 问题 → 方法 → 预期证据）与**由下而上**（证据 → 结果 → 解读 → 贡献与总结主张）双向对齐，并参阅 [lifecycle-and-routing.md](references/lifecycle-and-routing.md) 的关卡、成熟度与变更影响类别。仅依当前读者功能或相依项目选择性载入指南：
 
 - [introduction-and-study-context.md](references/introduction-and-study-context.md)：章节功能与配置，不设固定段数（局部语言编辑改用散文检查）。
-- [methods-and-assumptions.md](references/methods-and-assumptions.md)：区分规则／数值出处、应用假设与验证证据；假设性范例仅供推理辅助。
+- [methods-and-assumptions.md](references/methods-and-assumptions.md)：以研究为主体与角色先于细节的顺序；区分规则／数值出处、应用假设与验证证据；假设性范例仅供推理辅助。
 - [results-and-explanation.md](references/results-and-explanation.md)：面向非领域读者的五步结果弧线、由大到小与由浅至深推进、图表引导、立即点出「so what」、假设／`SQ`／目标扣合、实证与程式设定机制之区分、跨图表重写前之[共同答案规划](references/results-and-explanation.md#plan-the-joint-answer-before-rewriting)，以及针对拟议解读的现行证据核对。
 - [discussion-and-limitations.md](references/discussion-and-limitations.md)：解读与延伸分析模式、敏感度边界与特定限制优先原则。
 - [conclusion-and-abstract.md](references/conclusion-and-abstract.md)：动笔前先回溯研究目标、工作、比较层级与范围；保留作者清晰措辞并区分研究主体定位与发现。

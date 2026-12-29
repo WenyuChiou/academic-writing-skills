@@ -5,15 +5,15 @@
     "zh-TW",
     "zh-CN"
   ],
-  "review_state": "v2.10.0 exemplar style calibration with proactive OA discovery, active reader guidance, and envelope wiring added; source and translation digests identify exact texts",
-  "method": "Antigravity draft; parent located repairs; OpenCC tw2s with bounded locale glossary; not semantic approval. v2.4.0 reader additions written directly in each locale. v2.7.0 additions: zh-TW written directly, zh-CN converted with OpenCC and terms corrected by hand; no native-speaker review. v2.9.0 additions: written directly in EN/zh-TW/zh-CN alongside script mirrors; reviewed in Round 1/2 (no native-speaker review). v2.10.0 additions: written directly in EN/zh-TW/zh-CN alongside script/asset mirrors; no native-speaker review.",
+  "review_state": "v2.11.0 study-as-narrative-subject and role-before-detail order, plus PR #88 follow-ups; source and translation digests identify exact texts",
+  "method": "Antigravity draft; parent located repairs; OpenCC tw2s with bounded locale glossary; not semantic approval. v2.4.0 reader additions written directly in each locale. v2.7.0 additions: zh-TW written directly, zh-CN converted with OpenCC and terms corrected by hand; no native-speaker review. v2.9.0 additions: written directly in EN/zh-TW/zh-CN alongside script mirrors; reviewed in Round 1/2 (no native-speaker review). v2.10.0 additions: written directly in EN/zh-TW/zh-CN alongside script/asset mirrors; no native-speaker review. v2.11.0 additions: written directly in EN/zh-TW/zh-CN alongside script mirror; no native-speaker review.",
   "translations": [
     {
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-cn/SKILL.md",
-      "source_sha256": "880e2950befdeb5a8fda9293813bbb5238ebef37652c484e39c00c590fdee110",
-      "target_sha256": "de0a94a25da27fab36ba67e6b41b865635f978af25f4685ee444dec3ffba4d1d"
+      "source_sha256": "3c45bc8612550f2c24ac1a51acaecd318512bfc1b9f65fbfb93fa0023d2f9274",
+      "target_sha256": "5bd0badd328c91b74eee1caae687c7e864a4f196ed1ac2b32474af15e04e0374"
     },
     {
       "locale": "zh-CN",
@@ -68,15 +68,15 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/exemplar-style-calibration.md",
       "target": "skills/academic-writing-skills-zh-cn/references/exemplar-style-calibration.md",
-      "source_sha256": "d829df0f28a84671bc45fc60ef88029fd461d7bc9b113de2d824ab416d93a910",
-      "target_sha256": "e70022701634d6e882bcc85a7b58608e2040badcc8cb15e83a28017e95703227"
+      "source_sha256": "7eb54045a8b70ce90eda75850b0691b847993fd6815ed91ff025090c5d4557cc",
+      "target_sha256": "2373e879146946758fbecd08992dc9611ec043c4785a045b6010e3854fadd7d2"
     },
     {
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/field-writing-profiles.md",
       "target": "skills/academic-writing-skills-zh-cn/references/field-writing-profiles.md",
-      "source_sha256": "71dfe1103ea9161a09cdfcdfd85260843f936c765614eee155e3c247735eb143",
-      "target_sha256": "dc9b7ab736c9599c5c2a0c3c96acec63750cecf777809d130019da81ca16a626"
+      "source_sha256": "dc3f62f8e35ec10daf51d60e0113dafcb98e9d3e484ab8815f812551935c3750",
+      "target_sha256": "0b9403de9c058885936b17f10c4396c623d43f90b0faf8ad30493daa2a757580"
     },
     {
       "locale": "zh-CN",
@@ -96,8 +96,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/introduction-and-study-context.md",
       "target": "skills/academic-writing-skills-zh-cn/references/introduction-and-study-context.md",
-      "source_sha256": "7e69194c1479812bf93e5f30fe7ddc8162e453cb310260748f5283c22f0040d6",
-      "target_sha256": "5b41ec94bdb0b89f2c72158b3431b088542a4e8c04d9067102dfec090ccdf0b0"
+      "source_sha256": "257e7925a0216a9875b0e346462bf34dedc7edf3d794d1ea707b74d626bb0da7",
+      "target_sha256": "b3fc7f5f2e54fb8491f2ee5245fc8984e969e4f27c00eea5f87fa4cab36a86e3"
     },
     {
       "locale": "zh-CN",
@@ -110,15 +110,15 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/methods-and-assumptions.md",
       "target": "skills/academic-writing-skills-zh-cn/references/methods-and-assumptions.md",
-      "source_sha256": "e20c86ecb5216bead2493d5311244ebb4b2136ec25dd4651ad34b5e1775fb7f5",
-      "target_sha256": "77bc7e0af397c9e3e3658d60f11986008f5d917f005565c34c89f89d9c137eb3"
+      "source_sha256": "934dd1ddf02a94fdb5f009065fe09d3a62d08dc5816acdb7f34487844401fe5f",
+      "target_sha256": "629d9c9eb1f91eb85d86910c32c955f369edd66d39c762ecb9fe48c8c6ffbba3"
     },
     {
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/outline-to-paragraph.md",
       "target": "skills/academic-writing-skills-zh-cn/references/outline-to-paragraph.md",
-      "source_sha256": "caccc7650751bc052568c73acf7f849e09bbdb8167db1c7c912909203e375a08",
-      "target_sha256": "60eeb108ca4ae902c789ed075c27ac23f5525151c126940b5ba4401483cc6f43"
+      "source_sha256": "76c18d788b7b75b8345e263a5b776b9502992ed3024352bf6e4459e1dc7046e0",
+      "target_sha256": "10b2b874f7aba45b622ad4d59754a509668a6b0c238d03a88eb398ad78225668"
     },
     {
       "locale": "zh-CN",
@@ -138,8 +138,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/prose-and-citation-editing.md",
       "target": "skills/academic-writing-skills-zh-cn/references/prose-and-citation-editing.md",
-      "source_sha256": "0bd65a03cc48018ed58d6f8fdf5563edd4e3f49f2f894ad854d787593eede7d7",
-      "target_sha256": "cbaabe313712a5996bbefc2ed2225eaab4b91ca6bb8956a86621020a16168cb5"
+      "source_sha256": "0b649012ecf80182cdaa499c0056425b2dd87c5920eea193b00868529370da9a",
+      "target_sha256": "4f60e5f7e05c0408c5c7e14ab105586f5dadae6b0441d44d56470905ebb689e3"
     },
     {
       "locale": "zh-CN",
@@ -180,8 +180,8 @@
       "locale": "zh-CN",
       "source": "skills/academic-writing-skills/references/structure-and-flow-review.md",
       "target": "skills/academic-writing-skills-zh-cn/references/structure-and-flow-review.md",
-      "source_sha256": "1eb0fd7f6acf928e80aabafb7e756a28fb25d6897ad29abc12611d68d92b9403",
-      "target_sha256": "0711b79a8def2893b1fc2d357051bbd4fd9f72378b7a07097f2171ecad755d2d"
+      "source_sha256": "dfaa02106f606d81d6d598351ac80ad8eff0ccf1b2900aad44c070109259ec06",
+      "target_sha256": "eec7abd850aadf5cb5b63cb7c72f7abd45e0245a5fa37a9c6f6685df68dcdb31"
     },
     {
       "locale": "zh-CN",
@@ -201,8 +201,8 @@
       "locale": "zh-CN",
       "source": "skills/paper-review/SKILL.md",
       "target": "skills/paper-review-zh-cn/SKILL.md",
-      "source_sha256": "e816b4bcfcffbc83b5c20c2f14d199578b6906ec9d3d233a62ae08797e403e79",
-      "target_sha256": "b1840517811d2acb76909fb397c6d7c4ad7eb17854b9d8dc38cce3b197bcf329"
+      "source_sha256": "b8c255888483b6ecd2855080b677a3cb60de1a3c02ee990b959607d34c8f4880",
+      "target_sha256": "0b483e0b7e9651ba6753387ba84d100bfa6b9db729e8539945237b5010edab41"
     },
     {
       "locale": "zh-CN",
@@ -285,8 +285,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/SKILL.md",
       "target": "skills/academic-writing-skills-zh-tw/SKILL.md",
-      "source_sha256": "880e2950befdeb5a8fda9293813bbb5238ebef37652c484e39c00c590fdee110",
-      "target_sha256": "5e141c6b11996e156dd32f5b6299eaf566f080acb51d016ec1def6474f31d8c3"
+      "source_sha256": "3c45bc8612550f2c24ac1a51acaecd318512bfc1b9f65fbfb93fa0023d2f9274",
+      "target_sha256": "4878e9fd4d47b18906857bfac7e29a5fb480616a1784061bb79bc3b235db19d8"
     },
     {
       "locale": "zh-TW",
@@ -341,15 +341,15 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/exemplar-style-calibration.md",
       "target": "skills/academic-writing-skills-zh-tw/references/exemplar-style-calibration.md",
-      "source_sha256": "d829df0f28a84671bc45fc60ef88029fd461d7bc9b113de2d824ab416d93a910",
-      "target_sha256": "b831aea8199da3a7ed8aedaf28c2d7eddb4f962b395cb508083425de4492be5b"
+      "source_sha256": "7eb54045a8b70ce90eda75850b0691b847993fd6815ed91ff025090c5d4557cc",
+      "target_sha256": "6f2736e4abd538a97d4be1d880ab6667a099060c889f240e28734d349b10439c"
     },
     {
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/field-writing-profiles.md",
       "target": "skills/academic-writing-skills-zh-tw/references/field-writing-profiles.md",
-      "source_sha256": "71dfe1103ea9161a09cdfcdfd85260843f936c765614eee155e3c247735eb143",
-      "target_sha256": "644b66e3cf3d67b531ab075f709951c07c6ae4f76a6e2ba35e8954fb874d7d90"
+      "source_sha256": "dc3f62f8e35ec10daf51d60e0113dafcb98e9d3e484ab8815f812551935c3750",
+      "target_sha256": "2e3646bf47e6c45c46a0aa5fcd6ddd29d8367c07dd8f0864c3f26ec28acabdc1"
     },
     {
       "locale": "zh-TW",
@@ -369,8 +369,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/introduction-and-study-context.md",
       "target": "skills/academic-writing-skills-zh-tw/references/introduction-and-study-context.md",
-      "source_sha256": "7e69194c1479812bf93e5f30fe7ddc8162e453cb310260748f5283c22f0040d6",
-      "target_sha256": "77b1d0990d5ac1b26ef84086339b29561010a7c39594f73892c3660bebb27dcf"
+      "source_sha256": "257e7925a0216a9875b0e346462bf34dedc7edf3d794d1ea707b74d626bb0da7",
+      "target_sha256": "854b4567312d7e033d57819449497e47455856ce87c1a7908046b5071bf94fd6"
     },
     {
       "locale": "zh-TW",
@@ -383,15 +383,15 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/methods-and-assumptions.md",
       "target": "skills/academic-writing-skills-zh-tw/references/methods-and-assumptions.md",
-      "source_sha256": "e20c86ecb5216bead2493d5311244ebb4b2136ec25dd4651ad34b5e1775fb7f5",
-      "target_sha256": "96510c4e42e7989dd330a7c1cf6cff9a507fe47a41a424363c9556b94282285c"
+      "source_sha256": "934dd1ddf02a94fdb5f009065fe09d3a62d08dc5816acdb7f34487844401fe5f",
+      "target_sha256": "4831585ce408046bf6b33db9a85adcabe1814a459036dcb1433d96c804421548"
     },
     {
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/outline-to-paragraph.md",
       "target": "skills/academic-writing-skills-zh-tw/references/outline-to-paragraph.md",
-      "source_sha256": "caccc7650751bc052568c73acf7f849e09bbdb8167db1c7c912909203e375a08",
-      "target_sha256": "bdea8d88b2d8f90167aaed5a622d247eef57eac7006d944e1dad546431790e2c"
+      "source_sha256": "76c18d788b7b75b8345e263a5b776b9502992ed3024352bf6e4459e1dc7046e0",
+      "target_sha256": "1d9e8b6140b3da9499443e83e276b338818565bcd6000a65924ca1c81b935974"
     },
     {
       "locale": "zh-TW",
@@ -411,8 +411,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/prose-and-citation-editing.md",
       "target": "skills/academic-writing-skills-zh-tw/references/prose-and-citation-editing.md",
-      "source_sha256": "0bd65a03cc48018ed58d6f8fdf5563edd4e3f49f2f894ad854d787593eede7d7",
-      "target_sha256": "205bea5b50ad689f619214716b04eb5f31f68c3f51d39e339f0370d22d80944b"
+      "source_sha256": "0b649012ecf80182cdaa499c0056425b2dd87c5920eea193b00868529370da9a",
+      "target_sha256": "66215f134c3e8d3a2d44102d5538de683b3850e987f279bc8360e7ddb21c550f"
     },
     {
       "locale": "zh-TW",
@@ -453,8 +453,8 @@
       "locale": "zh-TW",
       "source": "skills/academic-writing-skills/references/structure-and-flow-review.md",
       "target": "skills/academic-writing-skills-zh-tw/references/structure-and-flow-review.md",
-      "source_sha256": "1eb0fd7f6acf928e80aabafb7e756a28fb25d6897ad29abc12611d68d92b9403",
-      "target_sha256": "0942d5fdb9332a7f718db3c51dab411c0c243e2bd44ba5d9553c2db3fd56e689"
+      "source_sha256": "dfaa02106f606d81d6d598351ac80ad8eff0ccf1b2900aad44c070109259ec06",
+      "target_sha256": "1f4581a363e87c8ec80a2a223dd1d380d9b77da1191067e87d5fa714b3eb1f00"
     },
     {
       "locale": "zh-TW",
@@ -474,8 +474,8 @@
       "locale": "zh-TW",
       "source": "skills/paper-review/SKILL.md",
       "target": "skills/paper-review-zh-tw/SKILL.md",
-      "source_sha256": "e816b4bcfcffbc83b5c20c2f14d199578b6906ec9d3d233a62ae08797e403e79",
-      "target_sha256": "29e6897b718b98fe7216939cecd592e95922f0de53b10ae4e2b0b7e5bbbe8e3a"
+      "source_sha256": "b8c255888483b6ecd2855080b677a3cb60de1a3c02ee990b959607d34c8f4880",
+      "target_sha256": "c4c1c783c8bb065468d8527b8929d396e233ab9fe93eacdfc9fd49bee9fb92f4"
     },
     {
       "locale": "zh-TW",
@@ -563,5 +563,5 @@
     "receipt_sha256": "997d6c1c18b4c75099e5ab4bb249eb9b3e59a72fe64704b757fd367b83712c0a",
     "limit": "Historical review through 2.3.0 only. It does not cover the 2.4.0 additions. Source-unit comparison plus targeted current-field confirmation, not a fresh whole64-file reread or scientific verification of original guidance."
   },
-  "source_version": "2.10.0"
+  "source_version": "2.11.0"
 }

@@ -16,7 +16,7 @@
 | 4 | 官方發表園地指南與報告準則 | 在格式、篇幅、章節與參考文獻上優先於範本 |
 | 5 | 研究設計檢核 | 決定必要的方法、驗證與不確定性報告 |
 | 6 | 領域慣例 | 共用基準規範（[field-writing-profiles.md](field-writing-profiles.md)） |
-| 7 | 範本風格設定檔（`exemplar_style_profile.yml`） | 結構、節奏、語氣與術語引導的參考校準 |
+| 7 | 範本風格設定檔（`exemplar_style_profile.yml`），與審稿人偏好並列 | 結構、節奏、語氣與術語引導的參考校準 |
 
 若範本論文與現行官方發表園地指南不一致（例如舊版排版或已停用的引用格式），應遵循官方指南，並以已檢核網址與日期記錄 `overrides_exemplars: true`。
 
