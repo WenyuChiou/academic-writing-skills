@@ -17,8 +17,10 @@ from hashlib import sha256
 from io import BytesIO, StringIO
 import json
 import math
-from pathlib import Path
+import os
+from pathlib import Path, PureWindowsPath
 import re
+import stat
 import sys
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -4552,6 +4554,9 @@ def _compute_envelope_inputs_sha256(
     frozen_ids: list[str],
     mode: str,
     readers: str | None = None,
+    exemplar_style: str | None = None,
+    exemplar_profile_sha256: str | None = None,
+    onboarding_reminder: str | None = None,
 ) -> str:
     active_rules_payload = {
         "style_profile": style_profile or {},
@@ -4576,6 +4581,9 @@ def _compute_envelope_inputs_sha256(
         "mode": mode,
         "tool_version": TOOL_VERSION,
         **({"readers": readers} if readers else {}),
+        **({"exemplar_style": exemplar_style} if exemplar_style else {}),
+        **({"exemplar_profile_sha256": exemplar_profile_sha256} if exemplar_profile_sha256 else {}),
+        **({"onboarding_reminder": onboarding_reminder} if onboarding_reminder else {}),
     }
     return sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
@@ -5341,13 +5349,533 @@ def _select_target_external_memory(
     return selected_lines, omitted_ids
 
 
+_EXEMPLAR_PROFILE_MAX_BYTES = 256 * 1024
+_EXEMPLAR_STYLE_LINE_MAX_CHARS = 480
+_ONBOARDING_LINE_MAX_CHARS = 240
+
+
+def _reject_link_components(path: Path) -> None:
+    """Reject symlinks and Windows reparse points on every existing component."""
+    for item in (*reversed(path.parents), path):
+        try:
+            info = item.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode) or (
+            getattr(info, "st_file_attributes", 0)
+            & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+        ):
+            raise ValueError(f"symlink or reparse point is not allowed: {item}")
+
+
+def _validate_regular_profile_file(path: Path, label: str) -> Path:
+    if not path.exists():
+        raise FileNotFoundError(f"{label} not found: {path}")
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode) or (
+        getattr(info, "st_file_attributes", 0)
+        & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    ):
+        raise ValueError(f"symlink or reparse point is not allowed: {path}")
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"{label} must be a regular file: {path}")
+    if info.st_size > _EXEMPLAR_PROFILE_MAX_BYTES:
+        raise ValueError(f"{label} exceeds {_EXEMPLAR_PROFILE_MAX_BYTES} bytes: {path}")
+    return path
+
+
+def _resolve_exemplar_profile_path(explicit: Path | None, state_path: Path | None) -> Path | None:
+    """Resolve --exemplar-profile or state['exemplar_style_profile'] safely without following links."""
+    if explicit is not None:
+        raw_text = str(explicit)
+        if not raw_text.strip() or "\x00" in raw_text:
+            raise ValueError("invalid --exemplar-profile path")
+        raw_path = Path(explicit).expanduser()
+        if ".." in raw_path.parts:
+            raise ValueError(f"path traversal is not allowed in --exemplar-profile: {explicit}")
+        candidate = raw_path if raw_path.is_absolute() else Path.cwd() / raw_path
+        _reject_link_components(candidate)
+        resolved = candidate.resolve(strict=False)
+        return _validate_regular_profile_file(resolved, "exemplar profile")
+
+    if not (state_path and state_path.is_file()):
+        return None
+    state_obj = json.loads(state_path.read_text(encoding="utf-8"))
+    if not isinstance(state_obj, dict):
+        return None
+    raw = state_obj.get("exemplar_style_profile")
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        raise ValueError("state.exemplar_style_profile must be a relative string path or null")
+    raw_str = raw.strip()
+    if not raw_str:
+        return None
+    if (
+        "\x00" in raw_str
+        or "\\" in raw_str
+        or Path(raw_str).is_absolute()
+        or PureWindowsPath(raw_str).drive
+        or raw_str.startswith("/")
+    ):
+        raise ValueError(f"state.exemplar_style_profile must be a relative POSIX path: {raw_str}")
+    parts = raw_str.split("/")
+    if any(part in {"..", ""} for part in parts):
+        raise ValueError(f"unsafe relative path in state.exemplar_style_profile: {raw_str}")
+    base_dir = state_path.expanduser().resolve().parent
+    candidate = base_dir.joinpath(*[part for part in parts if part != "."])
+    _reject_link_components(candidate)
+    resolved = candidate.resolve(strict=False)
+    if not resolved.is_relative_to(base_dir):
+        raise ValueError(f"state.exemplar_style_profile escapes state directory: {raw_str}")
+    return _validate_regular_profile_file(resolved, "exemplar_style_profile")
+
+
+def _can_open_yaml_quote(raw: str, idx: int, in_flow_seq: bool) -> bool:
+    prefix = raw[:idx].rstrip(" \t")
+    if not prefix or prefix.lstrip(" \t") == "-":
+        return True
+    return prefix[-1] in (":[," if in_flow_seq else ":[")
+
+
+def _strip_yaml_comment(raw: str) -> str:
+    in_single = False
+    in_double = False
+    escaped = False
+    bracket_depth = 0
+    idx = 0
+    while idx < len(raw):
+        ch = raw[idx]
+        if escaped:
+            escaped = False
+            idx += 1
+            continue
+        if in_double and ch == "\\":
+            escaped = True
+            idx += 1
+            continue
+        if ch == '"' and not in_single:
+            if in_double or _can_open_yaml_quote(raw, idx, bracket_depth > 0):
+                in_double = not in_double
+            idx += 1
+            continue
+        if ch == "'" and not in_double:
+            if in_single and idx + 1 < len(raw) and raw[idx + 1] == "'":
+                idx += 2
+                continue
+            if in_single or _can_open_yaml_quote(raw, idx, bracket_depth > 0):
+                in_single = not in_single
+            idx += 1
+            continue
+        if not in_single and not in_double:
+            if ch == "[":
+                bracket_depth += 1
+            elif ch == "]" and bracket_depth > 0:
+                bracket_depth -= 1
+            elif ch == "#" and (idx == 0 or raw[idx - 1].isspace()):
+                return raw[:idx].rstrip()
+        idx += 1
+    return raw.rstrip()
+
+
+def _split_inline_yaml_list(raw: str) -> list[Any]:
+    stripped = raw.strip()
+    if not (stripped.startswith("[") and stripped.endswith("]")):
+        raise ValueError(f"malformed inline YAML list: {stripped[:80]}")
+    inner = stripped[1:-1].strip()
+    if not inner:
+        return []
+    items: list[str] = []
+    buf: list[str] = []
+    in_single = False
+    in_double = False
+    escaped = False
+    idx = 0
+    while idx < len(inner):
+        ch = inner[idx]
+        if escaped:
+            buf.append(ch)
+            escaped = False
+            idx += 1
+            continue
+        if in_double and ch == "\\":
+            buf.append(ch)
+            escaped = True
+            idx += 1
+            continue
+        if ch == '"' and not in_single:
+            if in_double or not "".join(buf).strip():
+                in_double = not in_double
+            buf.append(ch)
+            idx += 1
+            continue
+        if ch == "'" and not in_double:
+            if in_single and idx + 1 < len(inner) and inner[idx + 1] == "'":
+                buf.append("''")
+                idx += 2
+                continue
+            if in_single or not "".join(buf).strip():
+                in_single = not in_single
+            buf.append(ch)
+            idx += 1
+            continue
+        if ch == "," and not in_single and not in_double:
+            items.append("".join(buf).strip())
+            buf = []
+            idx += 1
+            continue
+        buf.append(ch)
+        idx += 1
+    if in_single or in_double or escaped:
+        raise ValueError(f"unterminated quote in inline YAML list: {stripped[:80]}")
+    items.append("".join(buf).strip())
+    return [_parse_yaml_scalar(tok) for tok in items if tok]
+
+
+def _parse_yaml_scalar(raw: str) -> Any:
+    val = raw.strip()
+    if not val:
+        return None
+    if val == "[]":
+        return []
+    if val == "{}":
+        return {}
+    if val.startswith("["):
+        if not val.endswith("]"):
+            raise ValueError(f"unclosed inline YAML list: {val[:80]}")
+        return _split_inline_yaml_list(val)
+    if val.startswith("{"):
+        raise ValueError(f"malformed or unsupported inline YAML mapping: {val[:80]}")
+    if val.startswith('"'):
+        out: list[str] = []
+        escaped = False
+        closed = False
+        for idx, ch in enumerate(val[1:], start=1):
+            if escaped:
+                if ch == '"':
+                    out.append('"')
+                elif ch == "\\":
+                    out.append("\\")
+                else:
+                    out.append("\\" + ch)
+                escaped = False
+                continue
+            if ch == "\\":
+                escaped = True
+                continue
+            if ch == '"':
+                if idx != len(val) - 1:
+                    raise ValueError(f"unexpected trailing text after quoted YAML scalar: {val[:80]}")
+                closed = True
+                break
+            out.append(ch)
+        if not closed:
+            raise ValueError(f"unclosed double-quoted YAML scalar: {val[:80]}")
+        return "".join(out)
+    if val.startswith("'"):
+        out = []
+        idx = 1
+        closed = False
+        while idx < len(val):
+            ch = val[idx]
+            if ch == "'":
+                if idx + 1 < len(val) and val[idx + 1] == "'":
+                    out.append("'")
+                    idx += 2
+                    continue
+                if idx != len(val) - 1:
+                    raise ValueError(f"unexpected trailing text after quoted YAML scalar: {val[:80]}")
+                closed = True
+                break
+            out.append(ch)
+            idx += 1
+        if not closed:
+            raise ValueError(f"unclosed single-quoted YAML scalar: {val[:80]}")
+        return "".join(out)
+    lower = val.lower()
+    if lower in {"null", "~"}:
+        return None
+    if lower == "true":
+        return True
+    if lower == "false":
+        return False
+    if re.fullmatch(r"-?\d+", val):
+        return int(val)
+    if re.fullmatch(r"-?\d+\.\d+", val):
+        return float(val)
+    return val
+
+
+def _parse_exemplar_yaml_stdlib(text: str) -> dict[str, Any]:
+    """Parse the bounded exemplar_style_profile.yml subset without PyYAML."""
+    entries: list[tuple[int, str]] = []
+    for raw_line in text.splitlines():
+        cleaned = _strip_yaml_comment(raw_line)
+        stripped = cleaned.lstrip(" ")
+        if not stripped:
+            continue
+        if "\t" in cleaned[: len(cleaned) - len(stripped)]:
+            raise ValueError("tabs are not supported for indentation in exemplar profile YAML")
+        entries.append((len(cleaned) - len(stripped), stripped))
+
+    result: dict[str, Any] = {}
+    i = 0
+    while i < len(entries):
+        indent, content = entries[i]
+        if indent != 0 or ":" not in content:
+            raise ValueError(f"invalid top-level YAML entry: {content[:80]}")
+        key, rest = content.split(":", 1)
+        key = key.strip()
+        rest = rest.strip()
+        if not key:
+            raise ValueError("empty YAML key in exemplar profile")
+        if rest:
+            result[key] = _parse_yaml_scalar(rest)
+            i += 1
+            continue
+        # Empty value: collect indented children or indentless block sequence items.
+        if i + 1 >= len(entries):
+            result[key] = None
+            i += 1
+            continue
+        next_indent, next_text = entries[i + 1]
+        if next_text.startswith("- ") and next_indent >= 0:
+            list_indent = next_indent
+            items: list[Any] = []
+            i += 1
+            while i < len(entries) and entries[i][0] >= list_indent:
+                cur_indent, cur_text = entries[i]
+                if cur_indent == list_indent and cur_text.startswith("- "):
+                    after = cur_text[2:].strip()
+                    if ":" in after and not (after.startswith('"') or after.startswith("'")):
+                        ik, iv = after.split(":", 1)
+                        item_dict: dict[str, Any] = {ik.strip(): _parse_yaml_scalar(iv)}
+                        i += 1
+                        while i < len(entries) and entries[i][0] > list_indent:
+                            sub_text = entries[i][1]
+                            if ":" in sub_text:
+                                sk, sv = sub_text.split(":", 1)
+                                item_dict[sk.strip()] = _parse_yaml_scalar(sv)
+                            i += 1
+                        items.append(item_dict)
+                    else:
+                        items.append(_parse_yaml_scalar(after))
+                        i += 1
+                elif list_indent == 0 and cur_indent == 0 and not cur_text.startswith("- "):
+                    break
+                else:
+                    raise ValueError(f"unexpected list indentation in exemplar profile YAML: {cur_text[:80]}")
+            result[key] = items
+        elif next_indent > 0:
+            child_indent = next_indent
+            mapping: dict[str, Any] = {}
+            i += 1
+            while i < len(entries) and entries[i][0] >= child_indent:
+                cur_indent, cur_text = entries[i]
+                if cur_indent != child_indent or ":" not in cur_text:
+                    raise ValueError(f"invalid nested YAML entry: {cur_text[:80]}")
+                mk, mv = cur_text.split(":", 1)
+                mk = mk.strip()
+                mv = mv.strip()
+                if mv:
+                    mapping[mk] = _parse_yaml_scalar(mv)
+                    i += 1
+                    continue
+                if i + 1 < len(entries) and entries[i + 1][1].startswith("- ") and entries[i + 1][0] >= child_indent:
+                    sub_indent = entries[i + 1][0]
+                    sub_list: list[Any] = []
+                    i += 1
+                    while i < len(entries) and entries[i][0] >= sub_indent:
+                        s_indent, s_text = entries[i]
+                        if s_indent == sub_indent and s_text.startswith("- "):
+                            sub_list.append(_parse_yaml_scalar(s_text[2:].strip()))
+                            i += 1
+                        elif sub_indent == child_indent and s_indent == child_indent and not s_text.startswith("- "):
+                            break
+                        else:
+                            raise ValueError(f"unexpected nested list item: {s_text[:80]}")
+                    mapping[mk] = sub_list
+                elif i + 1 < len(entries) and entries[i + 1][0] > child_indent:
+                    raise ValueError(f"unsupported nesting depth under {key}.{mk}")
+                else:
+                    mapping[mk] = None
+                    i += 1
+            result[key] = mapping
+        else:
+            result[key] = None
+            i += 1
+    return result
+
+
+def _load_exemplar_profile_yaml(path: Path) -> tuple[dict[str, Any], str]:
+    with path.open("rb") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            raise ValueError(f"exemplar profile must be a regular file: {path}")
+        raw = fh.read(_EXEMPLAR_PROFILE_MAX_BYTES + 1)
+    if len(raw) > _EXEMPLAR_PROFILE_MAX_BYTES:
+        raise ValueError(f"exemplar profile exceeds {_EXEMPLAR_PROFILE_MAX_BYTES} bytes: {path}")
+    file_sha = sha256(raw).hexdigest()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"exemplar profile must be valid UTF-8: {exc}") from exc
+
+    try:
+        import yaml  # type: ignore
+    except ImportError:
+        loaded = _parse_exemplar_yaml_stdlib(text)
+    else:
+        try:
+            loaded = yaml.safe_load(text)
+        except Exception as exc:
+            raise ValueError(f"invalid exemplar profile YAML: {exc}") from exc
+
+    if not isinstance(loaded, dict):
+        raise ValueError("exemplar profile YAML root must be a mapping")
+    return loaded, file_sha
+
+
+def _clean_short_value(val: Any, max_len: int) -> str:
+    if val is None or isinstance(val, bool):
+        return ""
+    if isinstance(val, list):
+        items = [_clean_short_value(x, 24) for x in val]
+        items = [x for x in items if x]
+        text = ",".join(items)
+    else:
+        text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(val))
+        text = " ".join(text.replace("|", "/").replace(";", ",").split())
+    return (text[: max_len - 3].rstrip() + "...") if len(text) > max_len else text
+
+
+def exemplar_style_line(explicit: Path | None, state_path: Path | None) -> tuple[str | None, str | None]:
+    """Summarize metadata and structural bands from exemplar_style_profile.yml (no raw prose)."""
+    resolved = _resolve_exemplar_profile_path(explicit, state_path)
+    if resolved is None:
+        return None, None
+    data, file_sha = _load_exemplar_profile_yaml(resolved)
+    parts: list[str] = []
+    venue = _clean_short_value(data.get("target_venue"), 48)
+    if venue:
+        parts.append(f"venue={venue}")
+    article_type = _clean_short_value(data.get("article_type"), 32)
+    if article_type:
+        parts.append(f"type={article_type}")
+    status = _clean_short_value(data.get("status"), 24) or "inferred_unconfirmed"
+    parts.append(f"status={status}")
+    mode = _clean_short_value(data.get("discovery_mode"), 24)
+    if mode:
+        parts.append(f"mode={mode}")
+
+    guide = data.get("venue_guide_checked")
+    if isinstance(guide, dict):
+        checked_date = _clean_short_value(guide.get("checked_date"), 16)
+        overrides = guide.get("overrides_exemplars")
+        guide_bits = []
+        if checked_date:
+            guide_bits.append(checked_date)
+        if isinstance(overrides, bool):
+            guide_bits.append(f"overrides={str(overrides).lower()}")
+        if guide_bits:
+            parts.append("guide=" + "/".join(guide_bits))
+
+    exemplars = data.get("exemplars")
+    if isinstance(exemplars, list):
+        access_counts: dict[str, int] = {}
+        adjacent_count = 0
+        for ex in exemplars:
+            if not isinstance(ex, dict):
+                continue
+            acc = _clean_short_value(ex.get("access"), 20) or "unknown"
+            access_counts[acc] = access_counts.get(acc, 0) + 1
+            if str(ex.get("venue_match") or "").strip().lower() == "adjacent":
+                adjacent_count += 1
+        ex_summary = f"exemplars={len(exemplars)}"
+        if access_counts:
+            ex_summary += "(" + ",".join(f"{k}={v}" for k, v in sorted(access_counts.items())) + ")"
+        if adjacent_count:
+            ex_summary += f"[adjacent={adjacent_count}]"
+        parts.append(ex_summary)
+
+    bands = data.get("style_bands")
+    if isinstance(bands, dict):
+        band_bits: list[str] = []
+        moves = _clean_short_value(bands.get("intro_move_count"), 16)
+        if moves:
+            band_bits.append(f"moves={moves}")
+        pw = bands.get("paragraph_words_range")
+        if isinstance(pw, list) and len(pw) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in pw):
+            band_bits.append(f"para_w={pw[0]}-{pw[1]}")
+        else:
+            pw_s = _clean_short_value(pw, 16)
+            if pw_s:
+                band_bits.append(f"para_w={pw_s}")
+        rhythm = _clean_short_value(bands.get("sentence_rhythm"), 36)
+        if rhythm:
+            band_bits.append(f"rhythm={rhythm}")
+        heading = _clean_short_value(bands.get("heading_style"), 28)
+        if heading:
+            band_bits.append(f"headings={heading}")
+        voice = _clean_short_value(bands.get("voice_and_stance"), 36)
+        if voice:
+            band_bits.append(f"voice={voice}")
+        assumed = bands.get("assumed_terms")
+        if isinstance(assumed, list):
+            band_bits.append(f"assumed={len(assumed)}")
+        onboarded = bands.get("onboarded_terms")
+        if isinstance(onboarded, list):
+            band_bits.append(f"onboarded={len(onboarded)}")
+        if band_bits:
+            parts.append("bands={" + ", ".join(band_bits) + "}")
+
+    forbidden = data.get("forbidden_copy_terms")
+    if isinstance(forbidden, list):
+        parts.append(f"forbidden={len(forbidden)}")
+
+    guard = " (official venue guide > exemplars; never copy prose/facts)"
+    body = "; ".join(parts)
+    max_body = _EXEMPLAR_STYLE_LINE_MAX_CHARS - len(guard)
+    if len(body) > max_body:
+        body = body[: max_body - 3].rstrip(" ;,") + "..."
+    return body + guard, file_sha
+
+
+def onboarding_reminder_line(explicit_readers: str | None, state_path: Path | None) -> str | None:
+    """Remind downstream passes which state audience.does_not_know terms need first-use onboarding."""
+    if (explicit_readers or "").strip():
+        return None
+    if not (state_path and state_path.is_file()):
+        return None
+    state_obj = json.loads(state_path.read_text(encoding="utf-8"))
+    if not isinstance(state_obj, dict):
+        return None
+    record = state_obj.get("audience")
+    if not isinstance(record, dict):
+        return None
+    raw = record.get("does_not_know")
+    if isinstance(raw, list):
+        terms = [t for t in (_clean_short_value(x, 40) for x in raw) if t]
+    else:
+        single = _clean_short_value(raw, 120)
+        terms = [single] if single else []
+    if not terms:
+        return None
+    prefix = "explain at/before first use and standalone Abstract/caption/SM boundaries: "
+    joined = ", ".join(terms)
+    text = prefix + joined
+    return (text[: _ONBOARDING_LINE_MAX_CHARS - 3].rstrip(" ,") + "...") if len(text) > _ONBOARDING_LINE_MAX_CHARS else text
+
+
 def readers_line(explicit: str | None, state_path: Path | None) -> str | None:
     """Who the text is written for: the --readers value, else the `audience` record in the project state."""
     value: Any = explicit
     if not (explicit or "").strip():
         if not (state_path and state_path.is_file()):
             return None
-        record = json.loads(state_path.read_text(encoding="utf-8")).get("audience")
+        state_obj = json.loads(state_path.read_text(encoding="utf-8"))
+        if not isinstance(state_obj, dict):
+            return None
+        record = state_obj.get("audience")
         if isinstance(record, dict):
             labels = (("primary", ""), ("secondary", "also "), ("knows", "know: "), ("does_not_know", "do not know: "),
                       ("decision", "decide: "), ("likely_misreading", "may misread: "))
@@ -5378,6 +5906,9 @@ def build_scoped_context_envelope(
     ledger_obj: dict[str, Any] | None = None,
     style_profile: dict[str, Any] | None = None,
     readers: str | None = None,
+    exemplar_style: str | None = None,
+    exemplar_profile_sha256: str | None = None,
+    onboarding_reminder: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Build a bounded <= max_tokens context envelope for Agent A -> Agent B handoff."""
     if max_tokens <= 0:
@@ -5557,6 +6088,8 @@ def build_scoped_context_envelope(
             f"Source SHA-256: {spine['source_sha256']} | Mode: {mode}",
             f"Title: {spine['title']}",
             *([f"Readers: {readers} (Choose order, explanation, and terms for them. Never change facts, numbers, or limits.)"] if readers else []),
+            *([f"Onboarding reminder: {onboarding_reminder}"] if onboarding_reminder else []),
+            *([f"EXEMPLAR STYLE: {exemplar_style}"] if exemplar_style else []),
             "",
             "1. GLOBAL SECTION ARCHITECTURE (READ-ONLY):",
         ]
@@ -5789,6 +6322,9 @@ def build_scoped_context_envelope(
         frozen_ids=frozen_ids,
         mode=mode,
         readers=readers,
+        exemplar_style=exemplar_style,
+        exemplar_profile_sha256=exemplar_profile_sha256,
+        onboarding_reminder=onboarding_reminder,
     )
 
     final_omitted_ids: list[str] = []
@@ -5802,6 +6338,9 @@ def build_scoped_context_envelope(
         "tool_version": TOOL_VERSION,
         "target_locator": eff_target_key,
         "readers": readers,
+        "onboarding_reminder": onboarding_reminder,
+        "exemplar_style": exemplar_style,
+        "exemplar_profile_sha256": exemplar_profile_sha256,
         "target_block_ids": [b["id"] for b in target_block_objs],
         "mutable_block_ids": [entry["block_id"] for entry in block_manifest if entry["mode"] == "mutable"],
         "frozen_block_ids": frozen_ids,
@@ -5934,6 +6473,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--task", default="Revise or check ONLY the authorized target unit in alignment with the spine and evidence-salience contract.")
     parser.add_argument("--mode", choices=("plan", "draft", "revise", "proofread", "review"), default="revise")
     parser.add_argument("--readers", default=None, help="Who the text is for, what they know and do not know (default: `audience` in --state)")
+    parser.add_argument("--exemplar-profile", type=Path, default=None, help="Optional exemplar_style_profile.yml (default: `exemplar_style_profile` in --state)")
     parser.add_argument("--companion", type=Path, nargs="*", default=[], help="Optional companion CSV/TSV/SM/Highlights files")
     parser.add_argument("--state", type=Path, default=None, help="Optional manuscript_state.json")
     parser.add_argument("--ledger", type=Path, default=None, help="Optional .writing/<stem>.ledger.json (read-only)")
@@ -5988,6 +6528,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False, indent=2))
             return 0
 
+        ex_style, ex_sha = exemplar_style_line(args.exemplar_profile, args.state)
+        onboard_line = onboarding_reminder_line(args.readers, args.state)
         envelope_text, meta = build_scoped_context_envelope(
             blocks,
             spine,
@@ -5998,6 +6540,9 @@ def main(argv: list[str] | None = None) -> int:
             target_blocks=target_block_list,
             frozen_blocks=frozen_block_list,
             readers=readers_line(args.readers, args.state),
+            exemplar_style=ex_style,
+            exemplar_profile_sha256=ex_sha,
+            onboarding_reminder=onboard_line,
         )
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)

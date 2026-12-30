@@ -202,7 +202,7 @@ def test_project_scope_placeholder_waiver_and_explicit_root_guard(tmp_path: Path
     assert rep["metadata"]["analysis_audit"]["status"] == "not_performed"
 
 
-def test_unsafe_paths_and_windows_junction(tmp_path: Path) -> None:
+def test_unsafe_paths_and_windows_junction(tmp_path: Path, request) -> None:
     for bad in UNSAFE_VECTORS:
         assert not _is_safe_rel(bad), f"expected unsafe: {bad!r}"
 
@@ -214,6 +214,8 @@ def test_unsafe_paths_and_windows_junction(tmp_path: Path) -> None:
         junc = tmp_path / "proj" / "linked_data"
         proc = subprocess.run(["cmd", "/c", "mklink", "/J", str(junc), str(outside)], capture_output=True, text=True)
         assert proc.returncode == 0, proc.stderr
+        # Remove only the test junction, never its target, even on assertion failure.
+        request.addfinalizer(junc.rmdir)
         sha, size = _sha_size(outside / "secret.csv")
         audit["inputs_manifest"].append({"path": "linked_data/secret.csv", "sha256": sha, "size": size, "role": "data"})
         audit["inputs_digest"] = _digest(audit["inputs_manifest"])

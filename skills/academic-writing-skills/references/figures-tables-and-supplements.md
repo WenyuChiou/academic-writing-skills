@@ -243,6 +243,21 @@ Deliver manuscript text, tables, and displays cleanly in whichever submission fo
 - **Word (`.docx`):** Use native Word paragraph styles and OMML equations, insert high-resolution figures (`300–600 DPI` `.png` or `.svg`) paired with native Word captions instead of baked-in titles, construct three-line OOXML / `python-docx` or Node `docx` tables (`1 pt` top and bottom rules, `0.5 pt` header-bottom rule, `insideV=none`, `w:tblHeader` repeated headers on continuation pages, and `w:keepNext` to prevent orphan rows), and inspect accepted text plus Print Layout pagination.
 - **Markdown (`.md`):** Keep pipe tables aligned with verified source numbers, attach only a brief `Note.` line beneath a table when essential data metadata are not already in the header/caption (leaving prose interpretation in the main text), and preserve `-$40K` and bracket spacing (`0.068 [0.061, 0.075]`) prior to Pandoc or Quarto conversion.
 
+#### Default Word (`.docx`) Manuscript Formatting Profile (Author Baseline)
+
+Under [overlay-contract.md](overlay-contract.md), this profile is an **author default preference**—not a universal journal rule. Any verified target venue guide overrides it. It consolidates read-only OOXML measurements from six local reference `.docx` files outside this repository (filenames are provenance labels only, not bundled artifacts or official journal specifications: `LLM-survey-Manuscript_v5_Submission_Clean.docx`, `MANUSCRIPT_FULL_flow_tracked_v6.docx`, `HydroReOpLLM_Technical_Note.docx`, `Manuscript_Psychological_Methods.docx`, `ABM_02-last_04_Manuscript_Clean.docx`, and standalone table file `TABLE_2_DAILY_KGE_RMSE.docx`):
+
+| Element | Default `.docx` setting | Observed venue / draft variant |
+|---|---|---|
+| Page & margins | US Letter (`8.50 × 11.00 in`), `1.00 in` margins (`0.50 in` header/footer, `0.00 in` gutter) | Consistent across all six inspected files (`0.98 in` left margin in `ABM_02-last`) |
+| Line numbers & footer | Continuous line numbers (`countBy=1`, `restart=continuous`) for submission copies; blank header; centered `PAGE` field (`10 pt`) in footer | Omit line numbers in working drafts / technical notes unless required |
+| Body font & size | `Times New Roman`, `12 pt`, `#000000` (add `微軟正黑體` East Asian fallback for mixed CJK drafts) | `MANUSCRIPT_FULL_flow_tracked_v6.docx` inherits `11 pt` from `docDefaults`; set explicit `12 pt` on `Normal` for final submissions |
+| Line spacing & indent | `1.5×` (`line=360`) submission / `2.0×` (`line=480`) working draft; justified (`both`), `0.25–0.33 in` first-line indent (`360–480` twips), `before=0–10 pt`, `after=3–6 pt` | `1.5×` observed in two submission-stage drafts (`LLM-survey_v5`, `ABM_02-last`; not verified as an official venue requirement); `2.0×` in working / APA drafts |
+| Title & headings | Title `14 pt` bold (not Word's `26 pt` blue default); H1 `12–13 pt` bold black (`before=10–12 pt`, `after=3–6 pt`, `firstLine=0`); H2 `12 pt` bold black (`before=4–12 pt`, `after=3–4 pt`); H3 `11.5–12 pt` bold black (`before=8 pt`, `after=4 pt`) | Centered Title/H1 in APA-style drafts (`Manuscript_Psychological_Methods.docx`); left/justified numbered headings otherwise |
+| Figures & captions | Full-width inline figures (`6.50 in` on `1 in` margins); plain black `Fig. 1.` / `Figure 1.` / `Table 1.` captions (`10–12 pt`, `firstLine=0`, `after=6–8 pt`; never Word's `9 pt` `#4F81BD` default); table caption above, figure caption below | Keep bold prefix consistent within one manuscript (`Figure 1.` bold in `ABM_02-last` and `HydroReOpLLM_Technical_Note`; plain in `LLM-survey_v5`) |
+| Data tables | Three-line OOXML: `top`/`bottom` `1 pt` (`sz=8`, `#000000`), header-bottom `0.5 pt` (`sz=4`, `#000000`), no vertical/left/right/interior borders (`nil`/`none`), padding `2.9–4.0 pt` top/bottom and `4.0 pt` left/right, `9.5–10.5 pt` cell text, `w:tblHeader` repeat header, `w:keepNext` to prevent orphan rows | Avoid cell-level full-grid borders and per-row border overrides seen in older SM drafts; inspect rendered Print Layout |
+| References | `Times New Roman` `12 pt`, hanging indent `0.50 in` (`left=720`, `hanging=720` twips), matching body spacing with `after=4–6 pt` | `0.25 in` (`360` twips) compact hanging indent in `MANUSCRIPT_FULL_flow_tracked_v6` / `HydroReOpLLM_Technical_Note` |
+
 ```latex
 \begin{table}[htbp]
   \centering

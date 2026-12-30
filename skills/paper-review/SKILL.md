@@ -67,12 +67,12 @@ Apply the base skill's four passes, then use the selected modules to deepen—no
 
 Before the passes, on a section or whole manuscript, complete the five structure readings in `structure-and-flow-review.md` of the base skill, in the manuscript's own language. For a revised draft with an earlier version, also run its after-edit ripple check.
 
-1. **Framing and contribution:** verify that the literature supports the gap, the task matches the methods, and the contribution does not exceed the evidence.
-2. **Design and methods:** verify sampling or source selection, measurement, model logic, estimand, assumptions, uncertainty, comparison design, and reproducibility as applicable.
+1. **Framing and contribution:** verify that the literature supports the gap, the task matches the methods, and the contribution does not exceed the evidence. After multi-study citation blocks, check whether the prose states what those studies collectively tell us, clarifies how they relate (convergence, divergence, complementarity), and bridges naturally to the next claim or the present study without defaulting to `Taken together` or `These findings suggest`.
+2. **Design and methods:** verify sampling or source selection, measurement, model logic, estimand, assumptions, uncertainty, comparison design, and reproducibility as applicable. Flag Methods or Data openings that launch into dataset history, tool architecture, or specs before stating what the study does and each source or model's role in answering the question (non-blocking readability/structure issue unless it hides provenance or validity).
 3. **Results and claim scope:** verify question-to-result coverage, statistical or computational evidence, alternative explanations, mechanisms, formal versus descriptive comparisons, and **display–prose numeric redundancy** (flag paragraphs that transcribe routine conforming subscale rows or repetitive same-verdict `95% CI` walls from tables/figures into prose; ensure illustrative rewrite suggestions model selective high-value reporting rather than stuffing six to eight parenthetical statistics into one sentence).
-4. **Discussion and synthesis:** distinguish direct findings, literature-supported interpretation, plausible alternatives, implications, limitations, and speculation.
+4. **Discussion and synthesis:** distinguish direct findings, literature-supported interpretation, plausible alternatives, implications, limitations, and speculation. When multiple prior studies are cited together, flag isolated study summaries that skip what the cluster collectively tells us, how the studies relate, or why that matters for the present study, and flag reflexive `Taken together` / `These findings suggest` closers.
 5. **Displays and notation:** verify figures, tables, equations, captions, units, symbols, panels, text–display agreement, and the provenance of derived quantities. When the display-and-notation module applies, use its symbol ledger and provenance trace rather than checking each artifact in isolation. Also verify visual hygiene on rendered figures (no baked-in figure titles, no in-plot value/threshold text clutter (unless direct decision-threshold labels suit policy readers under the audience contract), non-colliding threshold ticks, external non-overlapping legends, and `-` before `$`), and keep schematic architecture/flowchart edits out of data-plot scripts.
-6. **Writing and delivery:** verify terminology, repetition, observable stock phrasing, flow, summaries, citations, companion files (`Highlights` character caps, standalone `Figure_Captions`, `Outline`, dataset archive IDs/DOIs, AI disclosures), metadata, and named-stage readiness.
+6. **Writing and delivery:** verify terminology, repetition, observable stock phrasing, flow, active reader onboarding and register consistency (see `READER:` checks below), summaries, citations, companion files (`Highlights` character caps, standalone `Figure_Captions`, `Outline`, dataset archive IDs/DOIs, AI disclosures), metadata, and named-stage readiness.
 
 For large multi-artifact packages, execute passes or companion-file checks in explicit chunks rather than collapsing under output pressure into a superficial overview that omits SM tables, captions, or cross-surface checks; apply the **Ten-Point Anti-Miss Pre-Delivery Ledger** from `academic-writing-skills`.
 
@@ -126,6 +126,8 @@ MODULES: [selected references and why]
 SOURCE BASIS: [current files, prior material, unavailable sources]
 READINESS: [named next-stage readiness and primary bottleneck]
 ```
+
+Treat `READER:` as an active check, not passive metadata: verify `knows`/`does_not_know` terms are onboarded at or before first use (and at standalone Abstract, caption, and SM boundaries), flag mid-paper register or term-budget drift against the declared archetype, and—when `exemplar_style_profile.yml` is supplied—enforce official-venue-over-exemplar precedence and flag copied exemplar phrasing.
 
 ### Functional-Completeness Retrospective
 

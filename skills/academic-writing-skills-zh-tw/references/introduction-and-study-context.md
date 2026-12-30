@@ -49,6 +49,15 @@
 
 在章節處理範圍層級，檢驗讀者能否辨識出問題、既有知識、缺失環節、該缺口的後果以及本研究的回應。請將段落的開頭與結尾對照閱讀：它們應推展論點，而非反覆宣稱重要性或新穎性。段落層級的任務查核的是其對該推展鏈的貢獻與可用的相鄰文本，而非整篇「引言」中的每一項功能。
 
+<a id="synthesizing-multi-study-citation-clusters"></a>
+### 綜合多篇文獻引用群組
+
+每當段落或小節連續引用數篇研究時，請停下來檢查：**這些研究合起來告訴我們什麼，以及這對本研究為何重要？** 不要讓讀者自己從相鄰引用或單篇摘要拼湊出關係。
+
+- **交代文獻間的關係：** 明確說明所引研究是在共同型態上趨於一致、因母體／尺度／方法不同而出現分歧、互補了問題的不同面向，還是修正了早期假設。
+- **銜接至下一個論點：** 以這組文獻的整體意涵收束段落，帶出下一主張、尚缺的比較或本研究焦點。
+- **依邏輯關係自然收尾：** 避免在每個文獻區塊尾端反射性套用 `Taken together`、`These findings suggest`／`These findings show` 或 `These studies suggest`／`These studies show`；應依實際邏輯關係選詞（見 [prose-and-citation-editing.md](prose-and-citation-editing.md#multi-study-synthesis-closings-by-logical-relation)）。
+
 <a id="study-area-context-and-evidence-setting"></a>
 ## 研究區域、情境與證據設定
 
@@ -65,7 +74,7 @@
 
 相關的體制背景可能超出研究實際實作的範疇。解釋其作用時，切勿暗示所有此類規則皆已建立模型或已獲強制執行；視需要於「方法」與「研究限制」中說明實際的再現方式與實質省略。在此階段，背景解釋的是為何某項區分至關重要；「方法」解釋的則是本研究如何將其操作化。
 
-在章節處理範圍層級，檢驗讀者是否知曉相關情境、為何選取該情境、實際研究了什麼，以及是否有足夠背景理解「方法」。維持經審閱之地圖、圖表說明、表格與描述的一致性。切勿僅為了結束該章節而添加結果風格的 “so what” 或 RQ 標籤。
+在章節處理範圍層級，檢驗讀者是否知曉相關情境、為何選取該情境、實際研究了什麼，以及是否有足夠背景理解「方法」。研究區與資料小節應遵循 [methods-and-assumptions.md](methods-and-assumptions.md#study-as-subject-and-role-before-detail-order) 中相同的「在本研究中的角色先於背景規格」順序。維持經審閱之地圖、圖表說明、表格與描述的一致性。切勿僅為了結束該章節而添加結果風格的 “so what” 或 RQ 標籤。
 
 <a id="first-three-section-handoffs"></a>
 ## 前三節的交接承接

@@ -100,6 +100,7 @@ Write one short sentence for what each paragraph does, not what it is about. The
 - Swapping two neighbors changes nothing: the order has no logic yet; find the principle that orders them.
 - The opening sentence differs from your summary: the main point is buried.
 - A paragraph uses something the reader meets only later: move the definition or the paragraph.
+- Narrative subject drifts from the study to a dataset or tool encyclopedia, or Methods/Data gives background specs before stating the component's role: restore the study's question or decision as the subject and move role ahead of provenance.
 
 ### Reading 4: Seams
 

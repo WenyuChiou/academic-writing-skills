@@ -324,17 +324,24 @@ def main() -> int:
             "Taken together, the findings distinguish losses before and after payouts.",
             "Taken together the findings distinguish the two loss measures.",
             "Beyond insurance, relocation changes exposure.",
+            "These findings suggest that exposure shapes adoption.",
+            "These findings show higher retention under stable rules.",
+            "These studies suggest a narrower role for subsidies.",
+            "These studies show diverging effects across basins.",
+            "These studies show up to a 20% reduction in losses.",
+            "Discussion\n\nThese findings suggest that exposure shapes adoption.",
         ):
+            prose012_hits = [item for item in audit_prose_text(passage, "connective", {}) if item["code"] == "PROSE012"]
             require(
-                any(item["code"] == "PROSE012" for item in audit_prose_text(passage, "connective", {})),
-                f"contextual transition was missed: {passage}",
+                prose012_hits and all(item.get("severity") == "diagnostic" for item in prose012_hits),
+                f"contextual transition was missed or lacked diagnostic severity: {passage}",
             )
         require(
             not any(item["code"] == "PROSE012" for item in audit_prose_text(
-                "Floodwater extended beyond the study boundary. Samples were taken together for analysis.",
+                "Floodwater extended beyond the study boundary. Samples were taken together for analysis. Our calibrated findings suggest higher uptake. These studies show up in the appendix.",
                 "literal uses", {},
             )),
-            "literal beyond or nonconnective taken together was treated as a stock opening",
+            "literal beyond, nonconnective taken together, qualified subject, or 'show up' was treated as a stock opening",
         )
         tests.append("Taken together review and literal beyond boundary")
 

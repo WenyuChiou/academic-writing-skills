@@ -20,6 +20,7 @@ CORE_REFERENCES = {
     "discussion-and-limitations.md",
     "execution-and-acceptance.md",
     "evidence-context-cases.md",
+    "exemplar-style-calibration.md",
     "field-writing-profiles.md",
     "figures-tables-and-supplements.md",
     "independent-reader-review.md",
@@ -97,7 +98,7 @@ def frontmatter(path: Path) -> dict[str, str]:
 def test_plugin_manifest_marks_major_architecture_release():
     manifest = json.loads(read(ROOT / ".claude-plugin" / "plugin.json"))
     assert manifest["name"] == "academic-writing-skills"
-    assert manifest["version"] == "2.8.2"
+    assert manifest["version"] == "2.12.0"
     locale_manifest = json.loads(read(ROOT / "locales" / "translation-manifest.json"))
     assert locale_manifest["source_version"] == manifest["version"]
     guide_version = re.search(
@@ -1140,3 +1141,46 @@ def test_v17_scoped_envelope_delegate_runner_and_salience_gates(tmp_path):
     assert e2e_receipt["status"] == "PASS"
     assert e2e_receipt["summary_words"] <= 200
     assert (tmp_path / "wd_live_command" / "revised_target_preview.md").is_file()
+
+
+def test_v2110_study_subject_and_role_before_detail_across_locales() -> None:
+    anchor = "study-as-subject-and-role-before-detail-order"
+    for suffix in ("", "-zh-tw", "-zh-cn"):
+        core_dir = ROOT / "skills" / f"academic-writing-skills{suffix}"
+        review_dir = ROOT / "skills" / f"paper-review{suffix}"
+        methods = read(core_dir / "references" / "methods-and-assumptions.md")
+        intro_ctx = read(core_dir / "references" / "introduction-and-study-context.md")
+        outline = read(core_dir / "references" / "outline-to-paragraph.md")
+        flow = read(core_dir / "references" / "structure-and-flow-review.md")
+        prose = read(core_dir / "references" / "prose-and-citation-editing.md")
+        fields = read(core_dir / "references" / "field-writing-profiles.md")
+        exemplar = read(core_dir / "references" / "exemplar-style-calibration.md")
+        core_skill = read(core_dir / "SKILL.md")
+        review_skill = read(review_dir / "SKILL.md")
+
+        assert len(core_skill.splitlines()) <= 205
+        assert len(review_skill.splitlines()) <= 205
+        assert f"#{anchor}" in intro_ctx
+        if suffix == "":
+            assert "### Study-as-Subject and Role-Before-Detail Order" in methods
+            assert "Role in the study, then source, selection, measurement" in methods
+            assert "Introduce a dataset, model, or tool" in outline
+            assert "dataset or tool encyclopedia" in flow
+            assert "recurring narrative subject across sections" in prose
+            assert "lead with the study purpose or question served" in fields
+            assert "lead with the water question each step serves" in fields
+            assert "alongside reviewer preferences" in exemplar
+            assert "study-as-subject and role-before-detail order" in core_skill
+            assert "dataset history, tool architecture, or specs" in review_skill
+        else:
+            assert f'<a id="{anchor}"></a>' in methods
+            assert "methods-and-assumptions.md#study-as-subject-and-role-before-detail-order" in intro_ctx
+            assert len(outline.splitlines()) >= 98
+            assert "Dataset X was established in 1995 by Agency Y" in methods
+            assert "To evaluate baseline error under dry-year conditions" in methods
+            if suffix == "-zh-tw":
+                assert "審稿人偏好" in exemplar
+                assert "資料集歷史、工具架構或規格細節" in review_skill
+            else:
+                assert "审稿人偏好" in exemplar
+                assert "数据集历史、工具架构或规格细节" in review_skill

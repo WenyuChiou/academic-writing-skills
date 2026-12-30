@@ -26,7 +26,7 @@
 
 在結果（Results）以外的部分也應套用相同的邏輯關聯檢驗。文獻分組必須確立目前仍欠缺的具體比較；背景必須為後續的設計選擇做鋪陳；討論（Discussion）中的意涵必須緊扣所報告的發現；限制條件必須明確指出受其約束所影響的推論。這些是面向讀者功能的範例，而非硬性規定的章節範本。若邏輯關聯已很明確，請予以保留。若欠缺證據，應揭示該缺口，而不是捏造一個聽起來言之鑿鑿的過渡橋樑。
 
-在切換分析層級或從既有證據銜接至下一項檢驗時，**範圍對比橋接句**（`While [prior scope summarized functionally without repeating raw numbers], [new analytical focus] [why that step is needed]`）只是數種選項之一——請克制使用（摘要至多 1 次、相鄰段落不連用），取代無實質資訊的 `Moreover`、`Beyond X,` 或 `Taken together,`。對 `While ...` 前半句套用**防原句照抄檢核**：須將前段範圍濃縮為約 `<= 8` 字的功能性名詞片語，不可照抄上一段首句或重複貼上同一串文獻引文。請從標題、摘要貫穿至結果與結論維持目標發表期刊的學科立場，不讓借用的工具方法奪走論文的核心領域語氣。
+在切換分析層級或從既有證據銜接至下一項檢驗時，**範圍對比橋接句**（`While [prior scope summarized functionally without repeating raw numbers], [new analytical focus] [why that step is needed]`）只是數種選項之一——請克制使用（摘要至多 1 次、相鄰段落不連用），取代無實質資訊的 `Moreover`、`Beyond X,` 或 `Taken together,`。對 `While ...` 前半句套用**防原句照抄檢核**：須將前段範圍濃縮為約 `<= 8` 字的功能性名詞片語，不可照抄上一段首句或重複貼上同一串文獻引文。請從標題、摘要貫穿至結果與結論維持目標發表期刊的學科立場，不讓借用的工具方法奪走論文的核心領域語氣。跨章節持續以本研究及其比較作為敘述主體，讓資料集、模型與工具始終在明確角色下登場，而非各自喧賓奪主推動敘事。
 
 相鄰句子優先採用**舊知承接新意（Given-to-New）**推進：讓第 *k* 句的主詞直接承接第 *k - 1* 句句尾確立的概念或結果，而非依賴孤立的 `Furthermore` 或 `Moreover` 等連接詞硬黏。檢查連續 4–5 句的節奏變化，適時穿插一句簡潔明確的 `6–12` 字定調短句，避免整段呈現均勻 `20–25` 字的機械節拍。
 
@@ -149,7 +149,19 @@
 - 修改前：`We first fit the income distributions. We then sample incomes from these distributions. We next calculate losses relative to income.`
 - 最小修訂：`We fit the income distributions and sample incomes from them. The sampled incomes are then used to calculate losses relative to income.`
 
-謹慎使用句首的 `Beyond X,` 與 `Taken together,`，切勿將其作為預設的過渡橋樑或總結。偏好直接點名新增的證據、實際邊界或綜合發現。當 `Beyond X,` 確立了實質的延伸時予以保留，當句子確實綜合了不同證據時保留 `Taken together,`。切勿機械性地以另一種套話連接詞來替換它們。如 `floodwater extended beyond the boundary` 這樣的字面措辭並不屬於套話轉折。這兩種句首形式都會接受語境診斷；專案特定的較強偏好仍保留於正文剖析設定檔（prose profile）中。
+謹慎使用句首的 `Beyond X,`、`Taken together,`，以及如 `These findings suggest`、`These studies suggest` 或 `These studies show` 等反射性收尾句，切勿將其作為預設的過渡橋樑或總結。偏好直接點名新增的證據、實際邊界或綜合發現。當 `Beyond X,` 確立了實質的延伸時予以保留，當句子確實綜合了不同證據時保留 `Taken together,`，且僅在沒有更貼合邏輯關係的寫法時保留 `These findings/studies suggest/show`。切勿機械性地以另一種套話連接詞來替換它們。如 `floodwater extended beyond the boundary` 這樣的字面措辭並不屬於套話轉折。這些句首形式皆會接受語境診斷（`PROSE012`，不阻斷）；專案特定的較強偏好仍保留於正文剖析設定檔（prose profile）中。
+
+<a id="multi-study-synthesis-closings-by-logical-relation"></a>
+#### 依邏輯關係選擇多篇文獻綜合收尾
+
+特別在引言與討論中，引用數篇研究後應檢驗：**這些研究合起來告訴我們什麼，以及這對本研究為何重要？** 請先講明文獻之間的關係，再依實際論述推進選擇收尾形式，而非照抄單一句首（下列句型僅示範邏輯結構，並非要求逐字套用的模板）：
+
+| 文獻間實際關係 | 收尾功能 | 示範句型（須依內容改寫） |
+|---|---|---|
+| 收斂／一致 | 點出共同型態與其適用邊界 | `Across these studies, [shared pattern]—yet [remaining boundary].` |
+| 分歧／範圍差異 | 把造成差異的軸線放上句首 | `Whether [X] holds depends on [scale/sample/method]: [Group A] finds [Y], whereas [Group B] reports [Z].` |
+| 互補分工 | 直接接合不同面向，不加空泛包裝 | `[Group A] characterizes [X], while [Group B] isolates [Y]; combining them leaves [Z] unexamined.` |
+| 銜接下一論點／本研究 | 直接指出尚缺的前提或檢驗 | `Because those evaluations hold [X] constant, the effect of [Y] remains open for the present comparison.` |
 
 起草完成後，大聲朗讀該確切段落，或模擬研究人員在自然情境下會如何表達。檢驗標準不在於文字聽起來是否像口語對話，而在於句子能否以正常步調朗讀、其主詞與動作是否保持清晰，以及聽者能否依照資訊呈現的順序理解。若段落聽起來像生硬拼湊、需要反覆回讀，或包含研究人員不太可能說出口的措辭，請予以重寫。
 

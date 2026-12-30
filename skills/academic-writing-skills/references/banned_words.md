@@ -176,6 +176,7 @@ Generally avoid:
 - "Additionally,"
 - "Building on..."
 - "Together,"
+- "Taken together," / "These findings suggest/show..." / "These studies suggest/show..." (contextual synthesis-closer diagnostics via `PROSE012`; choose relation-matched wording instead of defaulting to one starter)
 - repeated "By [verb]-ing, we..."
 
 Style-dependent starters such as "Although", "Yet", "By contrast", "Therefore",

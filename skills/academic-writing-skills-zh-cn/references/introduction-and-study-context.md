@@ -49,6 +49,15 @@
 
 在章节处理范围层级，检验读者能否辨识出问题、既有知识、缺失环节、该缺口的后果以及本研究的回应。请将段落的开头与结尾对照阅读：它们应推展论点，而非反复宣称重要性或新颖性。段落层级的任务查核的是其对该推展链的贡献与可用的相邻文本，而非整篇「引言」中的每一项功能。
 
+<a id="synthesizing-multi-study-citation-clusters"></a>
+### 综合多篇文献引用群组
+
+每当段落或小节连续引用数篇研究时，请停下来检查：**这些研究合起来告诉我们什么，以及这对本研究为何重要？** 不要让读者自己从相邻引用或单篇摘要拼凑出关系。
+
+- **交代文献间的关系：** 明确说明所引研究是在共同形态上趋于一致、因母体／尺度／方法不同而出现分歧、互补了问题的不同面向，还是修正了早期假设。
+- **衔接至下一个论点：** 以这组文献的整体意涵收束段落，带出下一主张、尚缺的比较或本研究焦点。
+- **依逻辑关系自然收尾：** 避免在每个文献区块尾端反射性套用 `Taken together`、`These findings suggest`／`These findings show` 或 `These studies suggest`／`These studies show`；应依实际逻辑关系选词（见 [prose-and-citation-editing.md](prose-and-citation-editing.md#multi-study-synthesis-closings-by-logical-relation)）。
+
 <a id="study-area-context-and-evidence-setting"></a>
 ## 研究区域、情境与证据设定
 
@@ -65,7 +74,7 @@
 
 相关的体制背景可能超出研究实际实作的范畴。解释其作用时，切勿暗示所有此类规则皆已建立模型或已获强制执行；视需要于「方法」与「研究限制」中说明实际的再现方式与实质省略。在此阶段，背景解释的是为何某项区分至关重要；「方法」解释的则是本研究如何将其操作化。
 
-在章节处理范围层级，检验读者是否知晓相关情境、为何选取该情境、实际研究了什么，以及是否有足够背景理解「方法」。维持经审阅之地图、图表说明、表格与描述的一致性。切勿仅为了结束该章节而添加结果风格的 “so what” 或 RQ 标签。
+在章节处理范围层级，检验读者是否知晓相关情境、为何选取该情境、实际研究了什么，以及是否有足够背景理解「方法」。研究区与资料小节应遵循 [methods-and-assumptions.md](methods-and-assumptions.md#study-as-subject-and-role-before-detail-order) 中相同的「在本研究中的角色先于背景规格」顺序。维持经审阅之地图、图表说明、表格与描述的一致性。切勿仅为了结束该章节而添加结果风格的 “so what” 或 RQ 标签。
 
 <a id="first-three-section-handoffs"></a>
 ## 前三节的交接承接

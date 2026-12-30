@@ -1,6 +1,6 @@
 # 上游完整流程（按需参考）
 
-此文件保留固定提交的完整指导，供复杂任务检索。执行顺序、确认要求与读取范围以 ../SKILL.md 的任务分流为准；其中固定轮次、蓝图和外部工具链只在适用任务中采用。代码路径均相对 skill 根目录。
+上游版本：v2.12.0，提交 d3f0c66c780d24adb70b1aa1ebb660919fa89645。此文件保留完整指导供复杂任务检索。执行顺序、确认要求与读取范围以 [skill 入口](../SKILL.md) 的任务分流为准；固定轮次、蓝图及外部工具链只在适用任务中采用。代码路径均相对 skill 根目录。
 
 
 > 本档为 academic-writing-skills 的简体中文指引。同一功能只需选一种语言入口；指引语言不改变作者指定的稿件或交付语言。程式、schema 与英文写作范例保留原文。
@@ -28,14 +28,14 @@
 
 有界限的文字工作使用 **lightweight mode**；全文整合、随附文件协调或发布认证使用 **managed-project mode**。在受管项目中进行局部工作时沿用既有脉络，切勿将段落编修扩大为全篇审查。依 [lifecycle-and-routing.md](lifecycle-and-routing.md) 分流检查项目。
 
-**编辑范围 ≠ 脉络锚定范围（`Agent A → Agent B` 跨代理交接合约）：** 轻量模式限制的是*写入权限*，绝非切断*全篇架构脉络*。无论检查或修改中段章节，或由主控对话（`Agent A`）委派子代理、Plugin 或外部 CLI（`Agent B`）编修局部单元，皆须通过 `scripts/build_context_envelope.py` 建立确定性脊椎信封（或执行 `scripts/run_scoped_manuscript_pass.py`），严禁仅传递手写摘要；并用 `--readers` 说明读者，让对方写给同一群人看；写入仍锁定目标单元，回传后须经 `scripts/verify_delegate_numbers.py` 与 `scripts/audit_candidate_text.py` 验收方可采纳。
+**编辑范围 ≠ 脉络锚定范围（`Agent A → Agent B` 跨代理交接合约）：** 轻量模式限制的是*写入权限*，绝非切断*全篇架构脉络*。无论检查或修改中段章节，或由主控对话（`Agent A`）委派子代理、Plugin 或外部 CLI（`Agent B`）编修局部单元，皆须通过 `scripts/build_context_envelope.py` 建立确定性脊椎信封（或执行 `scripts/run_scoped_manuscript_pass.py`），严禁仅传递手写摘要；并用 `--readers` 说明读者，让对方写给同一群人看，若具备项目范本设定档则一并传入 `--exemplar-profile`；写入仍锁定目标单元，回传后须经 `scripts/verify_delegate_numbers.py` 与 `scripts/audit_candidate_text.py` 验收方可采纳。
 
 受管项目模式或项目术语作业请依 [state-and-authority.md](state-and-authority.md) 执行：沿用既有状态，仅在持续协调确实缺乏记录时运行 `scripts/init_manuscript_state.py`（切勿为单次编辑或新回合重建），动笔前先读已确认术语，新建议应与确认选择分离，并区分设定扫描与词汇完整性。
 
 <a id="confirm-venue-direction-format-and-style"></a>
 ## 确认发表管道方向、格式与风格
 
-**起草或更动任何内容之前，即使只有一段，也先用一行写明目标读者：他们是谁、知道什么、不知道什么。** 依论文要投到哪里决定，不依题目决定；两群可能的读者需要不同写法时，先问作者（[audience-contract.md](audience-contract.md)）。针对发表管道导向规划、实质重组、图表／文献格式或投稿检查，先确认目标期刊、文章类型、读者群与出版阶段，并运用 [overlay-contract.md](overlay-contract.md) 的 **Venue Profile** 与 [audience-contract.md](audience-contract.md) 的六类 **Audience & Reading-Budget Contract**。沿用现行设定档、核实已变更之官方规范、未选定期刊时保持临时性建议，且勿因纯语法编修触发重选期刊。将 ABM 范例作为立足于来源的推理辅助，而非通用范本。为特定领域起草或重组时，加载 [field-writing-profiles.md](field-writing-profiles.md) 中对应的一节（计算机科学、水资源，或供其他领域填写的空白配置）。
+**起草或更动任何内容之前，即使只有一段，也先用一行写明目标读者：他们是谁、知道什么、不知道什么。** 依论文要投到哪里决定，不依题目决定；两群可能的读者需要不同写法时，先问作者（[audience-contract.md](audience-contract.md)）。针对发表管道导向规划、实质重组、图表／文献格式或投稿检查，先确认目标期刊、文章类型、读者群与出版阶段，并运用 [overlay-contract.md](overlay-contract.md) 的 **Venue Profile** 与 [audience-contract.md](audience-contract.md) 的六类 **Audience & Reading-Budget Contract**。沿用现行设定档、核实已变更之官方规范、未选定期刊时保持临时性建议，且勿因纯语法编修触发重选期刊。将 ABM 范例作为立足于来源的推理辅助，而非通用范本。为特定领域起草或重组时，加载 [field-writing-profiles.md](field-writing-profiles.md) 中对应的一节（计算机科学、水资源，或供其他领域填写的空白配置）。若需依 3–5 篇可比较论文校准风格（用户未提供或少于 3 篇时主动检索公开获取论文），请加载 [exemplar-style-calibration.md](exemplar-style-calibration.md)（官方发表园地规范始终优先于范本）。
 
 针对扩展大纲或所要求的摘要／审稿回复／图表呈现示范，参阅 [professor-teaching-cases.md](professor-teaching-cases.md)（优先遵循作者范例；以附有引文与证据需求的清晰主题句串连论点）；切勿一次载入全部范例或将纯语法编辑扩大为章节审查。
 
@@ -47,7 +47,7 @@
 每阶段皆须检验**由上而下**（缺口 → 问题 → 方法 → 预期证据）与**由下而上**（证据 → 结果 → 解读 → 贡献与总结主张）双向对齐，并参阅 [lifecycle-and-routing.md](lifecycle-and-routing.md) 的关卡、成熟度与变更影响类别。仅依当前读者功能或相依项目选择性载入指南：
 
 - [introduction-and-study-context.md](introduction-and-study-context.md)：章节功能与配置，不设固定段数（局部语言编辑改用散文检查）。
-- [methods-and-assumptions.md](methods-and-assumptions.md)：区分规则／数值出处、应用假设与验证证据；假设性范例仅供推理辅助。
+- [methods-and-assumptions.md](methods-and-assumptions.md)：以研究为主体与角色先于细节的顺序；区分规则／数值出处、应用假设与验证证据；假设性范例仅供推理辅助。
 - [results-and-explanation.md](results-and-explanation.md)：面向非领域读者的五步结果弧线、由大到小与由浅至深推进、图表引导、立即点出「so what」、假设／`SQ`／目标扣合、实证与程式设定机制之区分、跨图表重写前之[共同答案规划](results-and-explanation.md#plan-the-joint-answer-before-rewriting)，以及针对拟议解读的现行证据核对。
 - [discussion-and-limitations.md](discussion-and-limitations.md)：解读与延伸分析模式、敏感度边界与特定限制优先原则。
 - [conclusion-and-abstract.md](conclusion-and-abstract.md)：动笔前先回溯研究目标、工作、比较层级与范围；保留作者清晰措辞并区分研究主体定位与发现。

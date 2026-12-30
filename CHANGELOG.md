@@ -11,6 +11,40 @@ marketplace; see that repo's CHANGELOG for the catalog-side history.
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-29
+
+### Added
+- The reader report now locates repeated purpose clauses and inference markers in English and Chinese. A third cue asks readers to check adjacent descriptions that switch from a median to a mean for the same chart marks. All three are advisory and inspect text only.
+- In the manuscript checker, use `--supplement` for independent text indexes or extracts. Formatting checks still run. Use `--companion` for complete caption lists or CSV files. Repeated options accumulate files.
+
+### Changed
+- The English, Traditional Chinese and Simplified Chinese guides now ask readers to compare a figure's contents with the claim and its source, and to retain useful parallel wording.
+
+## [2.11.0] - 2026-12-29
+
+### Added
+- **Study-as-narrative-subject and role-before-detail order (EN/zh-TW/zh-CN):** added `### Study-as-Subject and Role-Before-Detail Order` to `references/methods-and-assumptions.md` (Methods opening study-action map, 3-step component/dataset/model order from role in this study → operational fit → provenance/specs affecting interpretation, baseline preservation, and a hypothetical Data-first vs. Study-role-first contrast) and reordered its *Understand the inputs* table row to role-first.
+- **Cross-guide and review alignment (EN/zh-TW/zh-CN):** tied Study Area/Data subsections in `introduction-and-study-context.md` to the new anchor; added a *dataset, model, or tool* row to `outline-to-paragraph.md`; added a narrative-subject drift check to Reading 3 of `structure-and-flow-review.md`; extended `prose-and-citation-editing.md` to anchor narrative subject to the study and its comparisons across sections; prefixed CS/ML and Water Methods bullets in `field-writing-profiles.md` with study purpose/question served; updated `paper-review/SKILL.md` Pass 2 (non-blocking readability/structure flag unless hiding provenance or validity); and added a compact routing phrase to `academic-writing-skills/SKILL.md` (+0 lines). Kept `audience-contract.md` untouched and deferred any `FLOW008` regex cue.
+
+### Fixed
+- **Stdlib YAML comment stripping (`scripts/build_context_envelope.py`, mirrored across locales):** updated `_strip_yaml_comment` so quotes open only after start-of-line, whitespace, `:`, `[`, or `,` (with `''` escape handling inside single-quoted scalars), preventing apostrophes such as `assumed_terms: [Cramér's V] # note` from breaking inline list parsing or leaking trailing comments when PyYAML is absent. Added parametrized unit tests for both PyYAML and stdlib fallback paths in `tests/test_v2100_exemplar_and_audience.py`.
+- **Precedence table alignment (`references/exemplar-style-calibration.md`, EN/zh-TW/zh-CN):** noted `reviewer preferences` alongside `exemplar_style_profile.yml` in row 7 to match `overlay-contract.md`.
+- **Fallback test assertion (`tests/test_v2100_exemplar_and_audience.py`):** broadened the non-mapping YAML root `ValueError` match regex to accept both PyYAML (`mapping`) and stdlib fallback (`invalid top-level YAML entry`) errors.
+
+## [2.10.0] - 2026-12-29
+
+### Added
+- **Exemplar style calibration with proactive open-access discovery (`references/exemplar-style-calibration.md`, EN/zh-TW/zh-CN):** added metadata-only `exemplar_style_profile.yml` schema (`.research/exemplar_style_profile.yml`, never stored inside the core skill), `overlay-contract.md` precedence mapping (official venue guide > study design > domain conventions > exemplars), anti-copy/anti-contamination guardrails (`forbidden_copy_terms`, no raw prose excerpts, no imported facts/numbers/citations), two input paths (user-supplied 3–5 papers or proactive OA discovery without bypassing paywalls/CAPTCHAs, candidate confirmation or `inferred_unconfirmed`, `access: abstract_only` honesty, and `venue_match: adjacent` fallback).
+- **Active reader guidance and template wiring (EN/zh-TW/zh-CN):** added optional empty/null-defaulted `"audience"` and `"exemplar_style_profile": null` fields to `assets/manuscript_state_template.json`, added `## Active Reader Guidance Across Sections` to `references/audience-contract.md` (prerequisite first-use/boundary onboarding, mid-paper drift checks, exemplar cross-check), added `exemplar-style-calibration.md` pointers in `overlay-contract.md` and `academic-writing-skills/SKILL.md`, and upgraded `READER:` in `paper-review/SKILL.md` to an active check.
+- **Scoped envelope wiring (`scripts/build_context_envelope.py`, mirrored across locales):** added optional `--exemplar-profile PATH` CLI flag and safe `state["exemplar_style_profile"]` fallback (rejecting symlinks/reparse points, traversal, absolute/backslash state paths, oversized files, and invalid YAML; zero new third-party dependencies via PyYAML + stdlib fallback), injecting bounded `EXEMPLAR STYLE:` and `Onboarding reminder:` (`audience.does_not_know`) lines into the envelope header and `envelope_inputs_sha256`.
+
+## [2.9.0] - 2026-12-28
+
+### Added
+- **Multi-study citation synthesis and relation-matched closings (EN/zh-TW/zh-CN):** added explicit post-citation-cluster synthesis checks (*"What do these studies collectively tell us, and why does that matter for the present study?"*) in `introduction-and-study-context.md`, a new `Interpreting Results Against Multiple Prior Studies` section in `discussion-and-limitations.md`, a 4-row relation-to-closing table (convergence, divergence, complementarity, bridge to present study) in `prose-and-citation-editing.md`, and matching `paper-review` checklist items in Framing and Discussion.
+- **Contextual `PROSE012` closer cue (`audit_prose_patterns.py`, mirrored across locales):** added non-blocking diagnostic detection for sentence-opening `These findings suggest`, `These findings show`, `These studies suggest`, and `These studies show` (excluding literal `show up`) alongside `Taken together` and `Beyond X,`, plus contextual guidance in `banned_words.md` and positive/negative regression tests in `run_regression_tests.py`.
+- **Author default Word (`.docx`) manuscript formatting profile (EN/zh-TW/zh-CN):** added a read-only OOXML-grounded baseline table in `figures-tables-and-supplements.md` (US Letter, `1.00 in` margins, `Times New Roman` `12 pt`, `1.5×` submission / `2.0×` draft spacing, `14 pt` bold title, `12–13 pt` bold headings, `6.50 in` full-width figures, plain black captions, three-line OOXML tables with `w:tblHeader`, and `0.50 in` hanging references), classified as an author preference overridden by any active venue guide per `overlay-contract.md`.
+
 ## [2.8.2] - 2026-12-23
 
 ### Added

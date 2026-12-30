@@ -153,6 +153,7 @@ testament, paradigm, cornerstone。
 - "Additionally,"
 - "Building on..."
 - "Together,"
+- "Taken together," / "These findings suggest/show..." / "These studies suggest/show..."（经由 `PROSE012` 提供语境收尾诊断；请依逻辑关系选词，勿默认套用单一句首）
 - 重复的 "By [verb]-ing, we..."
 
 取决于风格的句首词（如 "Although"、"Yet"、"By contrast"、"Therefore"

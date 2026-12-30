@@ -19,12 +19,29 @@ Methods 說明本研究如何產生回答問題所需的證據，並提供足夠
 | 讀者功能 | 相關時應提供的資訊 |
 |---|---|
 | 理解整體研究取徑 | 研究的單元、擬進行的比較，以及主要步驟如何與研究目的連結。 |
-| 理解輸入資料 | 資料來源、選取、測量，以及實質轉換或指派。 |
+| 理解輸入資料 | 在本研究中的角色，其次才是來源、選取、測量，以及實質轉換或指派。 |
 | 跟循程序步驟 | 輸入、操作、產出以及相關的先後順序或相依性；符號使用前應先定義。 |
 | 理解重大選擇 | 何者來自證據、研究者做了何種選擇、為何該選擇是合適的，以及何者仍屬假設。 |
 | 理解評估與設計 | 與研究設計及主張相關的實際比較基準線、診斷、校正、驗證、不確定性或敏感度分析程序。 |
 
 撰寫程序性段落時，開頭應先明確說明其角色，接著解釋其如何運作以及任何重大的基本原理。應在相依操作之前先引入前置條件，而非讓讀者從後續文本中拼湊其先後順序。切勿對每個例行步驟都加入冗長的辯護。正文必須保留核心邏輯；補充資料可收納詳細設定或推導，但不能取代理解該方法所需的必要說明。
+
+<a id="study-as-subject-and-role-before-detail-order"></a>
+### 以研究為主體與角色先於細節的順序
+
+維持本研究與其研究問題作為貫穿全文的敘述主體。讀者進入 Methods 時，首先想知道的是我們為了回答這些問題做了什麼、各主要元件扮演什麼角色，之後才需要看到資料集歷史、提供單位背景或技術規格。
+
+- **方法章節開頭的研究行動地圖：** 在引入資料集歷史、軟體版本或參數清單之前，先簡要交代本研究執行哪些問題或比較，以及各主要元件的貢獻。
+- **元件、資料集與模型三步驟順序：**
+  1. **在本研究中的角色：** 說明該資料集、儀器或模型提供什麼，以及哪個研究問題、比較或步驟依賴它。
+  2. **操作適切性：** 交代此處實際使用的單位、期間、空間或母體範圍、選取條件與實質轉換。
+  3. **來源出處與背景規格：** 僅在影響詮釋或可重現性時補述提供單位歷史、蒐集機制、架構或版本細節；例行規格移至補充資料。
+- **保留既定基準線：** 若已接受或經指導教授修訂的方法開頭已清楚交代各元件在本研究中的角色，應予以保留；僅在背景規格或來源出處遮蔽了為何使用該元件時，才調整順序。
+
+| 模式 | 假設性範例（僅在核實後改寫套用） |
+|---|---|
+| 資料優先（避免） | “Dataset X was established in 1995 by Agency Y and distributes archived records at daily resolution across 12 regions. It contains 14 fields in CSV format. Here, we use Dataset X to evaluate baseline error.” |
+| 研究角色優先（建議） | “To evaluate baseline error under dry-year conditions, we use daily records from Dataset X for the target period across our three study regions. Provenance details affecting missing-data handling follow below; routine archive history and file formats appear in the supplement.” |
 
 <a id="separate-origin-application-and-evaluation"></a>
 ## 區分來源、應用與評估

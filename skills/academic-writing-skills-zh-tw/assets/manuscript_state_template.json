@@ -10,6 +10,17 @@
     "target_venue": "",
     "active_release": "working"
   },
+  "audience": {
+    "primary": null,
+    "secondary": null,
+    "decision": "",
+    "budget": null,
+    "knows": [],
+    "does_not_know": [],
+    "likely_misreading": "",
+    "source": null
+  },
+  "exemplar_style_profile": null,
   "artifacts": [
     {
       "id": "main",

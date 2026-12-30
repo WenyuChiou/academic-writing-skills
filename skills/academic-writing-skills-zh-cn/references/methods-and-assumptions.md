@@ -19,12 +19,29 @@ Methods 说明本研究如何产生回答问题所需的证据，并提供足够
 | 读者功能 | 相关时应提供的信息 |
 |---|---|
 | 理解整体研究取径 | 研究的单元、拟进行的比较，以及主要步骤如何与研究目的连结。 |
-| 理解输入资料 | 资料来源、选取、测量，以及实质转换或指派。 |
+| 理解输入资料 | 在本研究中的角色，其次才是来源、选取、测量，以及实质转换或指派。 |
 | 跟循程序步骤 | 输入、操作、产出以及相关的先后顺序或相依性；符号使用前应先定义。 |
 | 理解重大选择 | 何者来自证据、研究者做了何种选择、为何该选择是合适的，以及何者仍属假设。 |
 | 理解评估与设计 | 与研究设计及主张相关的实际比较基准线、诊断、校正、验证、不确定性或敏感度分析程序。 |
 
 撰写程序性段落时，开头应先明确说明其角色，接着解释其如何运作以及任何重大的基本原理。应在相依操作之前先引入前置条件，而非让读者从后续文本中拼凑其先后顺序。切勿对每个例行步骤都加入冗长的辩护。正文必须保留核心逻辑；补充材料可收纳详细设定或推导，但不能取代理解该方法所需的必要说明。
+
+<a id="study-as-subject-and-role-before-detail-order"></a>
+### 以研究为主体与角色先于细节的顺序
+
+维持本研究与其研究问题作为贯穿全文的叙述主体。读者进入 Methods 时，首先想知道的是我们为了回答这些问题做了什么、各主要组件扮演什么角色，之后才需要看到数据集历史、提供单位背景或技术规格。
+
+- **方法章节开头的研究行动地图：** 在引入数据集历史、软件版本或参数清单之前，先简要交代本研究执行哪些问题或比较，以及各主要组件的贡献。
+- **组件、数据集与模型三步骤顺序：**
+  1. **在本研究中的角色：** 说明该数据集、仪器或模型提供什么，以及哪个研究问题、比较或步骤依赖它。
+  2. **操作适切性：** 交代此处实际使用的单位、期间、空间或母体范围、选取条件与实质转换。
+  3. **来源出处与背景规格：** 仅在影响诠释或可重现性时补述提供单位历史、收集机制、架构或版本细节；例行规格移至补充材料。
+- **保留既定基准线：** 若已接受或经导师修订的方法开头已清楚交代各组件在本研究中的角色，应予以保留；仅在背景规格或来源出处遮蔽了为何使用该组件时，才调整顺序。
+
+| 模式 | 假设性范例（仅在核实后改写套用） |
+|---|---|
+| 资料优先（避免） | “Dataset X was established in 1995 by Agency Y and distributes archived records at daily resolution across 12 regions. It contains 14 fields in CSV format. Here, we use Dataset X to evaluate baseline error.” |
+| 研究角色优先（建议） | “To evaluate baseline error under dry-year conditions, we use daily records from Dataset X for the target period across our three study regions. Provenance details affecting missing-data handling follow below; routine archive history and file formats appear in the supplement.” |
 
 <a id="separate-origin-application-and-evaluation"></a>
 ## 区分来源、应用与评估

@@ -26,7 +26,7 @@
 
 在结果（Results）以外的部分也应套用相同的逻辑关联检验。文献分组必须确立目前仍欠缺的具体比较；背景必须为后续的设计选择做铺陈；讨论（Discussion）中的意涵必须紧扣所报告的发现；限制条件必须明确指出受其约束所影响的推论。这些是面向读者功能的范例，而非硬性规定的章节范本。若逻辑关联已很明确，请予以保留。若欠缺证据，应揭示该缺口，而不是捏造一个听起来言之凿凿的过渡桥梁。
 
-在切换分析层级或从既有证据衔接至下一项检验时，**范围对比桥接句**（`While [prior scope summarized functionally without repeating raw numbers], [new analytical focus] [why that step is needed]`）只是数种选项之一——请克制使用（摘要至多 1 次、相邻段落不连用），取代无实质信息的 `Moreover`、`Beyond X,` 或 `Taken together,`。对 `While ...` 前半句套用**防原句照抄核查**：须将前段范围浓缩为约 `<= 8` 字的功能性名词短语，不可照抄上一段首句或重复贴上同一串文献引文。请从标题、摘要贯穿至结果与结论保持目标期刊的学科立场，不让借用的工具方法夺走论文的核心领域语调。
+在切换分析层级或从既有证据衔接至下一项检验时，**范围对比桥接句**（`While [prior scope summarized functionally without repeating raw numbers], [new analytical focus] [why that step is needed]`）只是数种选项之一——请克制使用（摘要至多 1 次、相邻段落不连用），取代无实质信息的 `Moreover`、`Beyond X,` 或 `Taken together,`。对 `While ...` 前半句套用**防原句照抄核查**：须将前段范围浓缩为约 `<= 8` 字的功能性名词短语，不可照抄上一段首句或重复贴上同一串文献引文。请从标题、摘要贯穿至结果与结论保持目标期刊的学科立场，不让借用的工具方法夺走论文的核心领域语调。跨章节持续以本研究及其比较作为叙述主体，让数据集、模型与工具始终在明确角色下登场，而非各自喧宾夺主推动叙事。
 
 相邻句子优先采用**旧知承接新意（Given-to-New）**推进：让第 *k* 句的主词直接承接第 *k - 1* 句句尾确立的概念或结果，而非依赖孤立的 `Furthermore` 或 `Moreover` 等连接词硬黏。检查连续 4–5 句的节奏变化，适时穿插一句简洁明确的 `6–12` 字定调短句，避免整段呈现均匀 `20–25` 字的机械节拍。
 
@@ -149,7 +149,19 @@
 - 修改前：`We first fit the income distributions. We then sample incomes from these distributions. We next calculate losses relative to income.`
 - 最小修订：`We fit the income distributions and sample incomes from them. The sampled incomes are then used to calculate losses relative to income.`
 
-谨慎使用句首的 `Beyond X,` 与 `Taken together,`，切勿将其作为默认的过渡桥梁或总结。偏好直接点名新增的证据、实际边界或综合发现。当 `Beyond X,` 确立了实质的延伸时予以保留，当句子确实综合了不同证据时保留 `Taken together,`。切勿机械性地以另一种套话连接词来替换它们。如 `floodwater extended beyond the boundary` 这样的字面措辞并不属于套话转折。这两种句首形式都会接受语境诊断；项目特定的较强偏好仍保留于正文剖析设定档（prose profile）中。
+谨慎使用句首的 `Beyond X,`、`Taken together,`，以及如 `These findings suggest`、`These studies suggest` 或 `These studies show` 等反射性收尾句，切勿将其作为默认的过渡桥梁或总结。偏好直接点名新增的证据、实际边界或综合发现。当 `Beyond X,` 确立了实质的延伸时予以保留，当句子确实综合了不同证据时保留 `Taken together,`，且仅在没有更贴合逻辑关系的写法时保留 `These findings/studies suggest/show`。切勿机械性地以另一种套话连接词来替换它们。如 `floodwater extended beyond the boundary` 这样的字面措辞并不属于套话转折。这些句首形式皆会接受语境诊断（`PROSE012`，不阻断）；项目特定的较强偏好仍保留于正文剖析设定档（prose profile）中。
+
+<a id="multi-study-synthesis-closings-by-logical-relation"></a>
+#### 依逻辑关系选择多篇文献综合收尾
+
+特别在引言与讨论中，引用数篇研究后应检验：**这些研究合起来告诉我们什么，以及这对本研究为何重要？** 请先讲明文献之间的关系，再依实际论述推进选择收尾形式，而非照抄单一句首（下列句型仅示范逻辑结构，并非要求逐字套用的模板）：
+
+| 文献间实际关系 | 收尾功能 | 示范句型（须依内容改写） |
+|---|---|---|
+| 收敛／一致 | 点出共同形态与其适用边界 | `Across these studies, [shared pattern]—yet [remaining boundary].` |
+| 分歧／范围差异 | 把造成差异的轴线置于句首 | `Whether [X] holds depends on [scale/sample/method]: [Group A] finds [Y], whereas [Group B] reports [Z].` |
+| 互补分工 | 直接接合不同面向，不加空泛包装 | `[Group A] characterizes [X], while [Group B] isolates [Y]; combining them leaves [Z] unexamined.` |
+| 衔接下一论点／本研究 | 直接指出尚缺的前提或检验 | `Because those evaluations hold [X] constant, the effect of [Y] remains open for the present comparison.` |
 
 起草完成后，大声朗读该确切段落，或模拟研究人员在自然情境下会如何表达。检验标准不在于文字听起来是否像口语对话，而在于句子能否以正常步调朗读、其主词与动作是否保持清晰，以及听者能否依照信息呈现的顺序理解。若段落听起来像生硬拼凑、需要反复回读，或包含研究人员不太可能说出口的措辞，请予以重写。
 
